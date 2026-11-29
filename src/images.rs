@@ -325,7 +325,7 @@ pub(crate) fn source_jpeg_quality(data: &[u8]) -> Option<u8> {
 }
 
 /// The libjpeg quality imagoverto writes for a JPEG target at `quality` on its
-/// own (WebP) scale. A copy of imagoverto 0.1.4's `src/encode.rs` curve, which
+/// own (WebP) scale. A copy of imagoverto 0.1.5's `src/encode.rs` curve, which
 /// is not public API: imagoverto announces a refit in its release notes.
 fn imagoverto_jpeg_quality(quality: u8) -> u8 {
     let q = f32::from(quality).clamp(45.0, 95.0);

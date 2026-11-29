@@ -10,6 +10,36 @@ are tagged with the component they belong to.
 
 ## [Unreleased]
 
+## [cli-v6.1.0] - 2026-11-30
+
+### Changed
+- **`check` follows epubveri 0.51.** An `@import` placed after a style rule
+  no longer reports its target missing: CSS drops such an `@import`, so it
+  names no file (the stylesheet only it names is now reported unused). A
+  content document with a media overlay and no stylesheet is valid. Bytes
+  that cannot begin an XML document (an encrypted file with no
+  `encryption.xml` entry) get one finding, not two.
+- **`repair` has two new repairs** (epubsana 0.47.0), both asked about
+  first: it restores the manifest entry for a spine item whose file is in
+  the book but unlisted, instead of dropping the spine item; and in an
+  EPUB 2 book it removes an empty `<wbr>`, which EPUB 2 does not allow.
+- Dependencies for the family's update round of 2026-11-29: epubveri 0.51.2,
+  epubsana 0.47.0, kepubverto 0.6.1, imagoverto 0.1.5, paginaverto 0.3.5,
+  styloria 0.23.2, zip 9.9.0, zlib-rs 0.6.9 and others. On our 562-book
+  shelf, `check`, `repair -y` and the upgrade give the same results as
+  cli-v6.0.0, byte for byte apart from the modification date.
+
+## [web-v1.39.0] - 2026-11-30
+
+### Changed
+- **Validate and Repair run epubveri 0.51.2 and epubsana 0.47.0** in the
+  browser, the same as cli-v6.1.0: an `@import` after a style rule no
+  longer reports its target missing, a media overlay without a stylesheet
+  is valid, and Repair has the two new repairs (a lost manifest entry
+  restored; an empty `<wbr>` removed from an EPUB 2 book). On our 562-book
+  shelf, both grade and repair every book exactly as the CLI does.
+- Optimize, .kepub and Import run cli-v6.1.0's engine.
+
 ## [cli-v6.0.0] - 2026-11-28
 
 ### Changed (breaking)
