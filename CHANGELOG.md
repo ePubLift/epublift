@@ -29,6 +29,11 @@ are tagged with the component they belong to.
   shelf, `check`, `repair -y` and the upgrade give the same results as
   cli-v6.0.0, byte for byte apart from the modification date.
 
+### Security
+- curve25519-dalek 5.0.0 → 5.1.0 (RUSTSEC-2026-0620, a scalar multiplication
+  bug in its AVX-512 backend), used by the TLS of metadata lookups and the
+  OCR model download.
+
 ## [web-v1.39.0] - 2026-11-30
 
 ### Changed
@@ -39,6 +44,10 @@ are tagged with the component they belong to.
   restored; an empty `<wbr>` removed from an EPUB 2 book). On our 562-book
   shelf, both grade and repair every book exactly as the CLI does.
 - Optimize, .kepub and Import run cli-v6.1.0's engine.
+
+### Security
+- curve25519-dalek 5.0.0 → 5.1.0 (RUSTSEC-2026-0620), used by the TLS of
+  metadata lookups.
 
 ## [cli-v6.0.0] - 2026-11-28
 
