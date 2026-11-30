@@ -161,7 +161,8 @@ epublift meta enrich --isbn 9780… [--assume-language tr] \  # auto-fill missin
 - `show` and `set` are always available and **offline**. `enrich` needs the
   `metadata` build feature (pulls in the HTTP client).
 - `enrich` defaults to **fill-gaps + preview** (`--dry-run` shows the diff without
-  writing). `--overwrite` replaces existing fields; `--allow-foreign-meta` keeps
+  writing; it makes the real run's refusals and exits 1 when the real run would
+  write a book, 0 when nothing would change). `--overwrite` replaces existing fields; `--allow-foreign-meta` keeps
   language-mismatched fields; `--include-description` opts the (often
   publisher-authored) description in; `--include-subjects` opts the subjects
   in (they are listed either way).

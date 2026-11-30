@@ -25,7 +25,7 @@ keywords = ["epub", "webp", "ebook", "epub3", "converter"]
 categories = ["command-line-utilities", "multimedia::images"]
 # What goes to crates.io: the code and the files a reader of the crate needs.
 # The Kobo plugin binaries, Docker and CI files stay in the repository.
-include = ["/src/**/*", "/build.rs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+include = ["/src/**/*", "/build.rs", "/README.md", "/AGENTS.md", "/LICENSE", "/CHANGELOG.md"]
 
 # Debian/Ubuntu/Raspberry Pi OS package metadata (used by `cargo deb` in the
 # release workflow). Only the `epublift` binary ships; `target/release/epublift`

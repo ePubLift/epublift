@@ -922,7 +922,7 @@ fn a_book_labelled_older_than_epub_2_is_repaired_first() {
         .output()
         .unwrap();
     assert_ne!(run.status.code(), Some(2));
-    let said = String::from_utf8_lossy(&run.stdout);
+    let said = String::from_utf8_lossy(&run.stderr);
     assert!(said.contains("repairing it first"), "{said}");
     let mut zip = ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
     let mut opf = String::new();

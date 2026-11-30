@@ -74,7 +74,7 @@ Exit codes:
 | --- | --- | --- | --- | --- |
 | 0 | written, and the book is valid | done | every input valid | goal met |
 | 1 | written, but errors remain | | at least one invalid | defects remain |
-| 2 | usage error, refusal or failure | the same | an input unreadable | unreadable, or output = input |
+| 2 | usage error, refusal or failure | the same | an input unreadable | unreadable, output = input, or a decision with no terminal to ask in |
 
 `check --format json` and `repair --format json` emit the veripublica envelope.
 `meta show --format metadata` prints one JSON object. Changing exit codes, JSON

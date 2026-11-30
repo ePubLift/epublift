@@ -67,8 +67,8 @@ struct Args {
 
     /// Image quality, 1 to 100, when images are re-encoded (`--webp`, or the
     /// JPEG XL of `--target 3.4`).
-    #[arg(long, default_value_t = 80)]
-    quality: i32,
+    #[arg(long, default_value_t = 80, value_parser = clap::value_parser!(u8).range(1..=100))]
+    quality: u8,
 
     /// Path to write the summary size report [default: <input>_report.txt beside the output]
     #[arg(long)]
@@ -81,7 +81,7 @@ struct Args {
     format: HumanFormat,
 
     /// Transliterate auto-generated output/report names to ASCII
-    /// (e.g. "Işık Doğudan" -> "Isik_Dogudan"). Ignored when -o/-r are given.
+    /// (e.g. "Işık Doğudan" -> "Isik_Dogudan"). Ignored when -o or --report is given.
     #[arg(long)]
     ascii: bool,
 
@@ -115,7 +115,7 @@ struct Args {
     /// new core image types content-adaptively: photos (JPEG sources) → JPEG XL,
     /// line-art (PNG sources) → WebP. Needs the `epub34` feature. See docs/epub-3.4.md.
     #[cfg(feature = "epub34")]
-    #[arg(long, default_value = "3.3", value_name = "3.3|3.4")]
+    #[arg(long, default_value = "3.3", value_name = "3.3|3.4", value_parser = ["3.3", "3.4"])]
     target: String,
 
     /// [EXPERIMENTAL] Image format for EPUB 3.4 (implies --target 3.4): "jxl"
@@ -123,7 +123,7 @@ struct Args {
     /// smaller. Default (no flag) is content-adaptive — JPEG XL for JPEG sources,
     /// WebP for PNG. "avif" is refused while AVIF output is paused.
     #[cfg(feature = "epub34")]
-    #[arg(long, value_name = "jxl|best")]
+    #[arg(long, value_name = "jxl|best", value_parser = image_format_values())]
     image_format: Option<String>,
 
     /// [EXPERIMENTAL] Package the container with Zstandard (ZIP method 93)
@@ -137,7 +137,7 @@ struct Args {
     /// [EXPERIMENTAL] Zstandard level (C zstd numbering, 1-22). Higher = smaller
     /// and slower.
     #[cfg(feature = "zstd-experimental")]
-    #[arg(long, default_value_t = 19, value_name = "1-22")]
+    #[arg(long, default_value_t = 19, value_name = "1-22", value_parser = clap::value_parser!(i32).range(1..=22))]
     zstd_level: i32,
 
     /// [EXPERIMENTAL] How Zstandard shares context across entries: `per-entry`
@@ -190,10 +190,11 @@ enum Command {
 /// EPUB; input untouched). See docs/repair.md.
 ///
 /// Exit: 0 = the goal was met; 1 = defects remain; 2 = the book could not be
-/// repaired at all (unreadable, or the output path is the input).
+/// repaired at all (unreadable, the output path is the input, or a decision
+/// with no terminal to ask in).
 #[derive(clap::Args, Debug)]
 #[command(
-    after_help = "Examples:\n  epublift repair -i book.epub         # safe fixes; asks about the rest\n  epublift repair -i book.epub -y      # every fix, no questions\n\nExit codes:\n  0  the goal was met (or already was)\n  1  defects remain\n  2  the book could not be repaired (unreadable, or the output is the input)"
+    after_help = "Examples:\n  epublift repair -i book.epub         # safe fixes; asks about the rest\n  epublift repair -i book.epub -y      # every fix, no questions\n\nExit codes:\n  0  the goal was met (or already was)\n  1  defects remain (with --dry-run: the real run would fix something)\n  2  the book could not be repaired: unreadable, the output is the input, or a fix needs a decision and there is no terminal to ask in (use --yes)"
 )]
 struct RepairArgs {
     /// EPUB file to repair (never modified; a new file is written).
@@ -209,7 +210,7 @@ struct RepairArgs {
     dry_run: bool,
     /// Apply every proposed fix without asking, including the ones that need a
     /// decision. Without it, safe fixes are applied and the rest are asked
-    /// about in a terminal, or skipped when there is no terminal to ask in.
+    /// about in a terminal; with no terminal to ask in, the run stops (exit 2).
     #[arg(short, long)]
     yes: bool,
     /// How far to repair: `valid` (no errors remain) or `openable` (no fatal
@@ -292,7 +293,11 @@ struct CheckArgs {
 
     /// Validate against an EPUB extension profile: `dict` (dictionaries),
     /// `edupub`, `idx` (indexes) or `preview`. Default: base EPUB 3 only.
-    #[arg(long, value_name = "dict|edupub|idx|preview")]
+    #[arg(
+        long,
+        value_name = "dict|edupub|idx|preview",
+        value_parser = ["dict", "edupub", "idx", "preview"]
+    )]
     profile: Option<String>,
 
     // The canonical one-liner, verbatim (veripublica conventions CLI.md §3.1, §7);
@@ -340,7 +345,7 @@ struct ImportArgs {
 
     /// [PDF only] Output layout: "reflow" (default, a real reflowable ebook) or
     /// "fixed" (preserve the page images — picture books, comics).
-    #[arg(long, default_value = "reflow", value_name = "reflow|fixed")]
+    #[arg(long, default_value = "reflow", value_name = "reflow|fixed", value_parser = ["reflow", "fixed"])]
     mode: String,
 
     /// Content language (BCP-47, e.g. "tr"). Used for de-hyphenation/metadata.
@@ -458,7 +463,7 @@ struct MetaSetArgs {
 #[cfg(feature = "metadata")]
 #[derive(clap::Args, Debug)]
 #[command(
-    after_help = "Exit codes:\n  0  the new EPUB was written (or there was nothing to change)\n  2  it could not be written: a usage error, a refusal, or a failure the message explains"
+    after_help = "Exit codes:\n  0  the new EPUB was written (or there was nothing to change)\n  1  --dry-run only: the real run would write a new EPUB\n  2  it could not be written: a usage error, a refusal, or a failure the message explains"
 )]
 struct MetaEnrichArgs {
     /// EPUB file to enrich (never modified; a new file is written).
@@ -474,7 +479,12 @@ struct MetaEnrichArgs {
     #[arg(long, value_name = "LANG")]
     assume_language: Option<String>,
     /// Metadata provider: `openlibrary` (default) or `google` (Google Books).
-    #[arg(long, default_value = "openlibrary", value_name = "openlibrary|google")]
+    #[arg(
+        long,
+        default_value = "openlibrary",
+        value_name = "openlibrary|google",
+        value_parser = ["openlibrary", "google"]
+    )]
     provider: String,
     /// Preview the changes without writing anything.
     #[arg(long)]
@@ -547,7 +557,7 @@ struct RestoreArgs {
 
     /// Re-emit at a specific EPUB version instead of content-exact: "3.3", or
     /// "3.4" (experimental, JPEG XL — needs the `epub34` build feature).
-    #[arg(long, value_name = "3.3|3.4")]
+    #[arg(long, value_name = "3.3|3.4", value_parser = restore_target_values())]
     target: Option<String>,
 
     /// Modernize to a clean, current EPUB (equivalent to --target 3.3).
@@ -577,27 +587,62 @@ struct RestoreArgs {
 
     /// Image quality (1-100) when re-targeting re-encodes images (`--webp`,
     /// `--target 3.4`).
-    #[arg(long, default_value_t = 80)]
-    quality: i32,
+    #[arg(long, default_value_t = 80, value_parser = clap::value_parser!(u8).range(1..=100))]
+    quality: u8,
 
     /// [EXPERIMENTAL] Image format for a 3.4 re-target (implies --target 3.4):
     /// "jxl" forces JPEG XL, "best" keeps the smaller of WebP and JPEG XL per
     /// image. Default (no flag) is content-adaptive — JPEG XL for JPEG sources,
     /// WebP for PNG. "avif" is refused while AVIF output is paused.
     #[cfg(feature = "epub34")]
-    #[arg(long, value_name = "jxl|best")]
+    #[arg(long, value_name = "jxl|best", value_parser = image_format_values())]
     image_format: Option<String>,
 }
 
+/// `--image-format`'s values. `avif` is accepted by the parser only to be
+/// refused with the reason (AVIF output is paused); it is not listed.
+#[cfg(feature = "epub34")]
+fn image_format_values() -> clap::builder::PossibleValuesParser {
+    use clap::builder::PossibleValue;
+    clap::builder::PossibleValuesParser::new([
+        PossibleValue::new("jxl"),
+        PossibleValue::new("best"),
+        PossibleValue::new("avif").hide(true),
+    ])
+}
+
+/// `restore --target`'s values. `2` / `2.0` are accepted by the parser only to
+/// be refused with the reason (epublift does not downgrade); they are not listed.
+#[cfg(feature = "archival")]
+fn restore_target_values() -> clap::builder::PossibleValuesParser {
+    use clap::builder::PossibleValue;
+    clap::builder::PossibleValuesParser::new([
+        PossibleValue::new("3.3"),
+        PossibleValue::new("3.4"),
+        PossibleValue::new("2").hide(true),
+        PossibleValue::new("2.0").hide(true),
+    ])
+}
+
 fn main() -> ExitCode {
-    let matches = match cli().try_get_matches() {
+    let mut argv = std::env::args_os();
+    let program = argv.next().unwrap_or_else(|| "epublift".into());
+    let line = scan(argv.collect(), &cli());
+    if line.help {
+        print_help_for(&line.words);
+    }
+    // CLI.md §2: a transformer takes exactly one input; only `check` verifies
+    // several. Counted here because clap would only say "cannot be used
+    // multiple times", not how many were expected and given.
+    if line.inputs > 1 && line.words.first().is_none_or(|w| w != "check") {
+        usage_error(&format!(
+            "epublift works on one book at a time: expected 1 input, got {}",
+            line.inputs
+        ));
+    }
+    let matches = match cli().try_get_matches_from(std::iter::once(program).chain(line.args)) {
         Ok(m) => m,
-        Err(e) => {
-            if help_requested(std::env::args_os().skip(1)) {
-                print_help_for(std::env::args_os().skip(1));
-            }
-            e.exit()
-        }
+        Err(e) => e.exit(),
     };
     let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     match run(args) {
@@ -641,13 +686,15 @@ fn conform(cmd: clap::Command) -> clap::Command {
         .get_after_help()
         .map_or_else(String::new, |h| format!("{h}\n\n"));
     cmd.after_help(format!("{after}Conforms to veripublica conventions v0.7."))
-        .mut_args(|a| {
-            if matches!(a.get_action(), ArgAction::SetTrue) {
+        .mut_args(|a| match a.get_action() {
+            ArgAction::SetTrue => {
                 let id = a.get_id().clone();
                 a.overrides_with(id)
-            } else {
-                a
             }
+            // The token after a value-taking option is always its value
+            // (CLI.md §3.3): `-i -q.epub` names the file `-q.epub`.
+            ArgAction::Set | ArgAction::Append => a.allow_hyphen_values(true),
+            _ => a,
         })
         .disable_help_flag(true)
         .arg(
@@ -660,20 +707,94 @@ fn conform(cmd: clap::Command) -> clap::Command {
         .mut_subcommands(conform)
 }
 
-/// A help request short-circuits (veripublica conventions CLI.md §5): `-h` /
-/// `--help` anywhere before `--` wins over a malformed rest of the line.
-fn help_requested(mut argv: impl Iterator<Item = std::ffi::OsString>) -> bool {
-    argv.by_ref()
-        .take_while(|a| a != "--")
-        .any(|a| a == "-h" || a == "--help")
+/// A usage error the parser cannot catch (CLI.md §5): the problem, the
+/// pointer to `--help`, exit 2 — the same shape as clap's own.
+fn usage_error(msg: &str) -> ! {
+    eprintln!("error: {msg}\n\nFor more information, try '--help'.");
+    std::process::exit(2)
+}
+
+/// The command line as the conventions read it, before clap does.
+#[derive(Debug, Default, PartialEq)]
+struct Line {
+    /// The arguments for clap, with every `--` that is not an option's value
+    /// removed: `--` is not used, and must not end the options (CLI.md §3.1).
+    args: Vec<std::ffi::OsString>,
+    /// `-h` / `--help` given as an option anywhere (CLI.md §5): help wins over
+    /// a malformed rest of the line. A `-h` that is an option's value is not one.
+    help: bool,
+    /// How many times `-i` / `--input` was given.
+    inputs: usize,
+    /// The bare words that are not option values: the subcommand path first.
+    words: Vec<String>,
+}
+
+/// Read the line once, knowing which options take a value, so that the token
+/// after one is always that value (CLI.md §3.3): `-i -h` names a file `-h`, and
+/// `-o --` an output named `--`.
+fn scan(argv: Vec<std::ffi::OsString>, cmd: &clap::Command) -> Line {
+    let (mut longs, mut shorts) = (Vec::new(), Vec::new());
+    value_options(cmd, &mut longs, &mut shorts);
+    let mut line = Line::default();
+    let mut value_next = false;
+    for arg in argv {
+        let Some(tok) = arg.to_str().map(str::to_owned) else {
+            value_next = false;
+            line.args.push(arg);
+            continue;
+        };
+        if std::mem::take(&mut value_next) {
+            line.args.push(arg);
+            continue;
+        }
+        if tok == "--" {
+            continue;
+        }
+        if let Some(rest) = tok.strip_prefix("--") {
+            let (name, attached) = match rest.split_once('=') {
+                Some((n, _)) => (n, true),
+                None => (rest, false),
+            };
+            line.help |= name == "help";
+            line.inputs += usize::from(name == "input");
+            value_next = !attached && longs.iter().any(|l| l == name);
+        } else if let Some(bundle) = tok.strip_prefix('-').filter(|b| !b.is_empty()) {
+            // POSIX: the first value-taking flag takes the rest of the token,
+            // or the next argument when the rest is empty.
+            for (at, c) in bundle.char_indices() {
+                line.help |= c == 'h';
+                line.inputs += usize::from(c == 'i');
+                if shorts.contains(&c) {
+                    value_next = at + c.len_utf8() == bundle.len();
+                    break;
+                }
+            }
+        } else {
+            line.words.push(tok);
+        }
+        line.args.push(arg);
+    }
+    line
+}
+
+/// Every long and short name, over all subcommands, of an option that takes a value.
+fn value_options(cmd: &clap::Command, longs: &mut Vec<String>, shorts: &mut Vec<char>) {
+    for a in cmd.get_arguments() {
+        if matches!(a.get_action(), ArgAction::Set | ArgAction::Append) {
+            longs.extend(a.get_long().map(str::to_owned));
+            shorts.extend(a.get_short());
+        }
+    }
+    for sub in cmd.get_subcommands() {
+        value_options(sub, longs, shorts);
+    }
 }
 
 /// Prints the help of the deepest subcommand named on the line and exits 0.
-fn print_help_for(argv: impl Iterator<Item = std::ffi::OsString>) -> ! {
+fn print_help_for(words: &[String]) -> ! {
     let mut cmd = cli();
     let mut path = Vec::new();
-    for a in argv.take_while(|a| a != "--") {
-        let Some(name) = a.to_str() else { continue };
+    for name in words {
         let found = path
             .iter()
             .fold(&cmd, |c: &clap::Command, n: &String| {
@@ -1238,16 +1359,19 @@ fn repair_book(args: &RepairArgs) -> Result<bool> {
         .map_err(|e| anyhow::anyhow!("could not open {} as an EPUB: {e}", input.display()))?;
 
     // Safe fixes are applied without asking; a fix that needs a decision is
-    // asked about in a terminal, skipped without one, approved under --yes.
+    // asked about in a terminal and approved under --yes. Without a terminal
+    // the decision cannot be had, so the run stops (below) instead of
+    // answering "no" for the user (CLI.md §5).
     let interactive = !args.yes && !args.dry_run && std::io::stdin().is_terminal();
-    let (policy, mut confirmer): (Policy, Box<dyn Confirmer>) = if args.dry_run {
+    let unasked = std::cell::Cell::new(0usize);
+    let (policy, mut confirmer): (Policy, Box<dyn Confirmer + '_>) = if args.dry_run {
         (Policy::DryRun, Box::new(DeclineFix))
     } else if args.yes {
         (Policy::AskEach, Box::new(ApproveFix))
     } else if interactive {
         (Policy::AutoSafeThenAsk, Box::new(AskFix))
     } else {
-        (Policy::AutoSafeThenAsk, Box::new(DeclineFix))
+        (Policy::AutoSafeThenAsk, Box::new(CannotAsk(&unasked)))
     };
 
     // A fix that lets epubveri into part of the book for the first time (an
@@ -1267,10 +1391,21 @@ fn repair_book(args: &RepairArgs) -> Result<bool> {
         }
     }
     let report = merge_passes(&passes);
+    let unasked = unasked.get();
+    if unasked > 0 {
+        bail!(
+            "{unasked} fix(es) need a decision, and stdin is not a terminal to ask in; \
+             nothing was written. Re-run with --yes to apply them, or --dry-run to see them"
+        );
+    }
 
     // Write only when a fix was applied: a run that changed nothing leaves no
-    // file behind. A dry run names the file it would write, if any.
+    // file behind. A dry run names the file it would write, if any, after the
+    // same refusals the real run makes (CLI.md §3.7).
     let written = if args.dry_run {
+        if !report.fixes.is_empty() {
+            refuse_overwrite(&output, args.force)?;
+        }
         (!report.fixes.is_empty()).then(|| output.clone())
     } else if report.changed() {
         refuse_overwrite(&output, args.force)?;
@@ -1300,9 +1435,10 @@ fn repair_book(args: &RepairArgs) -> Result<bool> {
         envelope.dry_run = args.dry_run;
         println!("{}", serde_json::to_string_pretty(&envelope)?);
     } else {
-        print_repair_report(&passes, &report, written.as_deref(), args, interactive);
+        print_repair_report(&passes, &report, written.as_deref(), args);
     }
-    Ok(report.goal_met)
+    // A dry run exits 1 when the real run would fix something (CLI.md §3.7).
+    Ok(report.goal_met && !(args.dry_run && !report.fixes.is_empty()))
 }
 
 /// Several passes as one run: every pass's fixes in order, the counts the book
@@ -1347,10 +1483,20 @@ impl epubsana::Confirmer for ApproveFix {
     }
 }
 
-/// No terminal to ask in (or a dry run): decline every fix that needs a decision.
+/// A dry run: decline every fix that needs a decision.
 struct DeclineFix;
 impl epubsana::Confirmer for DeclineFix {
     fn decide(&mut self, _fix: &epubsana::ProposedFix) -> epubsana::Decision {
+        epubsana::Decision::Reject
+    }
+}
+
+/// No terminal to ask in and no --yes: count the decisions that could not be
+/// had, so the run stops instead of writing a book with them silently declined.
+struct CannotAsk<'a>(&'a std::cell::Cell<usize>);
+impl epubsana::Confirmer for CannotAsk<'_> {
+    fn decide(&mut self, _fix: &epubsana::ProposedFix) -> epubsana::Decision {
+        self.0.set(self.0.get() + 1);
         epubsana::Decision::Reject
     }
 }
@@ -1396,7 +1542,6 @@ fn print_repair_report(
     report: &epubsana::ChangeReport,
     written: Option<&Path>,
     args: &RepairArgs,
-    interactive: bool,
 ) {
     use epubsana::Outcome;
 
@@ -1468,13 +1613,6 @@ fn print_repair_report(
         ),
     );
 
-    let skipped = report.skipped().count();
-    if skipped > 0 && !interactive && !args.yes && !args.dry_run {
-        println!(
-            "\n[i] {skipped} fix(es) need a decision and were skipped, because there is no \
-             terminal to ask in. Run in a terminal to be asked, or pass --yes to apply them."
-        );
-    }
     if report.revealed > 0 {
         println!(
             "\n[i] The last pass let epubveri check more of the book and it found {} more \
@@ -1498,7 +1636,7 @@ fn print_repair_report(
             "the book"
         };
         println!(
-            "[!] Goal '{goal}' not met: what remains needs a person to decide. \
+            "[=] Goal '{goal}' not met: what remains needs a person to decide. \
              `epublift check` on {book} lists it."
         );
     }
@@ -1525,10 +1663,10 @@ fn run_meta_enrich(e: &MetaEnrichArgs) -> Result<()> {
     };
 
     let provider_label = match e.provider.as_str() {
-        "google" | "googlebooks" | "google-books" => "Google Books",
+        "google" => "Google Books",
         _ => "Open Library",
     };
-    println!("[*] Looking up ISBN {} on {provider_label}…", e.isbn);
+    eprintln!("[*] Looking up ISBN {} on {provider_label}…", e.isbn);
     let http = epublift::http::RustlsHttp::new()?;
     let fetched = enrich::fetch_isbn(&e.provider, &e.isbn, &http, opts.include_description)?;
     let plan = enrich::plan_enrich(&existing, &fetched, &opts)?;
@@ -1549,7 +1687,7 @@ fn run_meta_enrich(e: &MetaEnrichArgs) -> Result<()> {
     match &fetched.cover_url {
         None => println!("[i] {provider_label} has no cover for this ISBN."),
         Some(url) => match enrich::fetch_cover(url, &http) {
-            Err(err) => println!("[!] {provider_label}'s cover could not be used: {err:#}"),
+            Err(err) => eprintln!("warning: {provider_label}'s cover could not be used: {err:#}"),
             Ok(c) => {
                 let current = epublift::read_cover(&input)?;
                 let mine = current.as_ref().map(|c| size_text(c.width, c.height));
@@ -1575,20 +1713,27 @@ fn run_meta_enrich(e: &MetaEnrichArgs) -> Result<()> {
         },
     }
 
-    if e.dry_run {
-        println!("[i] Dry run — no changes written.");
-        return Ok(());
-    }
     if plan.update.is_empty() && cover.is_none() {
+        if e.dry_run {
+            println!("[=] Dry run: nothing would change.");
+        }
         return Ok(());
     }
 
+    // A dry run makes the real run's checks, refusals included, and exits 1:
+    // the real run would write a book (CLI.md §3.7).
     let output = e
         .output
         .clone()
         .unwrap_or_else(|| default_meta_output(&input));
     refuse_input_as_output(&input, &output)?;
     refuse_overwrite(&output, e.force)?;
+    if e.dry_run {
+        use std::io::Write;
+        println!("[=] Dry run: would write {}", output.display());
+        std::io::stdout().flush().ok();
+        std::process::exit(1);
+    }
     let written =
         epublift::write_metadata_and_cover(&input, &plan.update, cover.as_ref(), &output)?;
     println!("[+] Wrote enriched metadata to: {}", output.display());
@@ -1624,7 +1769,7 @@ fn run_convert(args: Args) -> Result<()> {
             };
             input.parent().unwrap_or_else(|| Path::new(".")).join(name)
         });
-        println!(
+        eprintln!(
             "[*] Decoding experimental Zstd-OCF archive: {}",
             input.display()
         );
@@ -1652,7 +1797,10 @@ fn run_convert(args: Args) -> Result<()> {
     #[cfg(feature = "epub34")]
     let image_policy = match args.image_format.as_deref() {
         None => None,
-        Some("avif") => anyhow::bail!("--image-format avif: {}.", epublift::AVIF_PAUSED),
+        Some("avif") => anyhow::bail!(
+            "--image-format avif: {}. Supported: jxl, best; see --help.",
+            epublift::AVIF_PAUSED
+        ),
         Some("jxl") => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
         Some("best") => Some(epublift::FormatPolicy::Best),
         Some(other) => {
@@ -1681,7 +1829,7 @@ fn run_convert(args: Args) -> Result<()> {
         || (args.kepub && args.kepub_webp)
         || (target_version == EpubVersion::V3_4 && !args.keep_images);
     let mut options = Options {
-        quality: args.quality.clamp(1, 100) as u8,
+        quality: args.quality,
         ascii: args.ascii,
         target_version,
         image_strategy: if convert_images {
@@ -1727,20 +1875,22 @@ fn run_convert(args: Args) -> Result<()> {
         .to_string_lossy()
         .into_owned();
 
-    println!("[*] Starting optimization for: {}", input_name);
-    println!("[*] Target output path: {}", output_path.display());
+    // Progress and warnings go to stderr; stdout carries only the result
+    // (CLI.md §5).
+    eprintln!("[*] Starting optimization for: {}", input_name);
+    eprintln!("[*] Target output path: {}", output_path.display());
     if convert_images {
-        println!("[*] Image quality: {}%", options.quality);
+        eprintln!("[*] Image quality: {}%", options.quality);
     } else {
-        println!("[*] Images: kept as they are (--webp re-encodes them)");
+        eprintln!("[*] Images: kept as they are (--webp re-encodes them)");
     }
 
-    let report = epublift::convert(&input, &options, |msg| println!("{}", msg))?;
+    let report = epublift::convert(&input, &options, |msg| eprintln!("{}", msg))?;
 
     // Step 6: Generate report.
     report.write_text_report(&report_path)?;
 
-    println!("\n[+] Optimization complete!");
+    println!("[+] Optimization complete!");
     println!("[+] Output EPUB: {}", report.output_path.display());
     println!("[+] Report file: {}", report_path.display());
     let (before, after) = (
@@ -1830,7 +1980,10 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
     #[cfg(feature = "epub34")]
     let image_policy = match args.image_format.as_deref() {
         None => None,
-        Some("avif") => anyhow::bail!("--image-format avif: {}.", epublift::AVIF_PAUSED),
+        Some("avif") => anyhow::bail!(
+            "--image-format avif: {}. Supported: jxl, best; see --help.",
+            epublift::AVIF_PAUSED
+        ),
         Some("jxl") => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
         Some("best") => Some(epublift::FormatPolicy::Best),
         Some(other) => {
@@ -1888,7 +2041,7 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
                 .to_path_buf()
         });
         let options = Options {
-            quality: args.quality.clamp(1, 100) as u8,
+            quality: args.quality,
             ascii: false,
             target_version,
             image_strategy: if args.webp
@@ -1948,7 +2101,10 @@ fn parse_target(s: &str) -> Result<EpubVersion> {
             bail!("EPUB 3.4 (JPEG XL) needs the experimental `epub34` build feature.")
         }
         "2" | "2.0" => {
-            bail!("downgrading to EPUB 2.0 isn't supported — epublift is an upgrader.")
+            bail!(
+                "downgrading to EPUB 2.0 isn't supported — epublift is an upgrader. \
+                 Supported: 3.3, 3.4; see --help."
+            )
         }
         other => bail!("unknown --target '{other}'. Supported: 3.3, 3.4."),
     }

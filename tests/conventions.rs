@@ -65,10 +65,89 @@ fn help_wins_over_an_unknown_option() {
     }
 }
 
+// §3.1: `--` is not used: it neither ends the options nor means anything else.
 #[test]
-fn help_after_double_dash_is_not_a_help_request() {
-    let (code, _, _) = run(&["--zzz-nope", "--", "--help"]);
-    assert_eq!(code, Some(2));
+fn double_dash_is_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let epub = tiny_epub(dir.path());
+    let (code, stdout, _) = run(&["--zzz-nope", "--", "--help"]);
+    assert_eq!(code, Some(0));
+    assert_eq!(stdout, run(&["--help"]).1);
+    let (code, _, stderr) = run(&["meta", "--", "show", "-i", s(&epub)]);
+    assert_eq!(code, Some(0), "{stderr}");
+    let (code, _, stderr) = run(&["--", "meta", "show", "--", "-i", s(&epub)]);
+    assert_eq!(code, Some(0), "{stderr}");
+}
+
+// §3.3: the token after a value-taking option is always its value.
+#[test]
+fn a_value_that_looks_like_an_option_is_a_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let epub = tiny_epub(dir.path());
+    let out = dir.path().join("-x.epub");
+    let (code, _, stderr) = run(&["-i", s(&epub), "-o", s(&out)]);
+    assert_ne!(code, Some(2), "{stderr}");
+    assert!(out.exists());
+    // `-h` as a value is a file name, not a help request.
+    let (code, stdout, stderr) = run(&["meta", "show", "-i", "-h"]);
+    assert_eq!(code, Some(2), "{stdout}");
+    assert!(stderr.contains("-h"), "{stderr}");
+}
+
+// §3.5: a value outside the defined set is refused, with the values listed,
+// never corrected.
+#[test]
+fn a_value_outside_its_set_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let epub = tiny_epub(dir.path());
+    let out = dir.path().join("out.epub");
+    let p = s(&epub);
+    let o = s(&out);
+    for (args, listed) in [
+        (
+            &["-i", p, "-o", o, "--webp", "--quality", "0"][..],
+            "1..=100",
+        ),
+        (&["-i", p, "-o", o, "--quality", "101"], "1..=100"),
+        #[cfg(feature = "archival")]
+        (&["restore", "-i", p, "--quality", "0"], "1..=100"),
+        #[cfg(feature = "metadata")]
+        (
+            &["meta", "enrich", "-i", p, "--isbn", "1", "--provider", "x"],
+            "openlibrary, google",
+        ),
+        #[cfg(feature = "pdf")]
+        (&["import", "-i", p, "--mode", "x"], "reflow, fixed"),
+        #[cfg(feature = "validate")]
+        (
+            &["check", "-i", p, "--profile", "x"],
+            "dict, edupub, idx, preview",
+        ),
+        #[cfg(feature = "epub34")]
+        (&["-i", p, "-o", o, "--target", "9"], "3.3, 3.4"),
+        #[cfg(feature = "epub34")]
+        (&["-i", p, "-o", o, "--image-format", "avif"], "jxl, best"),
+    ] {
+        let (code, stdout, stderr) = run(args);
+        assert_eq!(code, Some(2), "{args:?}");
+        assert!(stderr.contains(listed), "{args:?}: {stderr}");
+        assert!(stderr.contains("--help"), "{args:?}: {stderr}");
+        // Refused before any work: nothing looked up, nothing written.
+        assert!(stdout.is_empty(), "{args:?}: {stdout}");
+        assert!(!out.exists(), "{args:?}");
+    }
+}
+
+// §5: progress and warnings go to stderr; stdout carries the result only.
+#[test]
+fn progress_goes_to_stderr() {
+    let dir = tempfile::tempdir().unwrap();
+    let epub = tiny_epub(dir.path());
+    let out = dir.path().join("out.epub");
+    let (_, stdout, stderr) = run(&["-i", s(&epub), "-o", s(&out)]);
+    assert!(stderr.contains("[*] Starting optimization"), "{stderr}");
+    assert!(!stdout.contains("[*]"), "{stdout}");
+    assert!(stdout.contains("Output EPUB"), "{stdout}");
 }
 
 // §7: `-h` and `--help` print the same text, with the exit codes.
@@ -178,8 +257,22 @@ fn a_second_input_is_a_usage_error_except_for_check() {
         &["repair", "-i", p, "-i", p],
         &["archive", "-i", p, "-i", p],
         &["meta", "show", "-i", p, "-i", p],
+        &[
+            "meta",
+            "set",
+            "--title",
+            "x",
+            "--input",
+            p,
+            &format!("--input={p}"),
+        ],
     ] {
-        assert_eq!(run(args).0, Some(2), "{args:?}");
+        let (code, _, stderr) = run(args);
+        assert_eq!(code, Some(2), "{args:?}");
+        assert!(
+            stderr.contains("expected 1 input, got 2"),
+            "{args:?}: {stderr}"
+        );
     }
     #[cfg(feature = "validate")]
     assert_ne!(run(&["check", "-i", p, "-i", p]).0, Some(2));

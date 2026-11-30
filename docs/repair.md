@@ -77,8 +77,10 @@ safe fixes and asks about each fix that needs a decision:
 ```
 
 Without a terminal (in a script, or with input redirected), there is no one to
-ask: safe fixes are applied and the fixes that need a decision are skipped. The
-report says how many were skipped. Pass `--yes` to apply them too.
+ask. A book whose fixes are all safe is repaired as usual. A book with a fix
+that needs a decision is not: the run stops with exit 2, writes nothing, and
+says how many decisions are open. Pass `--yes` to apply them, or `--dry-run`
+to see them first.
 
 A run that applies no fix writes no file. A book with nothing to fix prints
 `[=] Nothing to repair: this EPUB already meets the goal 'valid'.`
@@ -88,7 +90,7 @@ A run that applies no fix writes no file. A book with nothing to fix prints
 | Flag | Meaning |
 | --- | --- |
 | `-o`, `--output <PATH>` | Output path. Default: `<name>_repaired.epub` next to the input. It may not be the input. |
-| `--dry-run` | Report what would be fixed without writing anything. |
+| `--dry-run` | Report what would be fixed without writing anything. It makes the real run's refusals (an existing output without `-f` exits 2) and exits 1 when the real run would fix something. |
 | `-y`, `--yes` | Apply every fix, including those that need a decision, without asking. |
 | `--goal <valid\|openable>` | How far to repair. `valid` (the default): no fatal errors and no errors remain. `openable`: no fatal errors remain, so the book opens; errors may still be reported. |
 | `--format <human\|json>` | Report format. `json` is the veripublica machine envelope, the same shape `epubsana --format json` prints, with `epublift` as the tool. |
@@ -98,8 +100,8 @@ A run that applies no fix writes no file. A book with nothing to fix prints
 | Code | Meaning |
 | --- | --- |
 | `0` | The goal was met. |
-| `1` | The goal was not met: fixes were skipped, or what remains needs a person to decide. `epublift check` lists it. |
-| `2` | The book could not be repaired at all: it could not be read, or the output path is the input. |
+| `1` | The goal was not met: fixes were declined, or what remains needs a person to decide. `epublift check` lists it. With `--dry-run`: the real run would fix something, or the goal would not be met. |
+| `2` | The book could not be repaired at all: it could not be read, the output path is the input, or a fix needs a decision and there is no terminal to ask in (pass `--yes`). |
 
 ## In the web app (`epublift-web`)
 

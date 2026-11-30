@@ -10,6 +10,30 @@ are tagged with the component they belong to.
 
 ## [Unreleased]
 
+### Changed (CLI, breaking: the next CLI release is a major)
+- **The command line now meets all of veripublica conventions v0.7**, as its
+  help has said since 5.0. `docs/usage.md` ("Moving from 6.x to 7.0") lists what
+  scripts notice.
+- The upgrade's and `meta enrich`'s progress (`[*]`) and warnings go to stderr;
+  stdout carries the result only.
+- `repair` without a terminal, on a book with a fix that needs a decision,
+  stops before writing and exits 2, naming `--yes`. It used to skip the fix and
+  exit 1, which looked like an ordinary result. Books whose fixes are all safe
+  are repaired as before.
+- `repair --dry-run` and `meta enrich --dry-run` exit 1 when the real run would
+  change something, and refuse an existing output without `-f` as the real
+  run does.
+- A value outside its set is refused (exit 2) with the values listed and a
+  pointer to `--help`: `--quality 0` or `101` is no longer corrected to 1 or
+  100, and an unknown `check --profile` is no longer ignored. `--provider` is
+  checked before the lookup starts; `google-books` and `googlebooks` are gone
+  (use `google`).
+- The token after a value-taking option is always its value: `-i -x.epub`
+  names the file `-x.epub`. `--` is ignored instead of ending the options.
+- A second `-i` says how many inputs were expected and given.
+- `--ascii`'s help names `--report`, not the removed `-r`. The crate now
+  includes `AGENTS.md`.
+
 ## [cli-v6.1.0] - 2026-11-30
 
 ### Changed

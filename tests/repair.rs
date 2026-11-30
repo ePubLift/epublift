@@ -165,22 +165,37 @@ fn a_safe_fix_is_applied_without_a_terminal() {
     );
 }
 
+// CLI.md §5: a decision that cannot be asked for stops the run, naming the
+// way through, instead of being answered "no" behind the user's back.
 #[test]
-fn a_fix_that_needs_a_decision_is_skipped_without_a_terminal() {
-    let dir = test_dir("skipped");
+fn a_fix_that_needs_a_decision_stops_without_a_terminal() {
+    let dir = test_dir("stops");
     let out = repair(&duplicate_spine_book(&dir), &["--format", "json"]);
-    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+    assert_eq!(out.status.code(), Some(2), "{}", stdout(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.starts_with("error: "), "{stderr}");
+    assert!(stderr.contains("--yes"), "{stderr}");
+    assert!(out.stdout.is_empty(), "a stopped run printed a report");
+    assert!(!repaired(&dir).exists(), "a stopped run wrote a file");
+}
 
-    let input = &envelope(&out)["inputs"][0];
-    let fix = &input["items"][0];
-    assert_eq!(fix["data"]["fix_id"], "fix.spine_duplicate_itemref");
-    assert_eq!(fix["data"]["tier"], "confirm_needed");
-    assert_eq!(fix["outcome"], "skipped");
-    assert!(input["output"].is_null());
-    assert!(
-        !repaired(&dir).exists(),
-        "nothing was applied, yet a file was written"
-    );
+// CLI.md §3.7: a dry run makes the real run's refusals, and exits 1 when the
+// real run would fix something.
+#[test]
+fn a_dry_run_refuses_like_the_real_run() {
+    let dir = test_dir("dry-refuses");
+    let book = entity_book(&dir);
+    std::fs::write(repaired(&dir), b"mine").unwrap();
+    for args in [&["--dry-run"][..], &[]] {
+        let out = repair(&book, args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("exists; use -f"), "{args:?}: {stderr}");
+    }
+    assert_eq!(std::fs::read(repaired(&dir)).unwrap(), b"mine");
+    let out = repair(&book, &["--dry-run", "-f"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
+    assert_eq!(std::fs::read(repaired(&dir)).unwrap(), b"mine");
 }
 
 #[test]

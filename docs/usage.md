@@ -103,6 +103,21 @@ for the experimental `import` subcommand — PDF → reflowable EPUB — see the
 [PDF import guide](pdf-import.md), and Markdown → reflowable EPUB in the
 [Markdown import guide](markdown-import.md).)
 
+### Moving from 6.x to 7.0
+
+The rest of the [veripublica CLI conventions](https://github.com/veripublica/conventions/blob/main/CLI.md)
+v0.7. Scripts notice these:
+
+| 6.x | 7.0 |
+| :--- | :--- |
+| `[*]` progress and warnings of the upgrade and `meta enrich` on stdout | on stderr; stdout carries the result only |
+| `repair` without a terminal skipped the fixes that need a decision, exit 1 | stops before writing, exit 2, naming `--yes` |
+| `repair --dry-run` / `meta enrich --dry-run` exited 0 | exit 1 when the real run would change something, and refuse an existing output without `-f` as the real run does |
+| `--quality 0` or `101` corrected to 1 or 100 | refused (exit 2), as is an unknown `check --profile` |
+| `-i -x.epub`: `-x.epub` read as an option | the token after a value-taking option is always its value |
+| `--` ended the options | ignored |
+| `--provider google-books` / `googlebooks` | `--provider google` |
+
 ### Moving from 4.x to 5.0
 
 The command line follows the [veripublica CLI conventions](https://github.com/veripublica/conventions/blob/main/CLI.md)
