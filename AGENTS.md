@@ -7,10 +7,12 @@ linked below; this file does not repeat them. Past changes: `CHANGELOG.md`.
 ## Scope
 
 ePubLift is a pure-Rust EPUB toolbox for readers and publishers. One Cargo
-workspace holds two components, each with its own version and tag:
+workspace holds three components, each with its own version:
 
 - the CLI `epublift` and its library (root crate), tags `cli-vX.Y.Z`;
-- the web service `epublift-web` (Axum, `epublift-web/`), tags `web-vX.Y.Z`.
+- the web service `epublift-web` (Axum, `epublift-web/`), tags `web-vX.Y.Z`;
+- the desktop app `epublift-gui` (egui, `epublift-gui/`), in development: not
+  released, no tag yet.
 
 A hosted instance runs at <https://epublift.itpax.net>. The image is
 `ghcr.io/epublift/epublift-web` (amd64, arm64).
@@ -132,6 +134,44 @@ uploaded. The others are synchronous server endpoints.
 - Smart Import uses Mistral with the operator's own key. The hosted instance has
   none, on purpose (`docs/smart-import.md`).
 
+## Desktop app
+
+`epublift-gui` is an egui app over the same library, offline: books never leave
+the machine. It has Validate (a folder or files, on all cores but two),
+Metadata (read, edit, replace the cover, save) and Settings; the other modes
+follow one by one. The look is fixed by a reference design: physical keys,
+bead-blasted aluminium, LCD counters, light and dark themes following the
+system.
+
+- `src/engine.rs` holds everything without a UI type (scan, the worker pool,
+  metadata, palette, grain); `src/draw.rs` the design's parts; `src/main.rs`
+  the screens.
+- The UI speaks the web app's 13 languages: one Fluent file per language in
+  `locales/` (`en.ftl` is the source; a test holds every file to its ids, so
+  there is no English fallback). It follows the system language unless
+  Settings picks one. Upper case follows the language (Turkish `i` → `İ`).
+- Settings persist as TOML: macOS `~/Library/Application Support/ePubLift/`,
+  Linux `$XDG_CONFIG_HOME/epublift/`, Windows `%APPDATA%\ePubLift\`
+  (`EPUBLIFT_GUI_SETTINGS` overrides the path). An API key is never written.
+- Inter (SIL OFL 1.1, `assets/fonts/`) is embedded; scripts it lacks (CJK) come
+  from the system's fonts on demand.
+- The palette test holds every text colour to WCAG AA on both themes.
+- Validate shows a book's findings by kind (same id and rule: over 562 books a
+  median of 8 findings is 1 kind, the most is 7), three in the detail panel;
+  "All findings" or a double-click opens the book's report with a filter and
+  every place, and saves it as the family's JSON envelope or as text.
+- Metadata saves to a new book, `<name>_meta.epub` next to it or in the folder
+  Settings names (`_meta-2.epub`, … when taken); the original is never
+  written. Only changed fields are written, an emptied field is left as it is,
+  and sort-as and the identifier are shown but not edited. The result is
+  validated: if it has more errors than the original, it is removed.
+- Development hooks (environment): `SPIKE_BENCH=<dir>` validates a folder at
+  start and prints timings, `SPIKE_EXIT=1` quits after it, `SPIKE_SHOT=<png>`
+  saves a screenshot, `SPIKE_MODE`, `SPIKE_THEME`, `SPIKE_SELECT`, `SPIKE_META`,
+  `SPIKE_LANG` set the start state, `SPIKE_SAVE_TITLE` saves a title change, `SPIKE_REPORT=<i>` (with
+  `SPIKE_OPEN_ALL=1`) opens a book's report, `SPIKE_FIT=1` reports rows of keys that
+  wrap.
+
 ## Limits
 
 | Limit | Value | Where |
@@ -188,13 +228,14 @@ src/util.rs            parse_xml, shared helpers
 src/bin/               development tools
 tests/                 integration tests, including the family's CLI conventions
 epublift-web/          web service; static/vendor/ is the vendored WASM
+epublift-gui/          desktop app (egui)
 kobo-webp-plugin/      WebP plugin for Kobo devices
 docs/                  user guides; docs/design/ holds design notes
 ```
 
 ## Build and test
 
-MSRV (`rust-version`, equal in both crates) is the lowest Rust the shipped
+MSRV (`rust-version`, equal in every crate) is the lowest Rust the shipped
 build compiles with. It rises only when a dependency or our own code needs it,
 and the CI `msrv` job builds with exactly it. Release binaries, packages and
 the Docker image build on latest stable.
@@ -221,4 +262,5 @@ notes from the `CHANGELOG.md` section whose heading contains the exact tag.
 ## Licence
 
 AGPL-3.0-or-later. The imazen `zen*` codecs are AGPL-or-commercial, so a permissive
-relicense is not possible while they are linked.
+relicense is not possible while they are linked. The desktop app embeds the Inter
+typeface under the SIL Open Font License 1.1 (`epublift-gui/assets/fonts/`).

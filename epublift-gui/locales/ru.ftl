@@ -1,0 +1,161 @@
+# ePubLift для компьютера — русский. Те же идентификаторы, что в en.ftl.
+
+app-title = ePubLift
+
+## Режимы
+mode-validate = Проверить
+mode-repair = Исправить
+mode-metadata = Метаданные
+mode-optimize = Оптимизировать
+mode-archive = Архивировать
+mode-restore = Восстановить
+mode-import = Импорт
+nav-modes = Режимы
+nav-settings = Настройки
+coming-soon = Появится в следующей версии
+
+## Проверить
+choose-folder = Выбрать папку…
+add-files = Добавить файлы…
+validate = Проверить
+stop = Остановить
+no-folder = Папка не выбрана
+folder-hint = { $n ->
+    [one] · { $n } книга · перетащите сюда файлы или папку
+    [few] · { $n } книги · перетащите сюда файлы или папку
+   *[other] · { $n } книг · перетащите сюда файлы или папку
+}
+tile-books = Книги
+tile-valid = Без ошибок
+tile-warnings = Предупреждения
+tile-errors = Ошибки
+progress-ready = Готово к работе
+progress-checking = Проверка: { $done } из { $total }
+progress-done = { $total ->
+    [one] Готово · { $total } книга за { $secs } с
+    [few] Готово · { $total } книги за { $secs } с
+   *[other] Готово · { $total } книг за { $secs } с
+}
+col-status = Статус
+col-title = Название
+col-file = Файл
+col-epub = EPUB
+col-errors = Ошибки
+col-warnings = Предупр.
+col-size = Размер
+status-valid = Без ошибок
+status-warnings = Предупреждения
+status-errors = Ошибки
+status-unreadable = Не читается
+status-checking = Проверяется
+status-not-checked = Не проверена
+sev-fatal = КРИТИЧНО
+sev-error = ОШИБКА
+sev-warning = ПРЕДУПР.
+detail-counts = · { $errors ->
+    [one] { $errors } ошибка
+    [few] { $errors } ошибки
+   *[other] { $errors } ошибок
+}, { $warnings ->
+    [one] { $warnings } предупреждение
+    [few] { $warnings } предупреждения
+   *[other] { $warnings } предупреждений
+} · { $ms } мс
+detail-none = Замечаний нет.
+detail-empty = Выберите книгу, чтобы увидеть замечания.
+open-in-repair = Открыть в «Исправить»
+size-mb = { $mb } МБ
+
+## Метаданные
+open-book = Открыть книгу…
+meta-empty = Откройте книгу или выберите её в «Проверить»
+meta-file = · EPUB { $version } · { $mb } МБ
+no-cover = Нет обложки
+replace-cover = Заменить обложку…
+f-title = Название
+f-author = Автор
+f-sort-as = Для сортировки
+f-language = Язык
+f-published = Издано
+f-publisher = Издательство
+f-isbn = ISBN
+f-identifier = Идентификатор
+f-subjects = Темы
+f-description = Описание
+fill-gaps = Дополнить из Open Library
+missing = { $n ->
+    [one] Не заполнено { $n } поле
+    [few] Не заполнено { $n } поля
+   *[other] Не заполнено { $n } полей
+}
+revert = Вернуть
+save = Сохранить
+
+## Настройки
+settings = Настройки
+restore-defaults = Сбросить настройки
+apply-at-once = Изменения применяются сразу
+sec-appearance = Оформление
+s-theme = Тема
+theme-system = Системная
+theme-light = Светлая
+theme-dark = Тёмная
+s-text-size = Размер текста
+size-small = Мелкий
+size-normal = Обычный
+size-large = Крупный
+s-language = Язык
+lang-system = Системный ({ $name })
+sec-updates = Обновления
+s-check = Проверять
+upd-launch = При запуске
+upd-daily = Ежедневно
+upd-weekly = Еженедельно
+upd-never = Никогда
+upd-note = Спрашивает github.com, есть ли новая версия. Ничего не сообщает о вас и ваших книгах. Никогда ничего не устанавливает без вопроса.
+sec-processing = Обработка
+s-cores = Ядра
+cores-note = Пакетная обработка по умолчанию использует все ядра, кроме двух.
+sec-output = Результат
+s-save-to = Сохранять
+save-next = Рядом с книгой
+save-folder = В эту папку
+s-folder = Папка
+choose = Выбрать…
+s-target = Формат
+s-images = Изображения
+keep-images = Сохранять исходные изображения
+sec-metadata = Метаданные
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = Искать недостающие поля
+s-api-key = Ключ API
+api-key-hint = Необязательно, для большего числа запросов
+sec-ocr = Распознавание текста (OCR)
+s-models = Модели
+models-ready = Загружены · { $mb } МБ
+delete-models = Удалить модели
+
+## Save
+save-done = Сохранено как { $file }
+save-nothing = Нечего сохранять: ни одно поле не изменено
+save-bad-isbn = Не сохранено: ISBN недействителен
+save-bad-cover = Не сохранено: обложка должна быть JPEG или PNG до 10 МБ
+save-worse = Не сохранено: в результате было больше ошибок, чем в книге
+save-failed = Не сохранено: { $reason }
+cover-new = Новая обложка: { $file } · { $kb } КБ
+folder-none = Папка не выбрана
+
+## Report
+all-findings = Все замечания ({ $n })
+back-to-list = ← Список
+save-report = Сохранить отчёт…
+filter-all = Все
+filter-errors = Ошибки
+filter-warnings = Предупреждения
+report-saved = Отчёт сохранён как { $file }
+more-kinds = { $n ->
+    [one] + ещё { $n } вид
+    [few] + ещё { $n } вида
+   *[other] + ещё { $n } видов
+}

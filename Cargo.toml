@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "epublift-web"]
+members = [".", "epublift-web", "epublift-gui"]
 # Throwaway OCR research crates live under spikes/ with their own Cargo.lock so
 # they never affect the shipped binary's dependency graph.
 exclude = ["spikes"]

@@ -1,0 +1,155 @@
+# ePubLift escritorio — español. Mismos ids que en.ftl.
+
+app-title = ePubLift
+
+## Modos
+mode-validate = Validar
+mode-repair = Reparar
+mode-metadata = Metadatos
+mode-optimize = Optimizar
+mode-archive = Archivar
+mode-restore = Restaurar
+mode-import = Importar
+nav-modes = Modos
+nav-settings = Ajustes
+coming-soon = Llegará en una versión posterior
+
+## Validar
+choose-folder = Elegir carpeta…
+add-files = Añadir archivos…
+validate = Validar
+stop = Detener
+no-folder = Sin carpeta
+folder-hint = { $n ->
+    [one] · { $n } libro · suelta archivos o una carpeta aquí
+   *[other] · { $n } libros · suelta archivos o una carpeta aquí
+}
+tile-books = Libros
+tile-valid = Válidos
+tile-warnings = Avisos
+tile-errors = Errores
+progress-ready = Listo
+progress-checking = Comprobando { $done } de { $total }
+progress-done = { $total ->
+    [one] Hecho · { $total } libro en { $secs } s
+   *[other] Hecho · { $total } libros en { $secs } s
+}
+col-status = Estado
+col-title = Título
+col-file = Archivo
+col-epub = EPUB
+col-errors = Errores
+col-warnings = Avisos
+col-size = Tamaño
+status-valid = Válido
+status-warnings = Con avisos
+status-errors = Con errores
+status-unreadable = Ilegible
+status-checking = Comprobando
+status-not-checked = Sin comprobar
+sev-fatal = FATAL
+sev-error = ERROR
+sev-warning = AVISO
+detail-counts = · { $errors ->
+    [one] { $errors } error
+   *[other] { $errors } errores
+}, { $warnings ->
+    [one] { $warnings } aviso
+   *[other] { $warnings } avisos
+} · { $ms } ms
+detail-none = Sin hallazgos.
+detail-empty = Selecciona un libro para ver sus hallazgos.
+open-in-repair = Abrir en Reparar
+size-mb = { $mb } MB
+
+## Metadatos
+open-book = Abrir libro…
+meta-empty = Abre un libro o selecciona uno en Validar
+meta-file = · EPUB { $version } · { $mb } MB
+no-cover = Sin portada
+replace-cover = Cambiar portada…
+f-title = Título
+f-author = Autor
+f-sort-as = Ordenar como
+f-language = Idioma
+f-published = Publicado
+f-publisher = Editorial
+f-isbn = ISBN
+f-identifier = Identificador
+f-subjects = Materias
+f-description = Descripción
+fill-gaps = Completar desde Open Library
+missing = { $n ->
+    [one] Falta { $n } campo
+   *[other] Faltan { $n } campos
+}
+revert = Revertir
+save = Guardar
+
+## Ajustes
+settings = Ajustes
+restore-defaults = Restablecer
+apply-at-once = Los cambios se aplican al momento
+sec-appearance = Apariencia
+s-theme = Tema
+theme-system = Sistema
+theme-light = Claro
+theme-dark = Oscuro
+s-text-size = Tamaño de texto
+size-small = Pequeño
+size-normal = Normal
+size-large = Grande
+s-language = Idioma
+lang-system = Sistema ({ $name })
+sec-updates = Actualizaciones
+s-check = Comprobar
+upd-launch = Al abrir
+upd-daily = A diario
+upd-weekly = Cada semana
+upd-never = Nunca
+upd-note = Pregunta a github.com si hay una versión nueva. No envía nada sobre ti ni sobre tus libros. Nunca instala nada sin preguntar.
+sec-processing = Procesamiento
+s-cores = Núcleos
+cores-note = Los trabajos por lotes usan todos los núcleos menos dos por defecto.
+sec-output = Salida
+s-save-to = Guardar en
+save-next = Junto al libro
+save-folder = Esta carpeta
+s-folder = Carpeta
+choose = Elegir…
+s-target = Destino
+s-images = Imágenes
+keep-images = Conservar las imágenes originales
+sec-metadata = Metadatos
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = Buscar los campos que faltan
+s-api-key = Clave de API
+api-key-hint = Opcional, para más consultas
+sec-ocr = Reconocimiento de texto (OCR)
+s-models = Modelos
+models-ready = Descargados · { $mb } MB
+delete-models = Borrar modelos
+
+## Save
+save-done = Guardado como { $file }
+save-nothing = Nada que guardar: no ha cambiado ningún campo
+save-bad-isbn = No guardado: el ISBN no es válido
+save-bad-cover = No guardado: la portada debe ser JPEG o PNG de hasta 10 MB
+save-worse = No guardado: el resultado tenía más errores que el libro
+save-failed = No guardado: { $reason }
+cover-new = Portada nueva: { $file } · { $kb } KB
+folder-none = Ninguna carpeta elegida
+
+## Report
+all-findings = Todos los hallazgos ({ $n })
+back-to-list = ← Lista
+save-report = Guardar informe…
+filter-all = Todo
+filter-errors = Errores
+filter-warnings = Avisos
+report-saved = Informe guardado como { $file }
+more-kinds = { $n ->
+    [one] + { $n } tipo más
+   *[other] + { $n } tipos más
+}

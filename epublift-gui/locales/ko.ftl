@@ -1,0 +1,137 @@
+# ePubLift 데스크톱 — 한국어. ID는 en.ftl과 같습니다.
+
+app-title = ePubLift
+
+## 모드
+mode-validate = 검사
+mode-repair = 복구
+mode-metadata = 메타데이터
+mode-optimize = 최적화
+mode-archive = 보관
+mode-restore = 복원
+mode-import = 가져오기
+nav-modes = 모드
+nav-settings = 설정
+coming-soon = 이후 버전에서 제공됩니다
+
+## 검사
+choose-folder = 폴더 선택…
+add-files = 파일 추가…
+validate = 검사
+stop = 중지
+no-folder = 폴더 없음
+folder-hint = · 책 { $n }권 · 파일이나 폴더를 여기에 놓으세요
+tile-books = 책
+tile-valid = 정상
+tile-warnings = 경고
+tile-errors = 오류
+progress-ready = 준비됨
+progress-checking = 검사 중 { $done } / { $total }
+progress-done = 완료 · 책 { $total }권, { $secs }초
+col-status = 상태
+col-title = 제목
+col-file = 파일
+col-epub = EPUB
+col-errors = 오류
+col-warnings = 경고
+col-size = 크기
+status-valid = 정상
+status-warnings = 경고 있음
+status-errors = 오류 있음
+status-unreadable = 읽을 수 없음
+status-checking = 검사 중
+status-not-checked = 검사 안 함
+sev-fatal = 치명적
+sev-error = 오류
+sev-warning = 경고
+detail-counts = · 오류 { $errors }개, 경고 { $warnings }개 · { $ms }ms
+detail-none = 발견된 문제가 없습니다.
+detail-empty = 책을 선택하면 발견된 문제가 표시됩니다.
+open-in-repair = 복구에서 열기
+size-mb = { $mb }MB
+
+## 메타데이터
+open-book = 책 열기…
+meta-empty = 책을 열거나 검사에서 선택하세요
+meta-file = · EPUB { $version } · { $mb }MB
+no-cover = 표지 없음
+replace-cover = 표지 바꾸기…
+f-title = 제목
+f-author = 저자
+f-sort-as = 정렬 이름
+f-language = 언어
+f-published = 출간일
+f-publisher = 출판사
+f-isbn = ISBN
+f-identifier = 식별자
+f-subjects = 주제
+f-description = 설명
+fill-gaps = Open Library에서 채우기
+missing = { $n }개 항목 비어 있음
+revert = 되돌리기
+save = 저장
+
+## 설정
+settings = 설정
+restore-defaults = 기본값 복원
+apply-at-once = 변경 사항은 바로 적용됩니다
+sec-appearance = 화면
+s-theme = 테마
+theme-system = 시스템
+theme-light = 밝게
+theme-dark = 어둡게
+s-text-size = 글자 크기
+size-small = 작게
+size-normal = 보통
+size-large = 크게
+s-language = 언어
+lang-system = 시스템({ $name })
+sec-updates = 업데이트
+s-check = 확인
+upd-launch = 실행할 때
+upd-daily = 매일
+upd-weekly = 매주
+upd-never = 안 함
+upd-note = github.com에 새 버전이 있는지 묻습니다. 사용자나 책에 관한 정보는 보내지 않습니다. 묻지 않고 설치하지 않습니다.
+sec-processing = 처리
+s-cores = 코어
+cores-note = 일괄 작업은 기본적으로 두 개를 뺀 모든 코어를 씁니다.
+sec-output = 출력
+s-save-to = 저장 위치
+save-next = 책과 같은 곳
+save-folder = 이 폴더
+s-folder = 폴더
+choose = 선택…
+s-target = 대상 형식
+s-images = 이미지
+keep-images = 원본 이미지 유지
+sec-metadata = 메타데이터
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = 빠진 항목 찾기
+s-api-key = API 키
+api-key-hint = 선택 사항, 더 많은 요청용
+sec-ocr = 문자 인식(OCR)
+s-models = 모델
+models-ready = 다운로드됨 · { $mb }MB
+delete-models = 모델 삭제
+
+## Save
+save-done = { $file }(으)로 저장했습니다
+save-nothing = 저장할 내용이 없습니다: 바뀐 항목이 없습니다
+save-bad-isbn = 저장하지 않음: ISBN이 올바르지 않습니다
+save-bad-cover = 저장하지 않음: 표지는 10MB 이하의 JPEG 또는 PNG여야 합니다
+save-worse = 저장하지 않음: 결과에 원본보다 오류가 많았습니다
+save-failed = 저장하지 않음: { $reason }
+cover-new = 새 표지: { $file } · { $kb }KB
+folder-none = 선택한 폴더 없음
+
+## Report
+all-findings = 모든 문제 ({ $n })
+back-to-list = ← 목록
+save-report = 보고서 저장…
+filter-all = 전체
+filter-errors = 오류
+filter-warnings = 경고
+report-saved = 보고서를 { $file }(으)로 저장했습니다
+more-kinds = + { $n }종류 더

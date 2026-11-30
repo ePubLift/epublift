@@ -15,6 +15,21 @@ are tagged with the component they belong to.
   "Herstellen"; Repair is now "Repareren" in its tab, heading and messages, and
   Restore keeps "Herstellen".
 
+### Added (desktop app, unreleased)
+- **`epublift-gui`, the desktop app**, joins the workspace: egui over the same
+  library, offline. Validate checks a folder or files on all cores but two,
+  Metadata reads and edits a book's metadata, Settings holds theme, text size,
+  updates, output and processing choices. Light and dark themes follow the
+  system.
+- The desktop app speaks the web app's 13 languages, follows the system
+  language unless Settings picks one, and remembers its settings between runs.
+- Desktop Metadata saves: to a new `<name>_meta.epub` (never over the book or an
+  earlier save), only the fields you changed, with an optional new cover. A
+  result with more errors than the original is not kept.
+- Desktop Validate groups a book's findings by kind with a count (×56), and a
+  book's full report (filter, every place, save as JSON or text) opens from
+  "All findings" or a double-click.
+
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its
   help has said since 5.0. `docs/usage.md` ("Moving from 6.x to 7.0") lists what

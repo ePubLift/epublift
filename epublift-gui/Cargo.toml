@@ -1,0 +1,31 @@
+[package]
+name = "epublift-gui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+description = "ePubLift desktop app (egui) over the epublift engine"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ePubLift/epublift"
+publish = false
+
+[dependencies]
+epublift = { path = "..", default-features = false }
+epubveri = "0.51.2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+egui = "0.37"
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+rfd = "0.15"
+egui_system_font_provider = "0.37"
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+sys-locale = "0.3"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+serde_json = "1"
+
+[dev-dependencies]
+zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
+
+# Linux needs a windowing backend; both load their system libraries at run time.
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "x11", "wayland"] }

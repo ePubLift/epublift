@@ -1,0 +1,161 @@
+# ePubLift desktop — polski. Te same identyfikatory co en.ftl.
+
+app-title = ePubLift
+
+## Tryby
+mode-validate = Sprawdź
+mode-repair = Napraw
+mode-metadata = Metadane
+mode-optimize = Optymalizuj
+mode-archive = Archiwizuj
+mode-restore = Przywróć
+mode-import = Importuj
+nav-modes = Tryby
+nav-settings = Ustawienia
+coming-soon = Pojawi się w kolejnej wersji
+
+## Sprawdź
+choose-folder = Wybierz folder…
+add-files = Dodaj pliki…
+validate = Sprawdź
+stop = Zatrzymaj
+no-folder = Brak folderu
+folder-hint = { $n ->
+    [one] · { $n } książka · upuść tu pliki lub folder
+    [few] · { $n } książki · upuść tu pliki lub folder
+   *[other] · { $n } książek · upuść tu pliki lub folder
+}
+tile-books = Książki
+tile-valid = Poprawne
+tile-warnings = Ostrzeżenia
+tile-errors = Błędy
+progress-ready = Gotowe
+progress-checking = Sprawdzanie { $done } z { $total }
+progress-done = { $total ->
+    [one] Gotowe · { $total } książka w { $secs } s
+    [few] Gotowe · { $total } książki w { $secs } s
+   *[other] Gotowe · { $total } książek w { $secs } s
+}
+col-status = Stan
+col-title = Tytuł
+col-file = Plik
+col-epub = EPUB
+col-errors = Błędy
+col-warnings = Ostrzeżenia
+col-size = Rozmiar
+status-valid = Poprawna
+status-warnings = Ostrzeżenia
+status-errors = Błędy
+status-unreadable = Nieczytelna
+status-checking = Sprawdzanie
+status-not-checked = Niesprawdzona
+sev-fatal = KRYTYCZNY
+sev-error = BŁĄD
+sev-warning = OSTRZEŻENIE
+detail-counts = · { $errors ->
+    [one] { $errors } błąd
+    [few] { $errors } błędy
+   *[other] { $errors } błędów
+}, { $warnings ->
+    [one] { $warnings } ostrzeżenie
+    [few] { $warnings } ostrzeżenia
+   *[other] { $warnings } ostrzeżeń
+} · { $ms } ms
+detail-none = Brak ustaleń.
+detail-empty = Wybierz książkę, aby zobaczyć ustalenia.
+open-in-repair = Otwórz w Napraw
+size-mb = { $mb } MB
+
+## Metadane
+open-book = Otwórz książkę…
+meta-empty = Otwórz książkę lub wybierz ją w Sprawdź
+meta-file = · EPUB { $version } · { $mb } MB
+no-cover = Brak okładki
+replace-cover = Zmień okładkę…
+f-title = Tytuł
+f-author = Autor
+f-sort-as = Sortuj jako
+f-language = Język
+f-published = Wydano
+f-publisher = Wydawca
+f-isbn = ISBN
+f-identifier = Identyfikator
+f-subjects = Tematy
+f-description = Opis
+fill-gaps = Uzupełnij z Open Library
+missing = { $n ->
+    [one] Brakuje { $n } pola
+    [few] Brakuje { $n } pól
+   *[other] Brakuje { $n } pól
+}
+revert = Cofnij
+save = Zapisz
+
+## Ustawienia
+settings = Ustawienia
+restore-defaults = Przywróć domyślne
+apply-at-once = Zmiany działają od razu
+sec-appearance = Wygląd
+s-theme = Motyw
+theme-system = Systemowy
+theme-light = Jasny
+theme-dark = Ciemny
+s-text-size = Rozmiar tekstu
+size-small = Mały
+size-normal = Normalny
+size-large = Duży
+s-language = Język
+lang-system = Systemowy ({ $name })
+sec-updates = Aktualizacje
+s-check = Sprawdzaj
+upd-launch = Przy starcie
+upd-daily = Codziennie
+upd-weekly = Co tydzień
+upd-never = Nigdy
+upd-note = Pyta github.com, czy jest nowsza wersja. Nie wysyła niczego o Tobie ani o Twoich książkach. Nigdy nie instaluje niczego bez pytania.
+sec-processing = Przetwarzanie
+s-cores = Rdzenie
+cores-note = Praca wsadowa domyślnie używa wszystkich rdzeni oprócz dwóch.
+sec-output = Wynik
+s-save-to = Zapisz w
+save-next = Obok książki
+save-folder = W tym folderze
+s-folder = Folder
+choose = Wybierz…
+s-target = Cel
+s-images = Obrazy
+keep-images = Zachowaj oryginalne obrazy
+sec-metadata = Metadane
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = Wyszukaj brakujące pola
+s-api-key = Klucz API
+api-key-hint = Opcjonalny, dla większej liczby zapytań
+sec-ocr = Rozpoznawanie tekstu (OCR)
+s-models = Modele
+models-ready = Pobrane · { $mb } MB
+delete-models = Usuń modele
+
+## Save
+save-done = Zapisano jako { $file }
+save-nothing = Nie ma czego zapisać: żadne pole się nie zmieniło
+save-bad-isbn = Nie zapisano: ISBN jest nieprawidłowy
+save-bad-cover = Nie zapisano: okładka musi być plikiem JPEG lub PNG do 10 MB
+save-worse = Nie zapisano: wynik miał więcej błędów niż książka
+save-failed = Nie zapisano: { $reason }
+cover-new = Nowa okładka: { $file } · { $kb } KB
+folder-none = Nie wybrano folderu
+
+## Report
+all-findings = Wszystkie ustalenia ({ $n })
+back-to-list = ← Lista
+save-report = Zapisz raport…
+filter-all = Wszystko
+filter-errors = Błędy
+filter-warnings = Ostrzeżenia
+report-saved = Raport zapisano jako { $file }
+more-kinds = { $n ->
+    [one] + jeszcze { $n } rodzaj
+    [few] + jeszcze { $n } rodzaje
+   *[other] + jeszcze { $n } rodzajów
+}

@@ -1,0 +1,931 @@
+//! The GUI's engine side, free of any UI type: scan, validate on a worker
+//! pool, metadata + cover, the reference palette and the bead-blasted grain.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Instant;
+
+// ---------------------------------------------------------------------------
+// Validate
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Valid,
+    Warnings,
+    Errors,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Fatal,
+    Error,
+    Warning,
+}
+
+#[derive(Debug, Clone)]
+pub struct Finding {
+    pub severity: Severity,
+    pub id: String,
+    /// epubveri's semantic sub-code, when the check has one: tells apart
+    /// unrelated problems that share an epubcheck id.
+    pub rule: Option<String>,
+    pub location: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct BookResult {
+    pub index: usize,
+    pub title: String,
+    pub epub_version: String,
+    pub size: u64,
+    pub errors: usize,
+    pub warnings: usize,
+    pub status: Status,
+    pub findings: Vec<Finding>,
+    pub millis: f64,
+}
+
+/// Every `.epub` under `dir`, recursively, sorted by path.
+pub fn scan(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("epub"))
+            {
+                out.push(p);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// All cores but two, at least one (family rule R1).
+pub fn default_workers() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get().saturating_sub(2).max(1))
+        .unwrap_or(1)
+}
+
+pub fn validate_one(index: usize, path: &Path) -> BookResult {
+    let t0 = Instant::now();
+    let file_name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let title = epublift::read_metadata(path)
+        .ok()
+        .and_then(|m| m.titles.first().map(|t| t.value.clone()))
+        .unwrap_or_else(|| file_name.trim_end_matches(".epub").to_string());
+    let (status, errors, warnings, findings, epub_version) = match epubveri::validate_path(path) {
+        Ok(r) => {
+            let errors = r.errors() + r.fatals();
+            let warnings = r.warnings();
+            let status = if errors > 0 {
+                Status::Errors
+            } else if warnings > 0 {
+                Status::Warnings
+            } else {
+                Status::Valid
+            };
+            let findings = r
+                .messages
+                .iter()
+                .filter_map(|m| {
+                    let severity = match m.severity {
+                        epubveri::report::Severity::Fatal => Severity::Fatal,
+                        epubveri::report::Severity::Error => Severity::Error,
+                        epubveri::report::Severity::Warning => Severity::Warning,
+                        _ => return None,
+                    };
+                    let mut location = m.location.clone().unwrap_or_default();
+                    if let Some(p) = &m.position {
+                        location = format!("{location}:{}", p.line);
+                    }
+                    Some(Finding {
+                        severity,
+                        id: m.id.to_string(),
+                        rule: m.rule.map(str::to_string),
+                        location,
+                        text: m.text.clone(),
+                    })
+                })
+                .collect::<Vec<Finding>>();
+            let mut findings = findings;
+            findings.sort_by_key(|f| match f.severity {
+                Severity::Fatal => 0,
+                Severity::Error => 1,
+                Severity::Warning => 2,
+            });
+            (
+                status,
+                errors,
+                warnings,
+                findings,
+                r.epub_version.unwrap_or_default(),
+            )
+        }
+        Err(e) => (
+            Status::Unreadable,
+            1,
+            0,
+            vec![Finding {
+                severity: Severity::Fatal,
+                id: "IO".into(),
+                rule: None,
+                location: String::new(),
+                text: e.to_string(),
+            }],
+            String::new(),
+        ),
+    };
+    BookResult {
+        index,
+        title,
+        epub_version,
+        size,
+        errors,
+        warnings,
+        status,
+        findings,
+        millis: t0.elapsed().as_secs_f64() * 1000.0,
+    }
+}
+
+/// A running validation job. Drop or [`Job::cancel`] stops it after the books
+/// in flight.
+pub struct Job {
+    cancel: Arc<AtomicBool>,
+    pub started: Instant,
+}
+
+impl Job {
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Validate `paths` on `workers` threads; `on_result` runs on a worker thread
+/// for each finished book (in completion order).
+pub fn validate_all(
+    paths: Vec<PathBuf>,
+    workers: usize,
+    on_result: impl Fn(BookResult) + Send + Sync + 'static,
+) -> Job {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let next = Arc::new(AtomicUsize::new(0));
+    let paths = Arc::new(paths);
+    let on_result = Arc::new(on_result);
+    for _ in 0..workers.max(1) {
+        let (cancel, next, paths, on_result) = (
+            cancel.clone(),
+            next.clone(),
+            paths.clone(),
+            on_result.clone(),
+        );
+        std::thread::spawn(move || {
+            loop {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(p) = paths.get(i) else { break };
+                on_result(validate_one(i, p));
+            }
+        });
+    }
+    Job {
+        cancel,
+        started: Instant::now(),
+    }
+}
+
+/// One kind of problem in a book: the findings that share an id and rule.
+/// Books repeat the same problem many times (measured over 562 books: a
+/// median of 8 findings but 1 kind; at most 7 kinds), so the UI shows kinds.
+#[derive(Debug, Clone)]
+pub struct Group {
+    /// The worst severity among its findings.
+    pub severity: Severity,
+    pub id: String,
+    /// Indices into the book's findings, in document order.
+    pub items: Vec<usize>,
+}
+
+fn rank(s: Severity) -> u8 {
+    match s {
+        Severity::Fatal => 0,
+        Severity::Error => 1,
+        Severity::Warning => 2,
+    }
+}
+
+/// Group `findings` by (id, rule); worst severity first, then the most
+/// frequent.
+pub fn group(findings: &[Finding]) -> Vec<Group> {
+    let mut groups: Vec<(Option<String>, Group)> = Vec::new();
+    for (i, f) in findings.iter().enumerate() {
+        match groups
+            .iter_mut()
+            .find(|(r, g)| g.id == f.id && *r == f.rule)
+        {
+            Some((_, g)) => {
+                g.items.push(i);
+                if rank(f.severity) < rank(g.severity) {
+                    g.severity = f.severity;
+                }
+            }
+            None => groups.push((
+                f.rule.clone(),
+                Group {
+                    severity: f.severity,
+                    id: f.id.clone(),
+                    items: vec![i],
+                },
+            )),
+        }
+    }
+    let mut out: Vec<Group> = groups.into_iter().map(|(_, g)| g).collect();
+    out.sort_by(|a, b| {
+        rank(a.severity)
+            .cmp(&rank(b.severity))
+            .then(b.items.len().cmp(&a.items.len()))
+    });
+    out
+}
+
+/// Validate `book` again and write its full report to `out`: the family's JSON
+/// envelope (as `epublift check --format json`) for `.json`, else text.
+pub fn write_report(book: &Path, out: &Path) -> Result<(), String> {
+    use epubveri::envelope::{Envelope, Input};
+    let name = book.display().to_string();
+    let json = out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    let input = match epubveri::validate_path(book) {
+        Ok(r) if !json => {
+            let text = format!("{name}\n\n{}", r.render_human());
+            return std::fs::write(out, text).map_err(|e| e.to_string());
+        }
+        Err(e) if !json => {
+            let text = format!("{name}\n\ncould not read: {e}\n");
+            return std::fs::write(out, text).map_err(|e| e.to_string());
+        }
+        Ok(r) => Input::from_report(name, &r, &[]),
+        Err(e) => Input::from_error(name, e.to_string()),
+    };
+    let env = Envelope::for_tool(
+        "epublift-gui",
+        env!("CARGO_PKG_VERSION"),
+        "0.7",
+        None,
+        vec![input],
+    );
+    let text = serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?;
+    std::fs::write(out, text).map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------------------
+// Metadata
+
+/// The form's fields, as strings.
+#[derive(Debug, Clone, Default)]
+pub struct MetaForm {
+    pub file_name: String,
+    pub epub_version: String,
+    pub size: u64,
+    pub title: String,
+    pub author: String,
+    pub sort_as: String,
+    pub language: String,
+    pub date: String,
+    pub publisher: String,
+    pub isbn: String,
+    pub identifier: String,
+    pub subjects: String,
+    pub description: String,
+    /// Encoded cover (JPEG/PNG) for display, and its label.
+    pub cover: Option<Vec<u8>>,
+    pub cover_label: String,
+}
+
+impl MetaForm {
+    pub fn missing(&self) -> usize {
+        [
+            &self.title,
+            &self.author,
+            &self.language,
+            &self.isbn,
+            &self.publisher,
+        ]
+        .iter()
+        .filter(|s| s.trim().is_empty())
+        .count()
+    }
+}
+
+pub fn read_form(path: &Path) -> Result<MetaForm, String> {
+    let m = epublift::read_metadata(path).map_err(|e| e.to_string())?;
+    let author = m.creators.first();
+    let isbn = m
+        .identifiers
+        .iter()
+        .find(|i| {
+            i.scheme
+                .as_deref()
+                .is_some_and(|s| s.eq_ignore_ascii_case("isbn"))
+                || i.value.to_ascii_lowercase().starts_with("urn:isbn:")
+        })
+        .map(|i| i.value.trim_start_matches("urn:isbn:").to_string())
+        .unwrap_or_default();
+    let identifier = m
+        .identifiers
+        .iter()
+        .find(|i| i.unique)
+        .or(m.identifiers.first())
+        .map(|i| i.value.clone())
+        .unwrap_or_default();
+    let (cover, cover_label) = match epublift::read_cover(path) {
+        Ok(Some(c)) => {
+            let label = format!(
+                "{} · {} · {} KB",
+                c.path.rsplit('/').next().unwrap_or(&c.path),
+                match (c.width, c.height) {
+                    (Some(w), Some(h)) => format!("{w} × {h}"),
+                    _ => "?".into(),
+                },
+                c.bytes.len() / 1024
+            );
+            (epublift::cover::preview(&c).map(|(_, b)| b), label)
+        }
+        _ => (None, "No cover".into()),
+    };
+    Ok(MetaForm {
+        file_name: path
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        epub_version: m.epub_version.clone().unwrap_or_default(),
+        size: std::fs::metadata(path).map(|x| x.len()).unwrap_or(0),
+        title: m
+            .titles
+            .first()
+            .map(|t| t.value.clone())
+            .unwrap_or_default(),
+        // Every creator, so saving the field never drops a co-author.
+        author: m
+            .creators
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>()
+            .join("; "),
+        sort_as: author.and_then(|a| a.file_as.clone()).unwrap_or_default(),
+        language: m.languages.first().cloned().unwrap_or_default(),
+        date: m.date.clone().unwrap_or_default(),
+        publisher: m.publisher.clone().unwrap_or_default(),
+        isbn,
+        identifier,
+        subjects: m.subjects.join("; "),
+        description: m.description.clone().unwrap_or_default(),
+        cover,
+        cover_label,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Save
+
+/// Why a save wrote nothing.
+#[derive(Debug, PartialEq)]
+pub enum SaveError {
+    /// No field differs from the book and no new cover.
+    Nothing,
+    /// The ISBN field holds something that is not an ISBN-10 or ISBN-13.
+    BadIsbn,
+    /// The new cover was refused (format, size or decode limits).
+    BadCover(String),
+    /// The written book had more errors than the original: it was removed.
+    Worse {
+        before: usize,
+        after: usize,
+    },
+    Failed(String),
+}
+
+#[derive(Debug)]
+pub struct Saved {
+    pub path: PathBuf,
+    /// Errors (and fatals) the new book still has: the save does not repair.
+    pub errors_after: usize,
+}
+
+/// `a; b ; ;c` → `[a, b, c]`.
+fn list(s: &str) -> Vec<String> {
+    s.split(';')
+        .map(|x| x.trim().to_string())
+        .filter(|x| !x.is_empty())
+        .collect()
+}
+
+/// The fields of `now` that differ from `orig`, as a library update. An emptied
+/// field is left as it is in the book: clearing is not a save.
+pub fn update_from(
+    orig: &MetaForm,
+    now: &MetaForm,
+) -> Result<epublift::meta::MetadataUpdate, SaveError> {
+    let changed = |a: &str, b: &str| {
+        let b = b.trim();
+        (a.trim() != b && !b.is_empty()).then(|| b.to_string())
+    };
+    let changed_list = |a: &str, b: &str| {
+        let (a, b) = (list(a), list(b));
+        (a != b && !b.is_empty()).then_some(b)
+    };
+    let isbn = match changed(&orig.isbn, &now.isbn) {
+        Some(v) if epublift::unique_id::isbn13(&v).is_none() => return Err(SaveError::BadIsbn),
+        other => other,
+    };
+    Ok(epublift::meta::MetadataUpdate {
+        title: changed(&orig.title, &now.title),
+        authors: changed_list(&orig.author, &now.author),
+        language: changed(&orig.language, &now.language),
+        publisher: changed(&orig.publisher, &now.publisher),
+        date: changed(&orig.date, &now.date),
+        description: changed(&orig.description, &now.description),
+        subjects: changed_list(&orig.subjects, &now.subjects),
+        isbn,
+        ..Default::default()
+    })
+}
+
+/// A free output path: `<name>_meta.epub` in `dir` (default: next to the
+/// book), then `<name>_meta-2.epub`, … Never the input, never an existing file.
+pub fn output_for(input: &Path, dir: Option<&Path>) -> PathBuf {
+    let dir = dir
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default());
+    let stem = epublift::output_stem(input, false);
+    (1..)
+        .map(|n| {
+            let name = if n == 1 {
+                format!("{stem}_meta.epub")
+            } else {
+                format!("{stem}_meta-{n}.epub")
+            };
+            dir.join(name)
+        })
+        .find(|p| !p.exists() && p != input)
+        .expect("a free name")
+}
+
+fn error_count(p: &Path) -> usize {
+    epubveri::validate_path(p)
+        .map(|r| r.errors() + r.fatals())
+        .unwrap_or(usize::MAX)
+}
+
+/// Write the edited metadata (and an optional new cover) to a new book; the
+/// input is never touched. The result is validated: if it has more errors
+/// than the input, it is removed and nothing is saved.
+pub fn save_form(
+    input: &Path,
+    orig: &MetaForm,
+    now: &MetaForm,
+    new_cover: Option<&[u8]>,
+    out_dir: Option<&Path>,
+) -> Result<Saved, SaveError> {
+    let update = update_from(orig, now)?;
+    let cover = new_cover
+        .map(|b| epublift::cover::CoverImage::from_bytes(b.to_vec()))
+        .transpose()
+        .map_err(|e| SaveError::BadCover(e.to_string()))?;
+    if update.is_empty() && cover.is_none() {
+        return Err(SaveError::Nothing);
+    }
+    let out = output_for(input, out_dir);
+    let before = error_count(input);
+    epublift::write_metadata_and_cover(input, &update, cover.as_ref(), &out)
+        .map_err(|e| SaveError::Failed(e.to_string()))?;
+    let after = error_count(&out);
+    if after > before {
+        let _ = std::fs::remove_file(&out);
+        return Err(SaveError::Worse { before, after });
+    }
+    Ok(Saved {
+        path: out,
+        errors_after: after,
+    })
+}
+
+/// Decode an encoded image to straight RGBA8 (for frameworks that want pixels).
+pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    Some((img.width(), img.height(), img.into_raw()))
+}
+
+// ---------------------------------------------------------------------------
+// Palette (the reference canvas' tokens)
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rgba(pub u8, pub u8, pub u8, pub u8);
+
+const fn hex(v: u32) -> Rgba {
+    Rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 255)
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Palette {
+    pub dark: bool,
+    pub body_top: Rgba,
+    pub body_bottom: Rgba,
+    pub panel: Rgba,
+    pub panel_edge_light: Rgba,
+    pub well: Rgba,
+    pub field: Rgba,
+    pub ink: Rgba,
+    pub muted: Rgba,
+    pub line: Rgba,
+    pub key_top: Rgba,
+    pub key_bottom: Rgba,
+    pub keydown_top: Rgba,
+    pub keydown_bottom: Rgba,
+    pub key_edge: Rgba,
+    pub skirt1: Rgba,
+    pub skirt2: Rgba,
+    pub key_highlight: Rgba,
+    pub accent: Rgba,
+    pub accent_top: Rgba,
+    pub accent_bottom: Rgba,
+    pub accent_edge: Rgba,
+    pub accent_skirt1: Rgba,
+    pub accent_skirt2: Rgba,
+    pub on_accent: Rgba,
+    pub ok: Rgba,
+    pub warn: Rgba,
+    pub warn_text: Rgba,
+    pub err: Rgba,
+    pub lcd: Rgba,
+    pub lcd_ink: Rgba,
+    pub dot: Rgba,
+    /// An unlit lamp on a key: keeps a row of keys symmetric.
+    pub lamp_off: Rgba,
+    pub sel: Rgba,
+    pub shadow_alpha: u8,
+}
+
+impl Palette {
+    pub fn light() -> Self {
+        Palette {
+            dark: false,
+            body_top: hex(0xE9EAEC),
+            body_bottom: hex(0xD4D6D9),
+            panel: Rgba(255, 255, 255, 102),
+            panel_edge_light: Rgba(255, 255, 255, 217),
+            well: hex(0xD2D4D7),
+            field: hex(0xF8F8F9),
+            ink: hex(0x1F2022),
+            muted: hex(0x55575B),
+            line: hex(0xC5C7CA),
+            key_top: hex(0xF5F6F7),
+            key_bottom: hex(0xDCDEE0),
+            keydown_top: hex(0xCDCFD2),
+            keydown_bottom: hex(0xD8DADC),
+            key_edge: hex(0xA7AAAE),
+            skirt1: hex(0x9A9DA2),
+            skirt2: hex(0xB8BBBF),
+            key_highlight: Rgba(255, 255, 255, 242),
+            accent: hex(0xE85E22),
+            accent_top: hex(0xF78047),
+            accent_bottom: hex(0xE85E22),
+            accent_edge: hex(0xBF4D19),
+            accent_skirt1: hex(0x9A3D12),
+            accent_skirt2: hex(0xB44A18),
+            on_accent: hex(0x1F2022),
+            ok: hex(0x3F7D32),
+            warn: hex(0xD69A1E),
+            warn_text: hex(0x8A5A0E),
+            err: hex(0xB5341F),
+            lcd: hex(0xCBD0C7),
+            lcd_ink: hex(0x22261E),
+            dot: hex(0xC1C3C6),
+            lamp_off: hex(0xB4B7BB),
+            sel: hex(0xF4E0D4),
+            shadow_alpha: 31,
+        }
+    }
+
+    pub fn dark() -> Self {
+        Palette {
+            dark: true,
+            body_top: hex(0x404145),
+            body_bottom: hex(0x2C2D30),
+            panel: Rgba(255, 255, 255, 9),
+            panel_edge_light: Rgba(255, 255, 255, 15),
+            well: hex(0x232427),
+            field: hex(0x2A2B2E),
+            ink: hex(0xECEDEE),
+            muted: hex(0xB2B4B8),
+            line: hex(0x47494D),
+            key_top: hex(0x4B4C50),
+            key_bottom: hex(0x3D3E42),
+            keydown_top: hex(0x2D2E31),
+            keydown_bottom: hex(0x35363A),
+            key_edge: hex(0x1A1B1D),
+            skirt1: hex(0x17181A),
+            skirt2: hex(0x202124),
+            key_highlight: Rgba(255, 255, 255, 26),
+            accent: hex(0xEE6A2E),
+            accent_top: hex(0xF57D43),
+            accent_bottom: hex(0xE65F24),
+            accent_edge: hex(0xB9501F),
+            accent_skirt1: hex(0x7E3311),
+            accent_skirt2: hex(0x95401A),
+            on_accent: hex(0x1F2022),
+            ok: hex(0x6FB35A),
+            warn: hex(0xE0A93B),
+            warn_text: hex(0xE0A93B),
+            err: hex(0xE2614A),
+            lcd: hex(0x1D211C),
+            lcd_ink: hex(0xBFD8A8),
+            dot: hex(0x4A4C50),
+            lamp_off: hex(0x6E7075),
+            sel: hex(0x4A3B33),
+            shadow_alpha: 115,
+        }
+    }
+
+    pub fn for_dark(dark: bool) -> Self {
+        if dark { Self::dark() } else { Self::light() }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bead-blasted grain
+
+/// A tileable RGBA texture to lay over the body: fine non-directional grain
+/// (light and dark specks at low alpha) plus sparse bright glints. `grain` and
+/// `sparkle` are 0..1, as on the reference canvas.
+pub fn grain_rgba(size: u32, grain: f32, sparkle: f32, dark: bool) -> Vec<u8> {
+    let mut out = vec![0u8; (size * size * 4) as usize];
+    let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f32 / (1u64 << 53) as f32
+    };
+    let grain_a = if dark { 46.0 } else { 34.0 } * grain;
+    for px in out.as_chunks_mut::<4>().0 {
+        let v = rnd();
+        // Two-sided grain: darker or lighter than the surface.
+        let (c, a) = if v < 0.5 {
+            (0u8, (0.5 - v) * 2.0 * grain_a)
+        } else {
+            (255u8, (v - 0.5) * 2.0 * grain_a)
+        };
+        let mut rgba = [c, c, c, a as u8];
+        // Glints: rare, bright, the "sparkle after blasting".
+        if rnd() < 0.006 * sparkle.max(0.0) {
+            let g = 150.0 + 105.0 * rnd();
+            rgba = [255, 255, 255, (g * sparkle.min(1.0)) as u8];
+        }
+        px.copy_from_slice(&rgba);
+    }
+    out
+}
+
+/// Save straight RGBA8 pixels as PNG (screenshots for the comparison).
+pub fn save_png(path: &Path, w: u32, h: u32, rgba: Vec<u8>) -> Result<(), String> {
+    image::RgbaImage::from_raw(w, h, rgba)
+        .ok_or("bad size")?
+        .save(path)
+        .map_err(|e| e.to_string())
+}
+
+pub const EPUBVERI_VERSION: &str = epubveri::VERSION;
+
+pub const FONT_REGULAR: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+pub const FONT_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Inter-Medium.ttf");
+pub const FONT_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tiny_epub(dir: &Path) -> PathBuf {
+        use std::io::Write;
+        use zip::write::SimpleFileOptions;
+        let path = dir.join("tiny.epub");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let stored =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        zip.start_file("mimetype", stored).unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file("META-INF/container.xml", stored).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+        zip.start_file("content.opf", stored).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:1</dc:identifier><dc:title>Tiny Book</dc:title><dc:creator>Ada Lovelace</dc:creator><dc:creator>Charles Babbage</dc:creator><dc:language>en</dc:language></metadata><manifest/><spine/></package>"#).unwrap();
+        zip.finish().unwrap();
+        path
+    }
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("epublift-gui-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn f(sev: Severity, id: &str, rule: Option<&str>) -> Finding {
+        Finding {
+            severity: sev,
+            id: id.into(),
+            rule: rule.map(str::to_string),
+            location: String::new(),
+            text: String::new(),
+        }
+    }
+
+    #[test]
+    fn findings_group_by_id_and_rule_worst_first() {
+        let fs = [
+            f(Severity::Warning, "OPF-085", None),
+            f(Severity::Error, "RSC-020", None),
+            f(Severity::Error, "RSC-020", None),
+            f(Severity::Error, "RSC-005", Some("a")),
+            f(Severity::Error, "RSC-005", Some("b")),
+            f(Severity::Error, "RSC-020", None),
+        ];
+        let g = group(&fs);
+        let shape: Vec<_> = g.iter().map(|g| (g.id.as_str(), g.items.len())).collect();
+        assert_eq!(
+            shape,
+            [
+                ("RSC-020", 3),
+                ("RSC-005", 1),
+                ("RSC-005", 1),
+                ("OPF-085", 1)
+            ]
+        );
+        assert_eq!(g[0].items, [1, 2, 5]);
+        assert_eq!(g[3].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn report_is_written_as_json_or_text() {
+        let d = tmp("report");
+        let book = tiny_epub(&d);
+        write_report(&book, &d.join("r.json")).unwrap();
+        let j: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(d.join("r.json")).unwrap()).unwrap();
+        assert_eq!(j["inputs"].as_array().unwrap().len(), 1);
+        assert!(j.to_string().contains("epublift-gui"));
+        write_report(&book, &d.join("r.txt")).unwrap();
+        assert!(
+            std::fs::read_to_string(d.join("r.txt"))
+                .unwrap()
+                .contains("tiny.epub")
+        );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn save_writes_a_new_book_and_keeps_the_original() {
+        let d = tmp("save");
+        let book = tiny_epub(&d);
+        let orig_bytes = std::fs::read(&book).unwrap();
+        let orig = read_form(&book).unwrap();
+        assert_eq!(orig.author, "Ada Lovelace; Charles Babbage");
+        let mut now = orig.clone();
+        now.title = "Tiny Book, Revised".into();
+        now.isbn = "978-0-306-40615-7".into();
+        let saved = save_form(&book, &orig, &now, None, None).unwrap();
+        assert_eq!(saved.path, d.join("tiny_meta.epub"));
+        assert_eq!(std::fs::read(&book).unwrap(), orig_bytes, "input untouched");
+        let back = read_form(&saved.path).unwrap();
+        assert_eq!(back.title, "Tiny Book, Revised");
+        assert_eq!(
+            back.author, "Ada Lovelace; Charles Babbage",
+            "co-author kept"
+        );
+        assert_eq!(back.isbn, "978-0-306-40615-7");
+        // A second save does not overwrite the first.
+        let again = save_form(&book, &orig, &now, None, None).unwrap();
+        assert_eq!(again.path, d.join("tiny_meta-2.epub"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn nothing_changed_and_bad_isbn_write_nothing() {
+        let d = tmp("nothing");
+        let book = tiny_epub(&d);
+        let orig = read_form(&book).unwrap();
+        assert_eq!(
+            save_form(&book, &orig, &orig, None, None).unwrap_err(),
+            SaveError::Nothing
+        );
+        let mut now = orig.clone();
+        now.title = String::new(); // emptied: not a change
+        assert_eq!(
+            save_form(&book, &orig, &now, None, None).unwrap_err(),
+            SaveError::Nothing
+        );
+        now.isbn = "12345".into();
+        assert_eq!(
+            save_form(&book, &orig, &now, None, None).unwrap_err(),
+            SaveError::BadIsbn
+        );
+        assert!(!d.join("tiny_meta.epub").exists());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_bad_cover_is_refused() {
+        let d = tmp("cover");
+        let book = tiny_epub(&d);
+        let orig = read_form(&book).unwrap();
+        let r = save_form(&book, &orig, &orig, Some(b"not an image"), None);
+        assert!(matches!(r, Err(SaveError::BadCover(_))));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn workers_leave_two_cores() {
+        let n = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+        assert_eq!(default_workers(), n.saturating_sub(2).max(1));
+    }
+
+    #[test]
+    fn grain_is_a_full_rgba_tile() {
+        let t = grain_rgba(64, 0.85, 0.5, true);
+        assert_eq!(t.len(), 64 * 64 * 4);
+        // Faint: no grain speck is opaque; only glints may be bright.
+        assert!(t.as_chunks::<4>().0.iter().all(|p| p[3] < 255));
+    }
+
+    #[test]
+    fn scan_finds_epubs_recursively_and_sorted() {
+        let dir = std::env::temp_dir().join(format!("epublift-gui-scan-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        for f in ["b.epub", "sub/a.EPUB", "c.txt"] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        let found = scan(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let names: Vec<_> = found
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["b.epub", "a.EPUB"]);
+    }
+
+    #[test]
+    fn unreadable_book_is_reported_not_panicked() {
+        let r = validate_one(0, Path::new("/nonexistent/none.epub"));
+        assert_eq!(r.status, Status::Unreadable);
+        assert_eq!(r.errors, 1);
+    }
+
+    #[test]
+    fn palettes_keep_text_readable() {
+        // WCAG contrast of ink and muted text on the body, both themes.
+        fn lum(c: Rgba) -> f64 {
+            let f = |v: u8| {
+                let v = v as f64 / 255.0;
+                if v <= 0.04045 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * f(c.0) + 0.7152 * f(c.1) + 0.0722 * f(c.2)
+        }
+        fn ratio(a: Rgba, b: Rgba) -> f64 {
+            let (x, y) = (lum(a), lum(b));
+            (x.max(y) + 0.05) / (x.min(y) + 0.05)
+        }
+        for p in [Palette::light(), Palette::dark()] {
+            for bg in [p.body_top, p.body_bottom] {
+                assert!(ratio(p.ink, bg) >= 7.0, "ink");
+                assert!(ratio(p.muted, bg) >= 4.5, "muted");
+            }
+            assert!(ratio(p.on_accent, p.accent_bottom) >= 4.5, "key label");
+            assert!(ratio(p.lcd_ink, p.lcd) >= 4.5, "lcd");
+        }
+    }
+}

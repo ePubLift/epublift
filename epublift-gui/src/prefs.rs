@@ -1,0 +1,144 @@
+//! Settings that survive a restart, as TOML in the platform's config folder:
+//! macOS `~/Library/Application Support/ePubLift/settings.toml`, Linux
+//! `$XDG_CONFIG_HOME/epublift/settings.toml` (or `~/.config/…`), Windows
+//! `%APPDATA%\ePubLift\settings.toml`. The API key is never written here.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    /// 0 system, 1 light, 2 dark.
+    pub theme: usize,
+    /// 0 small, 1 normal, 2 large.
+    pub size: usize,
+    /// Empty: the system's language.
+    pub language: String,
+    /// 0 at launch, 1 daily, 2 weekly, 3 never.
+    pub updates: usize,
+    pub save_to: usize,
+    /// The folder "This folder" writes to; empty until one is chosen.
+    pub out_dir: String,
+    pub target: usize,
+    pub keep_images: bool,
+    pub open_library: bool,
+    pub google_books: bool,
+    pub cores: usize,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            theme: 0,
+            size: 1,
+            language: String::new(),
+            updates: 1,
+            save_to: 0,
+            out_dir: String::new(),
+            target: 0,
+            keep_images: true,
+            open_library: true,
+            google_books: true,
+            cores: crate::engine::default_workers(),
+        }
+    }
+}
+
+impl Prefs {
+    /// Clamp what a hand-edited or older file may hold.
+    fn sane(mut self) -> Self {
+        let d = Prefs::default();
+        if self.theme > 2 {
+            self.theme = d.theme;
+        }
+        if self.size > 2 {
+            self.size = d.size;
+        }
+        if self.updates > 3 {
+            self.updates = d.updates;
+        }
+        if self.save_to > 1 {
+            self.save_to = d.save_to;
+        }
+        if self.target > 1 {
+            self.target = d.target;
+        }
+        let max = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+        if self.cores == 0 || self.cores > max {
+            self.cores = d.cores;
+        }
+        if !self.language.is_empty() && !crate::i18n::LANGS.iter().any(|l| l.code == self.language)
+        {
+            self.language.clear();
+        }
+        self
+    }
+
+    pub fn load() -> Self {
+        path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| toml::from_str::<Prefs>(&s).ok())
+            .unwrap_or_default()
+            .sane()
+    }
+
+    /// Write atomically (temp file, then rename). Errors are reported, not fatal.
+    pub fn save(&self) -> Result<(), String> {
+        let p = path().ok_or("no config folder")?;
+        if let Some(dir) = p.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
+        let tmp = p.with_extension("toml.tmp");
+        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+    }
+}
+
+pub fn path() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("EPUBLIFT_GUI_SETTINGS") {
+        return Some(PathBuf::from(p));
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    if cfg!(target_os = "macos") {
+        home.map(|h| h.join("Library/Application Support/ePubLift/settings.toml"))
+    } else if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("ePubLift").join("settings.toml"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home.map(|h| h.join(".config")))
+            .map(|c| c.join("epublift/settings.toml"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_and_clamps() {
+        let p = Prefs {
+            theme: 2,
+            language: "tr".into(),
+            ..Default::default()
+        };
+        let back: Prefs = toml::from_str(&toml::to_string(&p).unwrap()).unwrap();
+        assert!(back == p);
+        let odd: Prefs = toml::from_str("theme = 9\nlanguage = \"xx\"\ncores = 0").unwrap();
+        let odd = odd.sane();
+        assert_eq!(odd.theme, 0);
+        assert!(odd.language.is_empty());
+        assert!(odd.cores >= 1);
+    }
+
+    #[test]
+    fn missing_keys_take_defaults() {
+        let p: Prefs = toml::from_str("size = 2").unwrap();
+        assert_eq!(p.size, 2);
+        assert!(p.keep_images);
+    }
+}

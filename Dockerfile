@@ -25,6 +25,8 @@ FROM chef AS planner
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY epublift-web ./epublift-web
+# Workspace member; the image builds only epublift-web, but cargo needs every manifest.
+COPY epublift-gui ./epublift-gui
 RUN cargo chef prepare --recipe-path recipe.json
 
 # ---- builder -------------------------------------------------------------
@@ -36,6 +38,8 @@ RUN cargo chef cook --release --locked -p epublift-web --recipe-path recipe.json
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY epublift-web ./epublift-web
+# Workspace member; the image builds only epublift-web, but cargo needs every manifest.
+COPY epublift-gui ./epublift-gui
 
 # Git commit the image is built from (the build context has no `.git`, so the
 # web crate's build.rs reads it from this env). Passed by the release workflow;

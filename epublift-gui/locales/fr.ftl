@@ -1,0 +1,155 @@
+# ePubLift bureau — français. Mêmes identifiants que en.ftl.
+
+app-title = ePubLift
+
+## Modes
+mode-validate = Valider
+mode-repair = Réparer
+mode-metadata = Métadonnées
+mode-optimize = Optimiser
+mode-archive = Archiver
+mode-restore = Restaurer
+mode-import = Importer
+nav-modes = Modes
+nav-settings = Réglages
+coming-soon = Arrive dans une prochaine version
+
+## Valider
+choose-folder = Choisir un dossier…
+add-files = Ajouter des fichiers…
+validate = Valider
+stop = Arrêter
+no-folder = Aucun dossier
+folder-hint = { $n ->
+    [one] · { $n } livre · déposez des fichiers ou un dossier ici
+   *[other] · { $n } livres · déposez des fichiers ou un dossier ici
+}
+tile-books = Livres
+tile-valid = Valides
+tile-warnings = Avertissements
+tile-errors = Erreurs
+progress-ready = Prêt
+progress-checking = Vérification de { $done } sur { $total }
+progress-done = { $total ->
+    [one] Terminé · { $total } livre en { $secs } s
+   *[other] Terminé · { $total } livres en { $secs } s
+}
+col-status = État
+col-title = Titre
+col-file = Fichier
+col-epub = EPUB
+col-errors = Erreurs
+col-warnings = Avert.
+col-size = Taille
+status-valid = Valide
+status-warnings = Avertissements
+status-errors = Erreurs
+status-unreadable = Illisible
+status-checking = Vérification
+status-not-checked = Non vérifié
+sev-fatal = FATAL
+sev-error = ERREUR
+sev-warning = AVERT.
+detail-counts = · { $errors ->
+    [one] { $errors } erreur
+   *[other] { $errors } erreurs
+}, { $warnings ->
+    [one] { $warnings } avertissement
+   *[other] { $warnings } avertissements
+} · { $ms } ms
+detail-none = Aucun constat.
+detail-empty = Sélectionnez un livre pour voir ses constats.
+open-in-repair = Ouvrir dans Réparer
+size-mb = { $mb } Mo
+
+## Métadonnées
+open-book = Ouvrir un livre…
+meta-empty = Ouvrez un livre ou sélectionnez-en un dans Valider
+meta-file = · EPUB { $version } · { $mb } Mo
+no-cover = Pas de couverture
+replace-cover = Remplacer la couverture…
+f-title = Titre
+f-author = Auteur
+f-sort-as = Trier comme
+f-language = Langue
+f-published = Publication
+f-publisher = Éditeur
+f-isbn = ISBN
+f-identifier = Identifiant
+f-subjects = Sujets
+f-description = Description
+fill-gaps = Compléter depuis Open Library
+missing = { $n ->
+    [one] { $n } champ manquant
+   *[other] { $n } champs manquants
+}
+revert = Annuler
+save = Enregistrer
+
+## Réglages
+settings = Réglages
+restore-defaults = Rétablir les valeurs par défaut
+apply-at-once = Les changements s'appliquent aussitôt
+sec-appearance = Apparence
+s-theme = Thème
+theme-system = Système
+theme-light = Clair
+theme-dark = Sombre
+s-text-size = Taille du texte
+size-small = Petite
+size-normal = Normale
+size-large = Grande
+s-language = Langue
+lang-system = Système ({ $name })
+sec-updates = Mises à jour
+s-check = Vérifier
+upd-launch = Au démarrage
+upd-daily = Chaque jour
+upd-weekly = Chaque semaine
+upd-never = Jamais
+upd-note = Demande à github.com si une version plus récente existe. N'envoie rien sur vous ni sur vos livres. N'installe jamais rien sans demander.
+sec-processing = Traitement
+s-cores = Cœurs
+cores-note = Le traitement par lots utilise par défaut tous les cœurs sauf deux.
+sec-output = Sortie
+s-save-to = Enregistrer
+save-next = À côté du livre
+save-folder = Dans ce dossier
+s-folder = Dossier
+choose = Choisir…
+s-target = Cible
+s-images = Images
+keep-images = Garder les images d'origine
+sec-metadata = Métadonnées
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = Chercher les champs manquants
+s-api-key = Clé API
+api-key-hint = Facultative, pour plus de requêtes
+sec-ocr = Reconnaissance de texte (OCR)
+s-models = Modèles
+models-ready = Téléchargés · { $mb } Mo
+delete-models = Supprimer les modèles
+
+## Save
+save-done = Enregistré sous { $file }
+save-nothing = Rien à enregistrer : aucun champ n'a changé
+save-bad-isbn = Non enregistré : l'ISBN n'est pas valide
+save-bad-cover = Non enregistré : la couverture doit être un JPEG ou un PNG de 10 Mo au plus
+save-worse = Non enregistré : le résultat avait plus d'erreurs que le livre
+save-failed = Non enregistré : { $reason }
+cover-new = Nouvelle couverture : { $file } · { $kb } Ko
+folder-none = Aucun dossier choisi
+
+## Report
+all-findings = Tous les constats ({ $n })
+back-to-list = ← Liste
+save-report = Enregistrer le rapport…
+filter-all = Tout
+filter-errors = Erreurs
+filter-warnings = Avertissements
+report-saved = Rapport enregistré sous { $file }
+more-kinds = { $n ->
+    [one] + { $n } autre type
+   *[other] + { $n } autres types
+}

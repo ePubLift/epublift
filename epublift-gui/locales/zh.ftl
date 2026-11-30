@@ -1,0 +1,137 @@
+# ePubLift 桌面版 — 简体中文。ID 与 en.ftl 相同。
+
+app-title = ePubLift
+
+## 模式
+mode-validate = 校验
+mode-repair = 修复
+mode-metadata = 元数据
+mode-optimize = 优化
+mode-archive = 归档
+mode-restore = 还原
+mode-import = 导入
+nav-modes = 模式
+nav-settings = 设置
+coming-soon = 将在后续版本中提供
+
+## 校验
+choose-folder = 选择文件夹…
+add-files = 添加文件…
+validate = 校验
+stop = 停止
+no-folder = 未选择文件夹
+folder-hint = · { $n } 本书 · 将文件或文件夹拖放到这里
+tile-books = 书籍
+tile-valid = 有效
+tile-warnings = 警告
+tile-errors = 错误
+progress-ready = 就绪
+progress-checking = 正在校验 { $done } / { $total }
+progress-done = 完成 · { $total } 本书，用时 { $secs } 秒
+col-status = 状态
+col-title = 标题
+col-file = 文件
+col-epub = EPUB
+col-errors = 错误
+col-warnings = 警告
+col-size = 大小
+status-valid = 有效
+status-warnings = 有警告
+status-errors = 有错误
+status-unreadable = 无法读取
+status-checking = 校验中
+status-not-checked = 未校验
+sev-fatal = 致命
+sev-error = 错误
+sev-warning = 警告
+detail-counts = · { $errors } 个错误，{ $warnings } 个警告 · { $ms } 毫秒
+detail-none = 没有发现问题。
+detail-empty = 选择一本书以查看发现的问题。
+open-in-repair = 在修复中打开
+size-mb = { $mb } MB
+
+## 元数据
+open-book = 打开书籍…
+meta-empty = 打开一本书，或在校验中选择一本
+meta-file = · EPUB { $version } · { $mb } MB
+no-cover = 无封面
+replace-cover = 更换封面…
+f-title = 标题
+f-author = 作者
+f-sort-as = 排序名
+f-language = 语言
+f-published = 出版日期
+f-publisher = 出版社
+f-isbn = ISBN
+f-identifier = 标识符
+f-subjects = 主题
+f-description = 简介
+fill-gaps = 从 Open Library 补全
+missing = 缺少 { $n } 个字段
+revert = 还原更改
+save = 保存
+
+## 设置
+settings = 设置
+restore-defaults = 恢复默认
+apply-at-once = 更改立即生效
+sec-appearance = 外观
+s-theme = 主题
+theme-system = 跟随系统
+theme-light = 浅色
+theme-dark = 深色
+s-text-size = 文字大小
+size-small = 小
+size-normal = 标准
+size-large = 大
+s-language = 语言
+lang-system = 跟随系统（{ $name }）
+sec-updates = 更新
+s-check = 检查
+upd-launch = 启动时
+upd-daily = 每天
+upd-weekly = 每周
+upd-never = 从不
+upd-note = 向 github.com 询问是否有新版本。不会发送任何关于你或你的书籍的信息。未经询问绝不安装。
+sec-processing = 处理
+s-cores = 核心数
+cores-note = 批量处理默认使用除两个之外的所有核心。
+sec-output = 输出
+s-save-to = 保存到
+save-next = 书籍所在位置
+save-folder = 此文件夹
+s-folder = 文件夹
+choose = 选择…
+s-target = 目标格式
+s-images = 图片
+keep-images = 保留原始图片
+sec-metadata = 元数据
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = 查找缺失的字段
+s-api-key = API 密钥
+api-key-hint = 可选，用于更多请求
+sec-ocr = 文字识别（OCR）
+s-models = 模型
+models-ready = 已下载 · { $mb } MB
+delete-models = 删除模型
+
+## Save
+save-done = 已保存为 { $file }
+save-nothing = 无需保存：没有字段发生变化
+save-bad-isbn = 未保存：ISBN 无效
+save-bad-cover = 未保存：封面必须是不超过 10 MB 的 JPEG 或 PNG
+save-worse = 未保存：结果的错误比原书更多
+save-failed = 未保存：{ $reason }
+cover-new = 新封面：{ $file } · { $kb } KB
+folder-none = 未选择文件夹
+
+## Report
+all-findings = 全部问题（{ $n }）
+back-to-list = ← 列表
+save-report = 保存报告…
+filter-all = 全部
+filter-errors = 错误
+filter-warnings = 警告
+report-saved = 报告已保存为 { $file }
+more-kinds = + 另外 { $n } 类

@@ -1,0 +1,137 @@
+# ePubLift デスクトップ — 日本語。ID は en.ftl と同じ。
+
+app-title = ePubLift
+
+## モード
+mode-validate = 検証
+mode-repair = 修復
+mode-metadata = メタデータ
+mode-optimize = 最適化
+mode-archive = アーカイブ
+mode-restore = 復元
+mode-import = 取り込む
+nav-modes = モード
+nav-settings = 設定
+coming-soon = 今後のバージョンで追加されます
+
+## 検証
+choose-folder = フォルダを選択…
+add-files = ファイルを追加…
+validate = 検証
+stop = 停止
+no-folder = フォルダ未選択
+folder-hint = · { $n } 冊 · ファイルやフォルダをここにドロップ
+tile-books = 書籍
+tile-valid = 正常
+tile-warnings = 警告
+tile-errors = エラー
+progress-ready = 準備完了
+progress-checking = 検証中 { $done } / { $total }
+progress-done = 完了 · { $total } 冊を { $secs } 秒で
+col-status = 状態
+col-title = タイトル
+col-file = ファイル
+col-epub = EPUB
+col-errors = エラー
+col-warnings = 警告
+col-size = サイズ
+status-valid = 正常
+status-warnings = 警告あり
+status-errors = エラーあり
+status-unreadable = 読み込み不可
+status-checking = 検証中
+status-not-checked = 未検証
+sev-fatal = 致命的
+sev-error = エラー
+sev-warning = 警告
+detail-counts = · エラー { $errors } 件、警告 { $warnings } 件 · { $ms } ミリ秒
+detail-none = 指摘はありません。
+detail-empty = 書籍を選ぶと指摘が表示されます。
+open-in-repair = 修復で開く
+size-mb = { $mb } MB
+
+## メタデータ
+open-book = 書籍を開く…
+meta-empty = 書籍を開くか、検証で選択してください
+meta-file = · EPUB { $version } · { $mb } MB
+no-cover = 表紙なし
+replace-cover = 表紙を変更…
+f-title = タイトル
+f-author = 著者
+f-sort-as = 読み
+f-language = 言語
+f-published = 発行日
+f-publisher = 出版社
+f-isbn = ISBN
+f-identifier = 識別子
+f-subjects = 件名
+f-description = 説明
+fill-gaps = Open Library で補う
+missing = { $n } 項目が未入力
+revert = 元に戻す
+save = 保存
+
+## 設定
+settings = 設定
+restore-defaults = 初期設定に戻す
+apply-at-once = 変更はすぐに反映されます
+sec-appearance = 外観
+s-theme = テーマ
+theme-system = システム
+theme-light = ライト
+theme-dark = ダーク
+s-text-size = 文字サイズ
+size-small = 小
+size-normal = 標準
+size-large = 大
+s-language = 言語
+lang-system = システム（{ $name }）
+sec-updates = アップデート
+s-check = 確認
+upd-launch = 起動時
+upd-daily = 毎日
+upd-weekly = 毎週
+upd-never = しない
+upd-note = 新しいリリースがあるか github.com に問い合わせます。あなたや書籍についての情報は送りません。確認なしにインストールすることはありません。
+sec-processing = 処理
+s-cores = コア数
+cores-note = 一括処理では、既定で 2 つを除くすべてのコアを使います。
+sec-output = 出力
+s-save-to = 保存先
+save-next = 書籍と同じ場所
+save-folder = このフォルダ
+s-folder = フォルダ
+choose = 選択…
+s-target = 出力形式
+s-images = 画像
+keep-images = 元の画像を保持
+sec-metadata = メタデータ
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = 不足項目を検索
+s-api-key = API キー
+api-key-hint = 任意（問い合わせ回数を増やす場合）
+sec-ocr = 文字認識（OCR）
+s-models = モデル
+models-ready = ダウンロード済み · { $mb } MB
+delete-models = モデルを削除
+
+## Save
+save-done = { $file } として保存しました
+save-nothing = 保存する内容がありません：変更された項目はありません
+save-bad-isbn = 保存されませんでした：ISBN が正しくありません
+save-bad-cover = 保存されませんでした：表紙は 10 MB 以下の JPEG または PNG にしてください
+save-worse = 保存されませんでした：結果のエラーが元の書籍より多くなりました
+save-failed = 保存されませんでした：{ $reason }
+cover-new = 新しい表紙：{ $file } · { $kb } KB
+folder-none = フォルダ未選択
+
+## Report
+all-findings = すべての指摘（{ $n }）
+back-to-list = ← 一覧
+save-report = レポートを保存…
+filter-all = すべて
+filter-errors = エラー
+filter-warnings = 警告
+report-saved = レポートを { $file } として保存しました
+more-kinds = + ほか { $n } 種類

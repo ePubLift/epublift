@@ -1,0 +1,2663 @@
+//! ePubLift desktop app (egui): Validate, Metadata and Settings so far; the
+//! other modes follow one by one.
+//!
+//! Measurement hooks (env):
+//!   SPIKE_BENCH=<dir>  load <dir> at start and validate it at once
+//!   SPIKE_EXIT=1       quit when that run is done, after printing the numbers
+
+mod draw;
+mod engine;
+mod i18n;
+mod prefs;
+
+use crate::engine::{BookResult, MetaForm, Palette, Status};
+use draw::{Ctx, KeyKind, Lead, Weight, c, caps, caps_w, key, key_w, lamp, lcd, panel, ring, well};
+use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, TextureHandle, pos2, vec2};
+use i18n::{Arg, I18n};
+use prefs::Prefs;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+const NAV_W: f32 = 200.0;
+const TITLE_H: f32 = 44.0;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Validate,
+    Repair,
+    Metadata,
+    Optimize,
+    Archive,
+    Restore,
+    Import,
+    Settings,
+}
+
+const MODES: [(Mode, &str); 7] = [
+    (Mode::Validate, "mode-validate"),
+    (Mode::Repair, "mode-repair"),
+    (Mode::Metadata, "mode-metadata"),
+    (Mode::Optimize, "mode-optimize"),
+    (Mode::Archive, "mode-archive"),
+    (Mode::Restore, "mode-restore"),
+    (Mode::Import, "mode-import"),
+];
+
+/// A status lamp's colour.
+#[derive(Clone, Copy)]
+enum Lamp {
+    Ok,
+    Warn,
+    Err,
+}
+
+#[derive(Default)]
+struct Shared {
+    results: Vec<Option<BookResult>>,
+    done: usize,
+    finished_at: Option<Instant>,
+}
+
+struct Validate {
+    folder: Option<PathBuf>,
+    paths: Vec<PathBuf>,
+    shared: Arc<Mutex<Shared>>,
+    job: Option<engine::Job>,
+    selected: Option<usize>,
+    /// The book whose full report is open in place of the list.
+    report: Option<usize>,
+    /// Report filter: 0 all, 1 errors, 2 warnings.
+    filter: usize,
+    /// Report groups opened to show every place.
+    open: std::collections::HashSet<usize>,
+    report_msg: Option<(Lamp, String)>,
+}
+
+struct Stats {
+    started: Instant,
+    first_frame: Option<f64>,
+    frame_ms: Vec<f64>,
+    bench_printed: bool,
+}
+
+struct App {
+    mode: Mode,
+    v: Validate,
+    meta: Option<MetaForm>,
+    meta_path: Option<PathBuf>,
+    meta_err: Option<String>,
+    cover_tex: Option<TextureHandle>,
+    s: Prefs,
+    /// What is on disk; `s` is written when it differs.
+    saved: Prefs,
+    api_key: String,
+    i18n: Rc<I18n>,
+    lang_open: bool,
+    /// The form as read from the book: a save writes only what differs.
+    meta_orig: Option<MetaForm>,
+    /// A cover picked with "Replace cover…", not yet saved, and its label.
+    new_cover: Option<(Vec<u8>, String)>,
+    /// The last save's outcome: (lamp, message).
+    meta_msg: Option<(Lamp, String)>,
+    pending_report: Option<usize>,
+    grain: Option<(bool, TextureHandle)>,
+    stats: Stats,
+    bench: Option<PathBuf>,
+    exit_after: bool,
+    /// SPIKE_SHOT=<png>: screenshot once ready, then quit.
+    shot: Option<PathBuf>,
+    shot_state: u32,
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>, started: Instant) -> Self {
+        let mut fonts = egui::FontDefinitions::default();
+        for (name, bytes) in [
+            ("inter", engine::FONT_REGULAR),
+            ("inter-medium", engine::FONT_MEDIUM),
+            ("inter-semibold", engine::FONT_SEMIBOLD),
+        ] {
+            fonts
+                .font_data
+                .insert(name.into(), Arc::new(egui::FontData::from_static(bytes)));
+        }
+        fonts
+            .families
+            .get_mut(&egui::FontFamily::Proportional)
+            .unwrap()
+            .insert(0, "inter".into());
+        fonts.families.insert(
+            egui::FontFamily::Name("medium".into()),
+            vec!["inter-medium".into()],
+        );
+        fonts.families.insert(
+            egui::FontFamily::Name("semibold".into()),
+            vec!["inter-semibold".into()],
+        );
+        cc.egui_ctx.set_fonts(fonts);
+        let s = Prefs::load();
+        let code = std::env::var("SPIKE_LANG").unwrap_or_else(|_| lang_code(&s).to_string());
+        let i18n = Rc::new(I18n::new(&code));
+        // Glyphs Inter lacks (CJK titles, a Japanese UI) come from the system's
+        // own fonts, found on demand; nothing extra is bundled.
+        cc.egui_ctx.add_font_provider(Arc::new(
+            egui_system_font_provider::SystemFontProvider::new().with_locale(Some(i18n.code)),
+        ));
+        let bench = std::env::var_os("SPIKE_BENCH").map(PathBuf::from);
+        let mut app = App {
+            mode: Mode::Validate,
+            v: Validate {
+                folder: None,
+                paths: vec![],
+                shared: Arc::default(),
+                job: None,
+                selected: None,
+                report: None,
+                filter: 0,
+                open: Default::default(),
+                report_msg: None,
+            },
+            meta: None,
+            meta_path: None,
+            meta_err: None,
+            cover_tex: None,
+            saved: s.clone(),
+            s,
+            api_key: String::new(),
+            i18n,
+            lang_open: false,
+            meta_orig: None,
+            new_cover: None,
+            meta_msg: None,
+            pending_report: None,
+            grain: None,
+            stats: Stats {
+                started,
+                first_frame: None,
+                frame_ms: vec![],
+                bench_printed: false,
+            },
+            bench: bench.clone(),
+            exit_after: std::env::var_os("SPIKE_EXIT").is_some(),
+            shot: std::env::var_os("SPIKE_SHOT").map(PathBuf::from),
+            shot_state: 0,
+        };
+        if let Some(dir) = bench {
+            app.load_folder(dir);
+            app.start(&cc.egui_ctx);
+        }
+        match std::env::var("SPIKE_THEME").as_deref() {
+            Ok("light") => app.s.theme = 1,
+            Ok("dark") => app.s.theme = 2,
+            _ => {}
+        }
+        if let Ok(i) = std::env::var("SPIKE_SELECT")
+            && let Ok(i) = i.parse()
+        {
+            app.v.selected = Some(i);
+        }
+        if let Some(m) = std::env::var_os("SPIKE_META") {
+            app.open_meta(PathBuf::from(m));
+        }
+        // SPIKE_SAVE_TITLE=<text>: set the title and save once (measurement).
+        if let Ok(t) = std::env::var("SPIKE_SAVE_TITLE")
+            && let Some(m) = app.meta.as_mut()
+        {
+            m.title = t;
+            let i = app.i18n.clone();
+            app.save_meta(&i);
+        }
+        // SPIKE_REPORT=<i>: open book i's report once validated; SPIKE_OPEN_ALL=1
+        // opens every kind in it.
+        app.pending_report = std::env::var("SPIKE_REPORT")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        app.saved = app.s.clone();
+        app.mode = match std::env::var("SPIKE_MODE").as_deref() {
+            Ok("metadata") => Mode::Metadata,
+            Ok("settings") => Mode::Settings,
+            _ => Mode::Validate,
+        };
+        app
+    }
+
+    fn load_folder(&mut self, dir: PathBuf) {
+        self.v.paths = engine::scan(&dir);
+        self.v.folder = Some(dir);
+        self.reset_results();
+    }
+
+    fn load_files(&mut self, files: Vec<PathBuf>) {
+        self.v.folder = files.first().and_then(|f| f.parent().map(PathBuf::from));
+        self.v.paths = files;
+        self.reset_results();
+    }
+
+    fn reset_results(&mut self) {
+        if let Some(j) = self.v.job.take() {
+            j.cancel();
+        }
+        *self.v.shared.lock().unwrap() = Shared {
+            results: vec![None; self.v.paths.len()],
+            ..Default::default()
+        };
+        self.v.selected = None;
+    }
+
+    fn start(&mut self, ctx: &egui::Context) {
+        self.reset_results();
+        let shared = self.v.shared.clone();
+        let total = self.v.paths.len();
+        let ctx = ctx.clone();
+        self.v.job = Some(engine::validate_all(
+            self.v.paths.clone(),
+            self.s.cores,
+            move |r| {
+                let mut s = shared.lock().unwrap();
+                let i = r.index;
+                s.results[i] = Some(r);
+                s.done += 1;
+                if s.done == total {
+                    s.finished_at = Some(Instant::now());
+                }
+                drop(s);
+                ctx.request_repaint();
+            },
+        ));
+    }
+
+    fn palette(&self, ctx: &egui::Context) -> Palette {
+        let dark = match self.s.theme {
+            1 => false,
+            2 => true,
+            _ => ctx
+                .system_theme()
+                .map(|t| t == egui::Theme::Dark)
+                .unwrap_or(true),
+        };
+        Palette::for_dark(dark)
+    }
+
+    fn open_meta(&mut self, path: PathBuf) {
+        match engine::read_form(&path) {
+            Ok(f) => {
+                self.meta_orig = Some(f.clone());
+                self.meta = Some(f);
+                self.meta_err = None;
+            }
+            Err(e) => {
+                self.meta = None;
+                self.meta_err = Some(e);
+            }
+        }
+        self.cover_tex = None;
+        self.new_cover = None;
+        self.meta_msg = None;
+        self.meta_path = Some(path);
+    }
+
+    /// Save the edited metadata to a new book (see `engine::save_form`).
+    fn save_meta(&mut self, i: &I18n) {
+        let (Some(path), Some(orig), Some(now)) = (&self.meta_path, &self.meta_orig, &self.meta)
+        else {
+            return;
+        };
+        let out_dir = (self.s.save_to == 1 && !self.s.out_dir.is_empty())
+            .then(|| PathBuf::from(&self.s.out_dir));
+        let cover = self.new_cover.as_ref().map(|(b, _)| b.as_slice());
+        self.meta_msg = Some(
+            match engine::save_form(path, orig, now, cover, out_dir.as_deref()) {
+                Ok(saved) => {
+                    let file = saved
+                        .path
+                        .file_name()
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    // Saved; amber when the book still has errors to repair.
+                    let lamp = if saved.errors_after == 0 {
+                        Lamp::Ok
+                    } else {
+                        Lamp::Warn
+                    };
+                    (lamp, i.ta("save-done", &[("file", Arg::S(&file))]))
+                }
+                Err(engine::SaveError::Nothing) => (Lamp::Warn, i.t("save-nothing")),
+                Err(engine::SaveError::BadIsbn) => (Lamp::Err, i.t("save-bad-isbn")),
+                Err(engine::SaveError::BadCover(_)) => (Lamp::Err, i.t("save-bad-cover")),
+                Err(engine::SaveError::Worse { .. }) => (Lamp::Err, i.t("save-worse")),
+                Err(engine::SaveError::Failed(e)) => {
+                    (Lamp::Err, i.ta("save-failed", &[("reason", Arg::S(&e))]))
+                }
+            },
+        );
+    }
+
+    /// "Replace cover…": pick a JPEG or PNG; it shows at once and is written
+    /// on Save (the library checks it then).
+    fn pick_cover(&mut self, i: &I18n) {
+        let Some(f) = rfd::FileDialog::new()
+            .add_filter("JPEG / PNG", &["jpg", "jpeg", "png"])
+            .pick_file()
+        else {
+            return;
+        };
+        match std::fs::read(&f) {
+            Ok(bytes) => {
+                let name = f
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let label = i.ta(
+                    "cover-new",
+                    &[
+                        ("file", Arg::S(&name)),
+                        ("kb", Arg::S(&(bytes.len() / 1024).to_string())),
+                    ],
+                );
+                self.new_cover = Some((bytes, label));
+                self.cover_tex = None;
+                self.meta_msg = None;
+            }
+            Err(e) => {
+                self.meta_msg = Some((
+                    Lamp::Err,
+                    i.ta("save-failed", &[("reason", Arg::S(&e.to_string()))]),
+                ))
+            }
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let t0 = Instant::now();
+        let ctx = ui.ctx().clone();
+        let p = self.palette(&ctx);
+        let scale = [0.92, 1.0, 1.12][self.s.size];
+        // Language: follow Settings (or the system) live; persist changes.
+        let want = std::env::var("SPIKE_LANG").unwrap_or_else(|_| lang_code(&self.s).to_string());
+        if want != self.i18n.code {
+            self.i18n = Rc::new(I18n::new(&want));
+        }
+        if self.s != self.saved {
+            if let Err(e) = self.s.save() {
+                eprintln!("settings not saved: {e}");
+            }
+            self.saved = self.s.clone();
+        }
+        let i18n = self.i18n.clone();
+
+        // Dropped files / folders.
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
+        if let Some(first) = dropped.first() {
+            if first.is_dir() {
+                self.load_folder(first.clone());
+            } else {
+                self.load_files(dropped.clone());
+            }
+            self.mode = Mode::Validate;
+        }
+
+        let full = ui.max_rect();
+        let painter = ui.painter().clone();
+        // Body: anodized gradient + bead-blasted grain.
+        draw::gradient_rect(&painter, full, 0.0, c(p.body_top), c(p.body_bottom));
+        if self.grain.as_ref().map(|g| g.0) != Some(p.dark) {
+            let raw = engine::grain_rgba(256, 0.85, 0.5, p.dark);
+            let img = egui::ColorImage::from_rgba_unmultiplied([256, 256], &raw);
+            let tex = ctx.load_texture(
+                "grain",
+                img,
+                egui::TextureOptions {
+                    magnification: egui::TextureFilter::Nearest,
+                    minification: egui::TextureFilter::Nearest,
+                    wrap_mode: egui::TextureWrapMode::Repeat,
+                    mipmap_mode: None,
+                },
+            );
+            self.grain = Some((p.dark, tex));
+        }
+        if let Some((_, tex)) = &self.grain {
+            let ppp = ctx.pixels_per_point();
+            let uv = Rect::from_min_max(
+                pos2(0.0, 0.0),
+                pos2(full.width() * ppp / 256.0, full.height() * ppp / 256.0),
+            );
+            painter.image(tex.id(), full, uv, Color32::WHITE);
+        }
+
+        let cx = Ctx {
+            p: &p,
+            scale,
+            i: &i18n,
+        };
+
+        // Title bar (drag region; the traffic lights are the system's).
+        let tb = Rect::from_min_size(full.min, vec2(full.width(), TITLE_H));
+        let drag = ui.interact(tb, ui.scope_id().with("titlebar"), Sense::click_and_drag());
+        if drag.drag_started() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+        painter.text(
+            tb.center(),
+            Align2::CENTER_CENTER,
+            cx.t("app-title"),
+            cx.f(12.0, Weight::Semibold),
+            c(p.ink),
+        );
+
+        // Navigation.
+        let nav = Rect::from_min_max(pos2(full.left(), tb.bottom()), pos2(NAV_W, full.bottom()));
+        self.nav(ui, &cx, nav);
+
+        let main = Rect::from_min_max(pos2(nav.right(), tb.bottom()), full.max).shrink(24.0);
+        match self.mode {
+            Mode::Validate => self.validate_screen(ui, &cx, main),
+            Mode::Metadata => self.meta_screen(ui, &cx, main),
+            Mode::Settings => self.settings_screen(ui, &cx, main),
+            _ => {
+                painter.text(
+                    main.center(),
+                    Align2::CENTER_CENTER,
+                    cx.t("coming-soon"),
+                    cx.f(12.0, Weight::Regular),
+                    c(p.muted),
+                );
+            }
+        }
+
+        if let Some(i) = self.pending_report
+            && self.v.shared.lock().unwrap().finished_at.is_some()
+        {
+            self.pending_report = None;
+            self.open_report(i);
+            if std::env::var_os("SPIKE_OPEN_ALL").is_some() {
+                self.v.open = (0..16).collect();
+            }
+        }
+
+        // Screenshot hook.
+        if let Some(path) = self.shot.clone() {
+            let ready = self.bench.is_none() || self.v.shared.lock().unwrap().finished_at.is_some();
+            if ready {
+                self.shot_state += 1;
+                if self.shot_state == 6 {
+                    let ctx2 = ctx.clone();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
+                        egui::ScreenshotCallback::new(move |img: Arc<egui::ColorImage>| {
+                            let [w, h] = img.size;
+                            let raw: Vec<u8> =
+                                img.pixels.iter().flat_map(|c| c.to_array()).collect();
+                            match engine::save_png(&path, w as u32, h as u32, raw) {
+                                Ok(()) => eprintln!("screenshot {w}x{h} → {}", path.display()),
+                                Err(e) => eprintln!("screenshot failed: {e}"),
+                            }
+                            ctx2.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }),
+                    ));
+                }
+                ctx.request_repaint();
+            }
+        }
+
+        // Stats.
+        let work = t0.elapsed().as_secs_f64() * 1000.0;
+        if self.stats.first_frame.is_none() {
+            let ms = self.stats.started.elapsed().as_secs_f64() * 1000.0;
+            self.stats.first_frame = Some(ms);
+            eprintln!("first frame after {ms:.0} ms");
+        }
+        let finished = self.v.shared.lock().unwrap().finished_at;
+        if self.v.job.is_some() && finished.is_none() {
+            self.stats.frame_ms.push(work);
+        }
+        if let (Some(job), Some(fin)) = (&self.v.job, finished)
+            && self.bench.is_some()
+            && !self.stats.bench_printed
+        {
+            self.stats.bench_printed = true;
+            let wall = fin.duration_since(job.started).as_secs_f64();
+            let mut f = self.stats.frame_ms.clone();
+            f.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let q = |x: f64| {
+                f.get(((f.len() as f64 - 1.0).max(0.0) * x) as usize)
+                    .copied()
+                    .unwrap_or(0.0)
+            };
+            eprintln!(
+                "bench: {} books, {} workers, wall {:.2} s; ui frames during run {} \
+                 (work ms median {:.2} p99 {:.2} max {:.2})",
+                self.v.paths.len(),
+                self.s.cores,
+                wall,
+                f.len(),
+                q(0.5),
+                q(0.99),
+                f.last().copied().unwrap_or(0.0)
+            );
+            if self.exit_after {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+}
+
+impl App {
+    fn nav(&mut self, ui: &mut egui::Ui, cx: &Ctx, nav: Rect) {
+        let p = cx.p;
+        let x0 = nav.left() + 16.0;
+        let w = nav.width() - 32.0;
+        let mut y = nav.top() + 24.0;
+        caps(
+            ui,
+            cx,
+            pos2(x0 + 12.0, y + 6.0),
+            &cx.t("nav-modes"),
+            Align2::LEFT_CENTER,
+        );
+        y += 22.0;
+        for (i, (m, label)) in MODES.iter().enumerate() {
+            let r = Rect::from_min_size(pos2(x0, y), vec2(w, 36.0));
+            let on = self.mode == *m;
+            let lead = Lead::Lamp(if on { Some(c(p.accent)) } else { None });
+            if key(
+                ui,
+                cx,
+                r,
+                ("mode", i),
+                &cx.t(label),
+                KeyKind::Plain,
+                on,
+                lead,
+                true,
+            )
+            .clicked()
+            {
+                self.mode = *m;
+                if *m == Mode::Metadata && self.meta.is_none() {
+                    let pick = self.v.selected.and_then(|i| self.v.paths.get(i).cloned());
+                    if let Some(path) = pick {
+                        self.open_meta(path);
+                    }
+                }
+            }
+            y += 46.0;
+        }
+        // Bottom: dot grid, Settings key, version.
+        let vy = nav.bottom() - 24.0;
+        ui.painter().text(
+            pos2(x0 + 12.0, vy),
+            Align2::LEFT_BOTTOM,
+            format!("epubveri {}", engine::EPUBVERI_VERSION),
+            cx.f(10.0, Weight::Regular),
+            c(p.muted),
+        );
+        let sr = Rect::from_min_size(pos2(x0, vy - 14.0 - 10.0 - 36.0), vec2(w, 36.0));
+        let on = self.mode == Mode::Settings;
+        if key(
+            ui,
+            cx,
+            sr,
+            "settings",
+            &cx.t("nav-settings"),
+            KeyKind::Plain,
+            on,
+            Lead::Icon(&draw::gear),
+            true,
+        )
+        .clicked()
+        {
+            self.mode = Mode::Settings;
+        }
+        let gy = sr.top() - 16.0 - (5.0 * 6.0 + 4.0 * 8.0);
+        let painter = ui.painter();
+        for row in 0..5 {
+            for col in 0..9 {
+                let ctr = pos2(
+                    x0 + 12.0 + 3.0 + col as f32 * 14.0,
+                    gy + 3.0 + row as f32 * 14.0,
+                );
+                lamp(painter, ctr, 6.0, c(p.dot));
+            }
+        }
+    }
+
+    fn validate_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        if let Some(i) = self.v.report {
+            self.report_screen(ui, cx, main, i);
+            return;
+        }
+        let p = cx.p;
+        let ctx = ui.ctx().clone();
+        let y = main.top();
+        let mut xr = main.right();
+        let busy = self.v.job.is_some() && self.v.shared.lock().unwrap().finished_at.is_none();
+        let (lv, ls) = (cx.t("validate"), cx.t("stop"));
+        let vlabel = if busy { &ls } else { &lv };
+        let vw = key_w(ui, cx, &lv, 20.0, true).max(key_w(ui, cx, &ls, 20.0, true));
+        let vr = Rect::from_min_size(pos2(xr - vw, y), vec2(vw, 36.0));
+        if key(
+            ui,
+            cx,
+            vr,
+            "validate",
+            vlabel,
+            KeyKind::Primary,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            if busy {
+                if let Some(j) = self.v.job.take() {
+                    j.cancel();
+                }
+            } else if !self.v.paths.is_empty() {
+                self.start(&ctx);
+            }
+        }
+        xr = vr.left() - 12.0;
+        let la = cx.t("add-files");
+        let aw = key_w(ui, cx, &la, 14.0, false);
+        let ar = Rect::from_min_size(pos2(xr - aw, y), vec2(aw, 36.0));
+        if key(
+            ui,
+            cx,
+            ar,
+            "add",
+            &la,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+            && let Some(files) = rfd::FileDialog::new()
+                .add_filter("EPUB", &["epub"])
+                .pick_files()
+        {
+            self.load_files(files);
+        }
+        xr = ar.left() - 12.0;
+        let lc = cx.t("choose-folder");
+        let cw = key_w(ui, cx, &lc, 14.0, false);
+        let cr = Rect::from_min_size(pos2(xr - cw, y), vec2(cw, 36.0));
+        if key(
+            ui,
+            cx,
+            cr,
+            "choose",
+            &lc,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+            && let Some(dir) = rfd::FileDialog::new().pick_folder()
+        {
+            self.load_folder(dir);
+        }
+        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(cr.left() - 12.0, y + 36.0));
+        let painter = ui.painter().clone();
+        well(&painter, p, wr, 6.0, c(p.well));
+        draw::folder_icon(
+            &painter,
+            Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
+            c(p.ink),
+        );
+        let folder = self
+            .v
+            .folder
+            .as_ref()
+            .map(|f| tilde(f))
+            .unwrap_or_else(|| cx.t("no-folder"));
+        let fr = painter.text(
+            pos2(wr.left() + 36.0, wr.center().y),
+            Align2::LEFT_CENTER,
+            &folder,
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+        );
+        draw::text_clip(
+            &painter,
+            pos2(fr.right() + 6.0, wr.center().y),
+            &cx.ta("folder-hint", &[("n", Arg::N(self.v.paths.len() as i64))]),
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+            (wr.right() - fr.right() - 16.0).max(1.0),
+        );
+
+        // Snapshot of the shared results.
+        let shared = self.v.shared.lock().unwrap();
+        let (mut valid, mut warn, mut err) = (0, 0, 0);
+        for r in shared.results.iter().flatten() {
+            match r.status {
+                Status::Valid => valid += 1,
+                Status::Warnings => warn += 1,
+                _ => err += 1,
+            }
+        }
+        let done = shared.done;
+        let finished = shared.finished_at;
+        let rows: Vec<Option<BookResult>> = shared.results.clone();
+        drop(shared);
+        let total = self.v.paths.len();
+
+        // Counters.
+        let ty = y + 36.0 + 16.0;
+        let tw = (main.width() - 36.0) / 4.0;
+        let tiles = [
+            ("tile-books", None, total),
+            ("tile-valid", Some(p.ok), valid),
+            ("tile-warnings", Some(p.warn), warn),
+            ("tile-errors", Some(p.err), err),
+        ];
+        for (i, (label, col, n)) in tiles.iter().enumerate() {
+            let r = Rect::from_min_size(
+                pos2(main.left() + i as f32 * (tw + 12.0), ty),
+                vec2(tw, 90.0),
+            );
+            panel(&painter, p, r);
+            let mut lx = r.left() + 14.0;
+            if let Some(col) = col {
+                lamp(&painter, pos2(lx + 4.0, r.top() + 20.0), 8.0, c(*col));
+                lx += 14.0;
+            }
+            caps(
+                ui,
+                cx,
+                pos2(lx, r.top() + 20.0),
+                &cx.t(label),
+                Align2::LEFT_CENTER,
+            );
+            lcd(
+                &painter,
+                cx,
+                Rect::from_min_max(
+                    pos2(r.left() + 14.0, r.top() + 36.0),
+                    pos2(r.right() - 14.0, r.bottom() - 12.0),
+                ),
+                &n.to_string(),
+                28.0,
+            );
+        }
+
+        // Progress.
+        let py = ty + 90.0 + 16.0;
+        let ptext = match (finished, &self.v.job) {
+            (Some(f), Some(j)) => cx.ta(
+                "progress-done",
+                &[
+                    ("total", Arg::N(total as i64)),
+                    (
+                        "secs",
+                        Arg::S(&cx.i.dec(f.duration_since(j.started).as_secs_f64(), 1)),
+                    ),
+                ],
+            ),
+            (None, Some(_)) => cx.ta(
+                "progress-checking",
+                &[
+                    ("done", Arg::N(done as i64)),
+                    ("total", Arg::N(total as i64)),
+                ],
+            ),
+            _ => cx.t("progress-ready"),
+        };
+        let ptw = draw::text_width(ui, &ptext, cx.f(11.0, Weight::Regular));
+        let bar = Rect::from_min_size(pos2(main.left(), py), vec2(main.width() - ptw - 12.0, 6.0));
+        well(&painter, p, bar, 3.0, c(p.well));
+        if total > 0 {
+            let fill =
+                Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, 6.0));
+            painter.rect_filled(fill, 3, c(p.ink));
+        }
+        painter.text(
+            pos2(main.right(), bar.center().y),
+            Align2::RIGHT_CENTER,
+            &ptext,
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+        );
+
+        // Table.
+        let detail_h = 118.0;
+        let dr = Rect::from_min_max(pos2(main.left(), main.bottom() - detail_h), main.max);
+        let tr = Rect::from_min_max(
+            pos2(main.left(), py + 6.0 + 16.0),
+            pos2(main.right(), dr.top() - 16.0),
+        );
+        panel(&painter, p, tr);
+        let heads = [
+            "col-status",
+            "col-title",
+            "col-file",
+            "col-epub",
+            "col-errors",
+            "col-warnings",
+            "col-size",
+        ]
+        .map(|k| cx.t(k));
+        let status_words = [
+            "status-valid",
+            "status-warnings",
+            "status-errors",
+            "status-unreadable",
+            "status-checking",
+            "status-not-checked",
+        ]
+        .map(|k| cx.t(k));
+        let status_w = status_words
+            .iter()
+            .map(|w| draw::text_width(ui, w, cx.f(12.0, Weight::Regular)) + 26.0)
+            .fold(caps_w(ui, cx, &heads[0]) + 12.0, f32::max);
+        let fit = |k: usize, min: f32| min.max(caps_w(ui, cx, &heads[k]) + 12.0);
+        let cols = col_layout(
+            tr,
+            [
+                status_w,
+                fit(3, 48.0),
+                fit(4, 56.0),
+                fit(5, 72.0),
+                fit(6, 64.0),
+            ],
+        );
+        let hy = tr.top() + 18.0;
+        for (i, name) in heads.iter().enumerate() {
+            let (x0, x1, right) = cols[i];
+            let (x, al) = if right {
+                (x1, Align2::RIGHT_CENTER)
+            } else {
+                (x0, Align2::LEFT_CENTER)
+            };
+            caps(ui, cx, pos2(x, hy), name, al);
+        }
+        let body = Rect::from_min_max(
+            pos2(tr.left() + 1.0, tr.top() + 36.0),
+            pos2(tr.right() - 1.0, tr.bottom() - 1.0),
+        );
+        let row_h = 30.0;
+        let mut clicked = None;
+        let mut double = None;
+        let selected = self.v.selected;
+        let running = self.v.job.is_some();
+        let paths = &self.v.paths;
+        ui.scope_builder(
+            egui::UiBuilder::new().max_rect(body).id_salt("table"),
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show_rows(ui, row_h, rows.len(), |ui, range| {
+                        for i in range {
+                            let (rr, resp) =
+                                ui.allocate_exact_size(vec2(body.width(), row_h), Sense::click());
+                            if resp.clicked() {
+                                clicked = Some(i);
+                            }
+                            if resp.double_clicked() && rows[i].is_some() {
+                                double = Some(i);
+                            }
+                            let painter = ui.painter();
+                            painter.hline(
+                                rr.x_range(),
+                                rr.top() + 0.5,
+                                Stroke::new(1.0, c(p.line)),
+                            );
+                            if selected == Some(i) {
+                                painter.rect_filled(rr.shrink2(vec2(0.0, 0.5)), 0, c(p.sel));
+                            } else if resp.hovered() {
+                                painter.rect_filled(
+                                    rr,
+                                    0,
+                                    Color32::from_white_alpha(if p.dark { 6 } else { 40 }),
+                                );
+                            }
+                            let cy = rr.center().y;
+                            let f = cx.f(12.0, Weight::Regular);
+                            let name = paths[i]
+                                .file_name()
+                                .map(|s| s.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            let (status, title, ver, e, w, size) = match &rows[i] {
+                                Some(r) => (
+                                    Some(r.status),
+                                    r.title.clone(),
+                                    r.epub_version.clone(),
+                                    r.errors.to_string(),
+                                    r.warnings.to_string(),
+                                    cx.ta(
+                                        "size-mb",
+                                        &[("mb", Arg::S(&cx.i.dec(r.size as f64 / 1e6, 1)))],
+                                    ),
+                                ),
+                                None => (
+                                    None,
+                                    name.trim_end_matches(".epub").to_string(),
+                                    String::new(),
+                                    "–".into(),
+                                    "–".into(),
+                                    String::new(),
+                                ),
+                            };
+                            let (x0, _, _) = cols[0];
+                            let lx = pos2(x0 + 5.0, cy);
+                            match status {
+                                Some(Status::Valid) => lamp(painter, lx, 10.0, c(p.ok)),
+                                Some(Status::Warnings) => lamp(painter, lx, 10.0, c(p.warn)),
+                                Some(_) => lamp(painter, lx, 10.0, c(p.err)),
+                                None => ring(painter, lx, 10.0, c(p.muted), 1.5),
+                            }
+                            let slabel = match status {
+                                Some(Status::Valid) => &status_words[0],
+                                Some(Status::Warnings) => &status_words[1],
+                                Some(Status::Errors) => &status_words[2],
+                                Some(Status::Unreadable) => &status_words[3],
+                                None if running => &status_words[4],
+                                None => &status_words[5],
+                            };
+                            painter.text(
+                                pos2(x0 + 18.0, cy),
+                                Align2::LEFT_CENTER,
+                                slabel,
+                                f.clone(),
+                                c(p.ink),
+                            );
+                            let cell = |k: usize, s: &str, col: Color32, fnt: egui::FontId| {
+                                let (a, b, right) = cols[k];
+                                if right {
+                                    painter.text(pos2(b, cy), Align2::RIGHT_CENTER, s, fnt, col);
+                                } else {
+                                    draw::text_clip(painter, pos2(a, cy), s, fnt, col, b - a - 8.0);
+                                }
+                            };
+                            cell(1, &title, c(p.ink), cx.f(12.0, Weight::Medium));
+                            cell(2, &name, c(p.muted), f.clone());
+                            cell(3, &ver, c(p.ink), f.clone());
+                            cell(4, &e, c(p.ink), f.clone());
+                            cell(5, &w, c(p.ink), f.clone());
+                            cell(6, &size, c(p.muted), f.clone());
+                        }
+                    });
+            },
+        );
+        if let Some(i) = clicked {
+            self.v.selected = Some(i);
+            self.meta = None;
+        }
+        if let Some(i) = double {
+            self.open_report(i);
+            return;
+        }
+
+        // Detail: one line per kind of problem, the full report one key away.
+        panel(&painter, p, dr);
+        let sel = self.v.selected.and_then(|i| rows.get(i).cloned().flatten());
+        let lr = cx.t("open-in-repair");
+        let rw = key_w(ui, cx, &lr, 14.0, false);
+        let mut open_report = false;
+        let mut to_repair = false;
+        match &sel {
+            Some(b) => {
+                let la = cx.ta("all-findings", &[("n", Arg::N(b.findings.len() as i64))]);
+                let aw = key_w(ui, cx, &la, 14.0, false);
+                let kw = aw.max(rw);
+                let ar = Rect::from_min_size(
+                    pos2(dr.right() - 14.0 - kw, dr.top() + 12.0),
+                    vec2(kw, 32.0),
+                );
+                let rr = Rect::from_min_size(pos2(ar.left(), ar.bottom() + 10.0), vec2(kw, 32.0));
+                let head = painter.text(
+                    pos2(dr.left() + 14.0, dr.top() + 22.0),
+                    Align2::LEFT_CENTER,
+                    &b.title,
+                    cx.f(12.0, Weight::Semibold),
+                    c(p.ink),
+                );
+                painter.text(
+                    pos2(head.right() + 6.0, head.center().y),
+                    Align2::LEFT_CENTER,
+                    cx.ta(
+                        "detail-counts",
+                        &[
+                            ("errors", Arg::N(b.errors as i64)),
+                            ("warnings", Arg::N(b.warnings as i64)),
+                            ("ms", Arg::S(&format!("{:.0}", b.millis))),
+                        ],
+                    ),
+                    cx.f(12.0, Weight::Regular),
+                    c(p.muted),
+                );
+                let groups = engine::group(&b.findings);
+                for (k, g) in groups.iter().take(3).enumerate() {
+                    let yy = dr.top() + 44.0 + k as f32 * 18.0;
+                    group_line(
+                        &painter,
+                        cx,
+                        &b.findings,
+                        g,
+                        dr.left() + 14.0,
+                        yy,
+                        ar.left() - 16.0,
+                    );
+                }
+                if groups.len() > 3 {
+                    painter.text(
+                        pos2(dr.left() + 14.0, dr.top() + 44.0 + 3.0 * 18.0),
+                        Align2::LEFT_CENTER,
+                        cx.ta("more-kinds", &[("n", Arg::N(groups.len() as i64 - 3))]),
+                        cx.f(11.0, Weight::Regular),
+                        c(p.muted),
+                    );
+                }
+                if b.findings.is_empty() {
+                    painter.text(
+                        pos2(dr.left() + 14.0, dr.top() + 50.0),
+                        Align2::LEFT_CENTER,
+                        cx.t("detail-none"),
+                        cx.f(12.0, Weight::Regular),
+                        c(p.muted),
+                    );
+                } else {
+                    open_report = key(
+                        ui,
+                        cx,
+                        ar,
+                        "allfindings",
+                        &la,
+                        KeyKind::Plain,
+                        false,
+                        Lead::None,
+                        false,
+                    )
+                    .clicked();
+                    to_repair = key(
+                        ui,
+                        cx,
+                        rr,
+                        "repair",
+                        &lr,
+                        KeyKind::Plain,
+                        false,
+                        Lead::None,
+                        false,
+                    )
+                    .clicked();
+                }
+            }
+            None => {
+                painter.text(
+                    pos2(dr.left() + 14.0, dr.center().y),
+                    Align2::LEFT_CENTER,
+                    cx.t("detail-empty"),
+                    cx.f(12.0, Weight::Regular),
+                    c(p.muted),
+                );
+            }
+        }
+        if open_report && let Some(i) = self.v.selected {
+            self.open_report(i);
+        }
+        if to_repair {
+            self.mode = Mode::Repair;
+        }
+    }
+
+    fn open_report(&mut self, i: usize) {
+        self.v.report = Some(i);
+        self.v.selected = Some(i);
+        self.v.filter = 0;
+        self.v.open.clear();
+        self.v.report_msg = None;
+    }
+
+    /// One book's full report: counters, a filter, and every kind of problem,
+    /// each opening to list its places.
+    fn report_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect, i: usize) {
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        let Some(b) = self
+            .v
+            .shared
+            .lock()
+            .unwrap()
+            .results
+            .get(i)
+            .cloned()
+            .flatten()
+        else {
+            self.v.report = None;
+            return;
+        };
+        let groups = engine::group(&b.findings);
+
+        // Row 1: back, title, save, repair.
+        let y = main.top();
+        let lb = cx.t("back-to-list");
+        let bw = key_w(ui, cx, &lb, 14.0, false);
+        let back = key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(main.left(), y), vec2(bw, 36.0)),
+            "back",
+            &lb,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
+        let lr = cx.t("open-in-repair");
+        let rw = key_w(ui, cx, &lr, 14.0, false);
+        let rr = Rect::from_min_size(pos2(main.right() - rw, y), vec2(rw, 36.0));
+        let to_repair = b.errors + b.warnings > 0
+            && key(
+                ui,
+                cx,
+                rr,
+                "repair2",
+                &lr,
+                KeyKind::Plain,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked();
+        let ls = cx.t("save-report");
+        let sw = key_w(ui, cx, &ls, 14.0, false);
+        let sr = Rect::from_min_size(pos2(rr.left() - 12.0 - sw, y), vec2(sw, 36.0));
+        let save = key(
+            ui,
+            cx,
+            sr,
+            "savereport",
+            &ls,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
+        let tx = main.left() + bw + 16.0;
+        painter.text(
+            pos2(tx, y + 11.0),
+            Align2::LEFT_CENTER,
+            &b.title,
+            cx.f(13.0, Weight::Semibold),
+            c(p.ink),
+        );
+        let file = self.v.paths[i]
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        draw::text_clip(
+            &painter,
+            pos2(tx, y + 27.0),
+            &format!("{file} · EPUB {}", b.epub_version),
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+            (sr.left() - 16.0 - tx).max(1.0),
+        );
+
+        // Row 2: counters and the filter.
+        let ty = y + 36.0 + 16.0;
+        let tw = 220.0;
+        for (k, (label, col, n)) in [
+            ("tile-errors", p.err, b.errors),
+            ("tile-warnings", p.warn, b.warnings),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let r = Rect::from_min_size(
+                pos2(main.left() + k as f32 * (tw + 12.0), ty),
+                vec2(tw, 90.0),
+            );
+            panel(&painter, p, r);
+            lamp(
+                &painter,
+                pos2(r.left() + 18.0, r.top() + 20.0),
+                8.0,
+                c(*col),
+            );
+            caps(
+                ui,
+                cx,
+                pos2(r.left() + 28.0, r.top() + 20.0),
+                &cx.t(label),
+                Align2::LEFT_CENTER,
+            );
+            lcd(
+                &painter,
+                cx,
+                Rect::from_min_max(
+                    pos2(r.left() + 14.0, r.top() + 36.0),
+                    pos2(r.right() - 14.0, r.bottom() - 12.0),
+                ),
+                &n.to_string(),
+                28.0,
+            );
+        }
+        let opts = ["filter-all", "filter-errors", "filter-warnings"].map(|k| cx.t(k));
+        let mut fx = main.right();
+        let fy = ty + 90.0 - 30.0;
+        for (k, o) in opts.iter().enumerate().rev() {
+            let w = key_w(ui, cx, o, 9.0, true) + 14.0;
+            fx -= w;
+            let on = self.v.filter == k;
+            let lead = Lead::Lamp(Some(if on { c(p.accent) } else { c(p.lamp_off) }));
+            if key(
+                ui,
+                cx,
+                Rect::from_min_size(pos2(fx, fy), vec2(w, 30.0)),
+                ("filter", k),
+                o,
+                KeyKind::Plain,
+                on,
+                lead,
+                false,
+            )
+            .clicked()
+            {
+                self.v.filter = k;
+            }
+            fx -= 6.0;
+        }
+        if let Some((kind, text)) = &self.v.report_msg {
+            let col = match kind {
+                Lamp::Ok => p.ok,
+                Lamp::Warn => p.warn,
+                Lamp::Err => p.err,
+            };
+            let mx = main.left() + 2.0 * tw + 36.0;
+            lamp(&painter, pos2(mx + 4.0, ty + 20.0), 8.0, c(col));
+            draw::text_clip(
+                &painter,
+                pos2(mx + 14.0, ty + 20.0),
+                text,
+                cx.f(11.0, Weight::Regular),
+                c(p.muted),
+                (main.right() - mx - 14.0).max(1.0),
+            );
+        }
+
+        // Body: kinds, each opening to its places (virtualised: a book can
+        // carry thousands of findings).
+        let body = Rect::from_min_max(pos2(main.left(), ty + 90.0 + 16.0), main.max);
+        panel(&painter, p, body);
+        let keep = |g: &engine::Group| match self.v.filter {
+            1 => g.severity != engine::Severity::Warning,
+            2 => g.severity == engine::Severity::Warning,
+            _ => true,
+        };
+        let mut lines: Vec<(usize, Option<usize>)> = Vec::new();
+        for (gi, g) in groups.iter().enumerate().filter(|(_, g)| keep(g)) {
+            lines.push((gi, None));
+            if self.v.open.contains(&gi) {
+                lines.extend(g.items.iter().map(|fi| (gi, Some(*fi))));
+            }
+        }
+        let inner = body.shrink2(vec2(1.0, 6.0));
+        let row_h = 28.0;
+        // Each kind's place column fits its own longest place (at most 240 pt).
+        let mono = egui::FontId::monospace(11.0 * cx.scale);
+        let loc_ws: Vec<f32> = groups
+            .iter()
+            .enumerate()
+            .map(|(gi, g)| {
+                if !self.v.open.contains(&gi) {
+                    return 0.0;
+                }
+                g.items
+                    .iter()
+                    .take(500)
+                    .map(|fi| draw::text_width(ui, &b.findings[*fi].location, mono.clone()))
+                    .fold(80.0f32, f32::max)
+                    .min(240.0)
+                    + 20.0
+            })
+            .collect();
+        let mut toggle = None;
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .id_salt(("report", i)),
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show_rows(ui, row_h, lines.len(), |ui, range| {
+                        for li in range {
+                            let (gi, fi) = lines[li];
+                            let g = &groups[gi];
+                            let (rr, resp) =
+                                ui.allocate_exact_size(vec2(inner.width(), row_h), Sense::click());
+                            let painter = ui.painter();
+                            if li > 0 && fi.is_none() {
+                                painter.hline(
+                                    rr.x_range(),
+                                    rr.top() + 0.5,
+                                    Stroke::new(1.0, c(p.line)),
+                                );
+                            }
+                            if resp.hovered() {
+                                painter.rect_filled(
+                                    rr,
+                                    0,
+                                    Color32::from_white_alpha(if p.dark { 6 } else { 40 }),
+                                );
+                            }
+                            match fi {
+                                None => {
+                                    let open = self.v.open.contains(&gi);
+                                    // A small painted triangle: the font's arrows are too faint.
+                                    let ctr = pos2(rr.left() + 20.0, rr.center().y);
+                                    let pts = if open {
+                                        vec![
+                                            ctr + vec2(-4.5, -2.5),
+                                            ctr + vec2(4.5, -2.5),
+                                            ctr + vec2(0.0, 3.5),
+                                        ]
+                                    } else {
+                                        vec![
+                                            ctr + vec2(-2.5, -4.5),
+                                            ctr + vec2(3.5, 0.0),
+                                            ctr + vec2(-2.5, 4.5),
+                                        ]
+                                    };
+                                    painter.add(egui::Shape::convex_polygon(
+                                        pts,
+                                        c(p.muted),
+                                        Stroke::NONE,
+                                    ));
+                                    group_line(
+                                        painter,
+                                        cx,
+                                        &b.findings,
+                                        g,
+                                        rr.left() + 34.0,
+                                        rr.center().y,
+                                        rr.right() - 14.0,
+                                    );
+                                    if resp.clicked() {
+                                        toggle = Some(gi);
+                                    }
+                                }
+                                Some(fi) => {
+                                    let f = &b.findings[fi];
+                                    let lx = rr.left() + 52.0;
+                                    draw::text_clip(
+                                        painter,
+                                        pos2(lx, rr.center().y),
+                                        &f.location,
+                                        egui::FontId::monospace(11.0 * cx.scale),
+                                        c(p.muted),
+                                        loc_ws[gi] - 10.0,
+                                    );
+                                    draw::text_clip(
+                                        painter,
+                                        pos2(lx + loc_ws[gi], rr.center().y),
+                                        &f.text,
+                                        cx.f(11.0, Weight::Regular),
+                                        c(p.ink),
+                                        (rr.right() - 14.0 - lx - loc_ws[gi]).max(1.0),
+                                    );
+                                    resp.on_hover_text(format!("{}\n{}", f.location, f.text));
+                                }
+                            }
+                        }
+                    });
+            },
+        );
+        if let Some(gi) = toggle
+            && !self.v.open.remove(&gi)
+        {
+            self.v.open.insert(gi);
+        }
+        if back {
+            self.v.report = None;
+        }
+        if to_repair {
+            self.mode = Mode::Repair;
+        }
+        if save {
+            let stem = epublift::output_stem(&self.v.paths[i], false);
+            if let Some(out) = rfd::FileDialog::new()
+                .set_file_name(format!("{stem}_report.json"))
+                .add_filter("JSON", &["json"])
+                .add_filter("Text", &["txt"])
+                .save_file()
+            {
+                let name = out
+                    .file_name()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.v.report_msg = Some(match engine::write_report(&self.v.paths[i], &out) {
+                    Ok(()) => (Lamp::Ok, cx.ta("report-saved", &[("file", Arg::S(&name))])),
+                    Err(e) => (Lamp::Err, cx.ta("save-failed", &[("reason", Arg::S(&e))])),
+                });
+            }
+        }
+    }
+
+    fn meta_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        let y = main.top();
+        let lo = cx.t("open-book");
+        let ow = key_w(ui, cx, &lo, 14.0, false);
+        let orr = Rect::from_min_size(pos2(main.right() - ow, y), vec2(ow, 36.0));
+        if key(
+            ui,
+            cx,
+            orr,
+            "openbook",
+            &lo,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+            && let Some(f) = rfd::FileDialog::new()
+                .add_filter("EPUB", &["epub"])
+                .pick_file()
+        {
+            self.open_meta(f);
+        }
+        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(orr.left() - 12.0, y + 36.0));
+        well(&painter, p, wr, 6.0, c(p.well));
+        draw::file_icon(
+            &painter,
+            Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
+            c(p.ink),
+        );
+        if self.cover_tex.is_none()
+            && let Some(m) = &self.meta
+            && let Some(bytes) = self.new_cover.as_ref().map(|(b, _)| b).or(m.cover.as_ref())
+            && let Some((w, h, px)) = engine::decode_rgba(bytes)
+        {
+            let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px);
+            self.cover_tex = Some(ui.ctx().load_texture(
+                "cover",
+                img,
+                egui::TextureOptions::LINEAR,
+            ));
+        }
+        let cover = self.cover_tex.clone();
+        let new_cover_label = self.new_cover.as_ref().map(|(_, l)| l.clone());
+        let msg = self.meta_msg.clone();
+        let Some(m) = self.meta.as_mut() else {
+            painter.text(
+                pos2(wr.left() + 36.0, wr.center().y),
+                Align2::LEFT_CENTER,
+                self.meta_err.clone().unwrap_or_else(|| cx.t("meta-empty")),
+                cx.f(12.0, Weight::Regular),
+                c(p.muted),
+            );
+            return;
+        };
+        let fr = painter.text(
+            pos2(wr.left() + 36.0, wr.center().y),
+            Align2::LEFT_CENTER,
+            &m.file_name,
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+        );
+        painter.text(
+            pos2(fr.right() + 6.0, wr.center().y),
+            Align2::LEFT_CENTER,
+            cx.ta(
+                "meta-file",
+                &[
+                    ("version", Arg::S(&m.epub_version)),
+                    ("mb", Arg::S(&cx.i.dec(m.size as f64 / 1e6, 1))),
+                ],
+            ),
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+        );
+
+        let top = y + 36.0 + 16.0;
+        let bottom = main.bottom() - 36.0 - 16.0;
+        // Cover column.
+        let cr = Rect::from_min_size(pos2(main.left(), top), vec2(216.0, 324.0));
+        panel(&painter, p, cr);
+        let inner = cr.shrink(10.0);
+        well(&painter, p, inner, 3.0, c(p.well));
+        if let Some(t) = &cover {
+            let sz = t.size_vec2();
+            let k = (inner.width() / sz.x).min(inner.height() / sz.y);
+            let r = Rect::from_center_size(inner.center(), sz * k);
+            painter.image(
+                t.id(),
+                r,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        } else {
+            painter.text(
+                inner.center(),
+                Align2::CENTER_CENTER,
+                cx.t("no-cover"),
+                cx.f(12.0, Weight::Regular),
+                c(p.muted),
+            );
+        }
+        painter.text(
+            pos2(cr.left(), cr.bottom() + 18.0),
+            Align2::LEFT_CENTER,
+            new_cover_label.as_deref().unwrap_or(&m.cover_label),
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+        );
+        let lrc = cx.t("replace-cover");
+        let rw = key_w(ui, cx, &lrc, 14.0, false);
+        let pick_cover = key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(cr.left(), cr.bottom() + 36.0), vec2(rw, 32.0)),
+            "replace",
+            &lrc,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
+
+        // Form.
+        let frm = Rect::from_min_max(pos2(cr.right() + 24.0, top), pos2(main.right(), bottom));
+        panel(&painter, p, frm);
+        let lab_w = |ids: &[&str]| {
+            ids.iter()
+                .map(|k| caps_w(ui, cx, &cx.t(k)))
+                .fold(80.0f32, f32::max)
+        };
+        // The ISBN label may carry a lamp: 14 px more.
+        let lw1 = lab_w(&[
+            "f-title",
+            "f-author",
+            "f-language",
+            "f-publisher",
+            "f-subjects",
+            "f-description",
+        ])
+        .max(caps_w(ui, cx, &cx.t("f-isbn")) + 14.0);
+        let lw2 = lab_w(&["f-sort-as", "f-published", "f-identifier"]);
+        let gap = 16.0;
+        let inner = frm.shrink(20.0);
+        let half = (inner.width() - lw1 - lw2 - 3.0 * gap) / 2.0;
+        let x_l1 = inner.left();
+        let x_i1 = x_l1 + lw1 + gap;
+        let x_l2 = x_i1 + half + gap;
+        let x_i2 = x_l2 + lw2 + gap;
+        let mut yy = inner.top();
+        let row = 34.0;
+        let missing_isbn = m.isbn.trim().is_empty();
+        let input =
+            |ui: &mut egui::Ui, r: Rect, s: &mut String, id: &str, mono: bool, multi: bool| {
+                let painter = ui.painter().clone();
+                well(&painter, p, r, 6.0, c(p.field));
+                painter.rect_stroke(r, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+                let f = if mono {
+                    egui::FontId::monospace(11.0 * cx.scale)
+                } else {
+                    cx.f(12.0, Weight::Regular)
+                };
+                let te = if multi {
+                    egui::TextEdit::multiline(s)
+                } else {
+                    egui::TextEdit::singleline(s)
+                };
+                // Sort-as and the identifier are shown, not edited: the
+                // library writes neither.
+                let editable = !matches!(id, "sort" | "id");
+                let te = te
+                    .id_salt(id)
+                    .interactive(editable)
+                    .frame(egui::Frame::NONE)
+                    .font(f)
+                    .text_color(if editable { c(p.ink) } else { c(p.muted) })
+                    .desired_width(r.width() - 20.0);
+                let inner = if multi {
+                    r.shrink2(vec2(10.0, 8.0))
+                } else {
+                    Rect::from_center_size(r.center(), vec2(r.width() - 20.0, 18.0 * cx.scale))
+                };
+                let layout = if multi {
+                    egui::Layout::top_down(egui::Align::Min)
+                } else {
+                    egui::Layout::left_to_right(egui::Align::Center)
+                };
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(inner)
+                        .id_salt(id)
+                        .layout(layout),
+                    |ui| {
+                        if multi {
+                            // Long text scrolls inside its well, never past it.
+                            ui.set_clip_rect(inner);
+                            egui::ScrollArea::vertical()
+                                .id_salt(id)
+                                .max_height(inner.height())
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| ui.add(te));
+                        } else {
+                            ui.add(te);
+                        }
+                    },
+                );
+            };
+        let lab = |ui: &egui::Ui, x: f32, y: f32, id: &str| {
+            caps(
+                ui,
+                cx,
+                pos2(x, y + row / 2.0),
+                &cx.t(id),
+                Align2::LEFT_CENTER,
+            );
+        };
+        lab(ui, x_l1, yy, "f-title");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(inner.right() - x_i1, row)),
+            &mut m.title,
+            "title",
+            false,
+            false,
+        );
+        yy += row + 12.0;
+        lab(ui, x_l1, yy, "f-author");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
+            &mut m.author,
+            "author",
+            false,
+            false,
+        );
+        lab(ui, x_l2, yy, "f-sort-as");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
+            &mut m.sort_as,
+            "sort",
+            false,
+            false,
+        );
+        yy += row + 12.0;
+        lab(ui, x_l1, yy, "f-language");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
+            &mut m.language,
+            "lang",
+            false,
+            false,
+        );
+        lab(ui, x_l2, yy, "f-published");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
+            &mut m.date,
+            "date",
+            false,
+            false,
+        );
+        yy += row + 12.0;
+        lab(ui, x_l1, yy, "f-publisher");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(inner.right() - x_i1, row)),
+            &mut m.publisher,
+            "pub",
+            false,
+            false,
+        );
+        yy += row + 12.0;
+        let lx = if missing_isbn {
+            lamp(&painter, pos2(x_l1 + 4.0, yy + row / 2.0), 8.0, c(p.warn));
+            x_l1 + 14.0
+        } else {
+            x_l1
+        };
+        lab(ui, lx, yy, "f-isbn");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
+            &mut m.isbn,
+            "isbn",
+            false,
+            false,
+        );
+        lab(ui, x_l2, yy, "f-identifier");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
+            &mut m.identifier,
+            "id",
+            true,
+            false,
+        );
+        yy += row + 12.0;
+        lab(ui, x_l1, yy, "f-subjects");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(inner.right() - x_i1, row)),
+            &mut m.subjects,
+            "subj",
+            false,
+            false,
+        );
+        yy += row + 12.0;
+        caps(
+            ui,
+            cx,
+            pos2(x_l1, yy + 16.0),
+            &cx.t("f-description"),
+            Align2::LEFT_CENTER,
+        );
+        let dh = (inner.bottom() - yy).max(60.0);
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(inner.right() - x_i1, dh)),
+            &mut m.description,
+            "desc",
+            false,
+            true,
+        );
+
+        // Bottom row.
+        let by = main.bottom() - 36.0;
+        let missing = m.missing();
+        let lf = cx.t("fill-gaps");
+        let fw = key_w(ui, cx, &lf, 14.0, false);
+        key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(main.left(), by), vec2(fw, 36.0)),
+            "fill",
+            &lf,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        );
+        // The last save's outcome, else how many fields are empty.
+        let mut tx = main.left() + fw + 12.0;
+        let line = match &msg {
+            Some((kind, text)) => {
+                let col = match kind {
+                    Lamp::Ok => p.ok,
+                    Lamp::Warn => p.warn,
+                    Lamp::Err => p.err,
+                };
+                lamp(&painter, pos2(tx + 4.0, by + 18.0), 8.0, c(col));
+                tx += 14.0;
+                text.clone()
+            }
+            None => cx.ta("missing", &[("n", Arg::N(missing as i64))]),
+        };
+        let lsv = cx.t("save");
+        let sw = key_w(ui, cx, &lsv, 20.0, true);
+        let sr = Rect::from_min_size(pos2(main.right() - sw, by), vec2(sw, 36.0));
+        let do_save = key(
+            ui,
+            cx,
+            sr,
+            "save",
+            &lsv,
+            KeyKind::Primary,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
+        let lrv = cx.t("revert");
+        let rvw = key_w(ui, cx, &lrv, 14.0, false);
+        let revert = key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(sr.left() - 12.0 - rvw, by), vec2(rvw, 36.0)),
+            "revert",
+            &lrv,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
+        draw::text_clip(
+            &painter,
+            pos2(tx, by + 18.0),
+            &line,
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+            (sr.left() - 12.0 - rvw - 12.0 - tx).max(1.0),
+        );
+        if revert && let Some(path) = self.meta_path.clone() {
+            self.open_meta(path);
+        }
+        if pick_cover {
+            self.pick_cover(cx.i);
+        }
+        if do_save {
+            self.save_meta(cx.i);
+        }
+    }
+
+    fn settings_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        painter.text(
+            pos2(main.left(), main.top() + 15.0),
+            Align2::LEFT_CENTER,
+            cx.t("settings"),
+            cx.f(15.0, Weight::Semibold),
+            c(p.ink),
+        );
+        let lrd = cx.t("restore-defaults");
+        let rw = key_w(ui, cx, &lrd, 14.0, false);
+        let rr = Rect::from_min_size(pos2(main.right() - rw, main.top()), vec2(rw, 30.0));
+        if key(
+            ui,
+            cx,
+            rr,
+            "restore",
+            &lrd,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            self.s = Prefs::default();
+        }
+        painter.text(
+            pos2(rr.left() - 12.0, rr.center().y),
+            Align2::RIGHT_CENTER,
+            cx.t("apply-at-once"),
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+        );
+
+        let top = main.top() + 30.0 + 16.0;
+        let colw = (main.width() - 16.0) / 2.0;
+        let lx = main.left();
+        let rx = main.left() + colw + 16.0;
+        let row = 30.0;
+        let g = 12.0;
+        let lab = [
+            "s-theme",
+            "s-text-size",
+            "s-language",
+            "s-check",
+            "s-cores",
+            "s-save-to",
+            "s-folder",
+            "s-target",
+            "s-images",
+            "s-open-library",
+            "s-google-books",
+            "s-api-key",
+            "s-models",
+        ]
+        .iter()
+        .map(|k| caps_w(ui, cx, &cx.t(k)))
+        .fold(84.0f32, f32::max);
+
+        let section = |ui: &mut egui::Ui, x: f32, y: f32, rows: usize, extra: f32, id: &str| {
+            let h = 16.0 + 18.0 + 12.0 + rows as f32 * (row + g) - g + extra + 16.0;
+            let r = Rect::from_min_size(pos2(x, y), vec2(colw, h));
+            panel(ui.painter(), p, r);
+            ui.painter().text(
+                pos2(x + 16.0, y + 16.0 + 6.0),
+                Align2::LEFT_CENTER,
+                cx.t(id),
+                cx.f(12.0, Weight::Semibold),
+                c(p.ink),
+            );
+            r
+        };
+        let row_y = |sec: Rect, i: usize| sec.top() + 16.0 + 18.0 + 12.0 + i as f32 * (row + g);
+        // Text keeps the panel's 16 px inset; a row of keys may use all but 8.
+        let lmax = lx + colw - 16.0;
+        let lseg = lx + colw - 8.0;
+        let rseg = rx + colw - 8.0;
+        let note_painter = ui.painter().clone();
+        let note = |text: String, width: f32| {
+            note_painter.layout_job(egui::text::LayoutJob::simple(
+                text,
+                cx.f(11.0, Weight::Regular),
+                c(p.muted),
+                width,
+            ))
+        };
+
+        #[allow(clippy::too_many_arguments)]
+        fn seg(
+            ui: &mut egui::Ui,
+            cx: &Ctx,
+            x: f32,
+            y: f32,
+            max_x: f32,
+            id: &str,
+            opts: &[String],
+            val: &mut usize,
+        ) {
+            let mut xx = x;
+            let mut yy = y;
+            let (pad, per) = seg_fit(ui, cx, x, max_x, opts);
+            for (i, o) in opts.iter().enumerate() {
+                let w = key_w(ui, cx, o, pad, true) + 14.0;
+                if i > 0 && i % per == 0 {
+                    xx = x;
+                    yy += SEG_LINE;
+                }
+                let r = Rect::from_min_size(pos2(xx, yy), vec2(w, 30.0));
+                let on = *val == i;
+                let lead = Lead::Lamp(Some(if on { c(cx.p.accent) } else { c(cx.p.lamp_off) }));
+                if key(ui, cx, r, (id, i), o, KeyKind::Plain, on, lead, false).clicked() {
+                    *val = i;
+                }
+                xx += w + 6.0;
+            }
+            if yy > y && std::env::var_os("SPIKE_FIT").is_some() {
+                eprintln!("fit: {id} wraps ({})", cx.i.code);
+            }
+        }
+        fn switch(
+            ui: &mut egui::Ui,
+            cx: &Ctx,
+            x: f32,
+            y: f32,
+            id: &str,
+            label: &str,
+            on: &mut bool,
+        ) {
+            let p = cx.p;
+            let r = Rect::from_min_size(pos2(x, y), vec2(54.0, 30.0));
+            let resp = ui.interact(r, ui.scope_id().with(id), Sense::click());
+            if resp.clicked() {
+                *on = !*on;
+            }
+            let painter = ui.painter();
+            well(painter, p, r, 6.0, c(p.well));
+            painter.rect_stroke(r, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+            let kx = if *on {
+                r.right() - 3.0 - 26.0
+            } else {
+                r.left() + 3.0
+            };
+            let mut kr = Rect::from_min_size(pos2(kx, r.top() + 3.0), vec2(26.0, 22.0));
+            if resp.is_pointer_button_down_on() {
+                kr = kr.translate(vec2(0.0, 1.0));
+            }
+            painter.add(
+                egui::epaint::Shadow {
+                    offset: [0, 2],
+                    blur: 3,
+                    spread: 0,
+                    color: Color32::from_black_alpha(p.shadow_alpha),
+                }
+                .as_shape(kr, 4),
+            );
+            draw::gradient_rect(painter, kr, 4.0, c(p.key_top), c(p.key_bottom));
+            painter.rect_stroke(kr, 4, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+            lamp(
+                painter,
+                kr.center(),
+                6.0,
+                if *on { c(p.accent) } else { c(p.lamp_off) },
+            );
+            painter.text(
+                pos2(r.right() + 10.0, r.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                cx.f(12.0, Weight::Regular),
+                c(p.ink),
+            );
+        }
+
+        // Left column.
+        let ix_l = lx + 16.0 + lab + 16.0;
+        let a = section(ui, lx, top, 3, 0.0, "sec-appearance");
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, row_y(a, 0) + 15.0),
+            &cx.t("s-theme"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix_l,
+            row_y(a, 0),
+            lseg,
+            "theme",
+            &["theme-system", "theme-light", "theme-dark"].map(|k| cx.t(k)),
+            &mut self.s.theme,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, row_y(a, 1) + 15.0),
+            &cx.t("s-text-size"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix_l,
+            row_y(a, 1),
+            lseg,
+            "size",
+            &["size-small", "size-normal", "size-large"].map(|k| cx.t(k)),
+            &mut self.s.size,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, row_y(a, 2) + 15.0),
+            &cx.t("s-language"),
+            Align2::LEFT_CENTER,
+        );
+        let cur = if self.s.language.is_empty() {
+            system_lang_label(cx)
+        } else {
+            i18n::name_of(&self.s.language).to_string()
+        };
+        let lr = Rect::from_min_size(pos2(ix_l, row_y(a, 2)), vec2(220.0, 30.0));
+        if key(
+            ui,
+            cx,
+            lr,
+            "lang",
+            &cur,
+            KeyKind::Plain,
+            self.lang_open,
+            Lead::None,
+            true,
+        )
+        .clicked()
+        {
+            self.lang_open = !self.lang_open;
+        }
+        let dy = if self.lang_open { 2.0 } else { 0.0 };
+        ui.painter().text(
+            pos2(lr.right() - 16.0, lr.center().y + dy),
+            Align2::CENTER_CENTER,
+            "▾",
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+        );
+
+        let upd = ["upd-launch", "upd-daily", "upd-weekly", "upd-never"].map(|k| cx.t(k));
+        let upd_lines = seg_lines(ui, cx, ix_l, lseg, &upd);
+        let upd_note = note(cx.t("upd-note"), lmax - ix_l);
+        let upd_extra = (upd_lines - 1) as f32 * SEG_LINE + 8.0 + upd_note.size().y;
+        let u = section(ui, lx, a.bottom() + 16.0, 1, upd_extra, "sec-updates");
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, row_y(u, 0) + 15.0),
+            &cx.t("s-check"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix_l,
+            row_y(u, 0),
+            lseg,
+            "upd",
+            &upd,
+            &mut self.s.updates,
+        );
+        painter.galley(
+            pos2(
+                ix_l,
+                row_y(u, 0) + row + 8.0 + (upd_lines - 1) as f32 * SEG_LINE,
+            ),
+            upd_note,
+            c(p.muted),
+        );
+
+        let cores_note = note(cx.t("cores-note"), lmax - ix_l);
+        let pr = section(
+            ui,
+            lx,
+            u.bottom() + 16.0,
+            1,
+            20.0 + cores_note.size().y,
+            "sec-processing",
+        );
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, row_y(pr, 0) + 15.0),
+            &cx.t("s-cores"),
+            Align2::LEFT_CENTER,
+        );
+        lcd(
+            &painter,
+            cx,
+            Rect::from_min_size(pos2(ix_l, row_y(pr, 0)), vec2(40.0, 30.0)),
+            &self.s.cores.to_string(),
+            18.0,
+        );
+        let max = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(8)
+            .max(2);
+        let track = Rect::from_min_max(
+            pos2(ix_l + 58.0, row_y(pr, 0) + 11.0),
+            pos2(pr.right() - 22.0, row_y(pr, 0) + 19.0),
+        );
+        let tresp = ui.interact(
+            track.expand2(vec2(6.0, 12.0)),
+            ui.scope_id().with("cores"),
+            Sense::click_and_drag(),
+        );
+        if (tresp.dragged() || tresp.clicked())
+            && let Some(pos) = tresp.interact_pointer_pos()
+        {
+            let k = ((pos.x - track.left()) / track.width()).clamp(0.0, 1.0);
+            self.s.cores = 1 + (k * (max - 1) as f32).round() as usize;
+        }
+        well(&painter, p, track, 4.0, c(p.well));
+        for i in 0..max {
+            let tx = track.left() + track.width() * i as f32 / (max - 1) as f32;
+            painter.text(
+                pos2(tx, track.bottom() + 14.0),
+                Align2::CENTER_CENTER,
+                (i + 1).to_string(),
+                cx.f(10.0, Weight::Regular),
+                c(p.muted),
+            );
+        }
+        let k = (self.s.cores - 1) as f32 / (max - 1) as f32;
+        let thumb = Rect::from_center_size(
+            pos2(track.left() + track.width() * k, track.center().y),
+            vec2(12.0, 24.0),
+        );
+        painter.add(
+            egui::epaint::Shadow {
+                offset: [0, 2],
+                blur: 4,
+                spread: 0,
+                color: Color32::from_black_alpha(p.shadow_alpha),
+            }
+            .as_shape(thumb, 3),
+        );
+        painter.rect_filled(thumb.translate(vec2(0.0, 2.0)), 3, c(p.accent_skirt2));
+        draw::gradient_rect(&painter, thumb, 3.0, c(p.accent_top), c(p.accent_bottom));
+        painter.rect_stroke(
+            thumb,
+            3,
+            Stroke::new(1.0, c(p.accent_edge)),
+            StrokeKind::Inside,
+        );
+        painter.galley(
+            pos2(ix_l, row_y(pr, 0) + row + 20.0),
+            cores_note,
+            c(p.muted),
+        );
+
+        // Right column.
+        let ix = rx + 16.0 + lab + 16.0;
+        let o = section(ui, rx, top, 4, 0.0, "sec-output");
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(o, 0) + 15.0),
+            &cx.t("s-save-to"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(o, 0),
+            rseg,
+            "save",
+            &["save-next", "save-folder"].map(|k| cx.t(k)),
+            &mut self.s.save_to,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(o, 1) + 15.0),
+            &cx.t("s-folder"),
+            Align2::LEFT_CENTER,
+        );
+        let lch = cx.t("choose");
+        let cw = key_w(ui, cx, &lch, 14.0, false);
+        let fr = Rect::from_min_max(
+            pos2(ix, row_y(o, 1)),
+            pos2(o.right() - 16.0 - cw - 8.0, row_y(o, 1) + row),
+        );
+        well(&painter, p, fr, 6.0, c(p.well));
+        painter.text(
+            pos2(fr.left() + 10.0, fr.center().y),
+            Align2::LEFT_CENTER,
+            if self.s.out_dir.is_empty() {
+                cx.t("folder-none")
+            } else {
+                tilde(std::path::Path::new(&self.s.out_dir))
+            },
+            cx.f(12.0, Weight::Regular),
+            if self.s.save_to == 1 && !self.s.out_dir.is_empty() {
+                c(p.ink)
+            } else {
+                c(p.muted)
+            },
+        );
+        if key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(o.right() - 16.0 - cw, row_y(o, 1)), vec2(cw, row)),
+            "choose2",
+            &lch,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+            && let Some(dir) = rfd::FileDialog::new().pick_folder()
+        {
+            self.s.out_dir = dir.display().to_string();
+            self.s.save_to = 1;
+        }
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(o, 2) + 15.0),
+            &cx.t("s-target"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(o, 2),
+            rseg,
+            "target",
+            &["EPUB 3.3".to_string(), "EPUB 3.4".to_string()],
+            &mut self.s.target,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(o, 3) + 15.0),
+            &cx.t("s-images"),
+            Align2::LEFT_CENTER,
+        );
+        switch(
+            ui,
+            cx,
+            ix,
+            row_y(o, 3),
+            "keep",
+            &cx.t("keep-images"),
+            &mut self.s.keep_images,
+        );
+
+        let mtd = section(ui, rx, o.bottom() + 16.0, 3, 0.0, "sec-metadata");
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(mtd, 0) + 15.0),
+            &cx.t("s-open-library"),
+            Align2::LEFT_CENTER,
+        );
+        switch(
+            ui,
+            cx,
+            ix,
+            row_y(mtd, 0),
+            "ol",
+            &cx.t("look-up"),
+            &mut self.s.open_library,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(mtd, 1) + 15.0),
+            &cx.t("s-google-books"),
+            Align2::LEFT_CENTER,
+        );
+        switch(
+            ui,
+            cx,
+            ix,
+            row_y(mtd, 1),
+            "gb",
+            &cx.t("look-up"),
+            &mut self.s.google_books,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(mtd, 2) + 15.0),
+            &cx.t("s-api-key"),
+            Align2::LEFT_CENTER,
+        );
+        let kr = Rect::from_min_max(
+            pos2(ix, row_y(mtd, 2)),
+            pos2(mtd.right() - 16.0, row_y(mtd, 2) + row),
+        );
+        well(&painter, p, kr, 6.0, c(p.field));
+        painter.rect_stroke(kr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+        let b = egui::UiBuilder::new()
+            .max_rect(Rect::from_center_size(
+                kr.center(),
+                vec2(kr.width() - 20.0, 18.0),
+            ))
+            .id_salt("apikey")
+            .layout(egui::Layout::left_to_right(egui::Align::Center));
+        ui.scope_builder(b, |ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.api_key)
+                    .password(true)
+                    .frame(egui::Frame::NONE)
+                    .hint_text(cx.t("api-key-hint"))
+                    .font(cx.f(12.0, Weight::Regular))
+                    .text_color(c(p.ink))
+                    .desired_width(kr.width() - 20.0),
+            );
+        });
+
+        let ocr = section(ui, rx, mtd.bottom() + 16.0, 1, 0.0, "sec-ocr");
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(ocr, 0) + 15.0),
+            &cx.t("s-models"),
+            Align2::LEFT_CENTER,
+        );
+        lamp(&painter, pos2(ix + 4.0, row_y(ocr, 0) + 15.0), 8.0, c(p.ok));
+        painter.text(
+            pos2(ix + 14.0, row_y(ocr, 0) + 15.0),
+            Align2::LEFT_CENTER,
+            cx.ta("models-ready", &[("mb", Arg::S(&cx.i.dec(10.5, 1)))]),
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+        );
+        let ldm = cx.t("delete-models");
+        let dw = key_w(ui, cx, &ldm, 14.0, false);
+        key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(ocr.right() - 16.0 - dw, row_y(ocr, 0)), vec2(dw, row)),
+            "delmodels",
+            &ldm,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        );
+        if self.lang_open {
+            self.lang_menu(ui, cx, lr);
+        }
+    }
+
+    /// The language list under the Language key: System first, then the 13.
+    fn lang_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
+        let p = cx.p;
+        let mut items: Vec<(String, String)> = vec![(String::new(), system_lang_label(cx))];
+        items.extend(
+            i18n::LANGS
+                .iter()
+                .map(|l| (l.code.to_string(), l.name.to_string())),
+        );
+        let row_h = 26.0;
+        let size = vec2(anchor.width(), items.len() as f32 * row_h + 12.0);
+        let mut picked = None;
+        let area = egui::Area::new(ui.scope_id().with("lang-menu"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos2(anchor.left(), anchor.bottom() + 8.0))
+            .show(ui.ctx(), |ui| {
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let painter = ui.painter();
+                painter.add(
+                    egui::epaint::Shadow {
+                        offset: [0, 6],
+                        blur: 16,
+                        spread: 0,
+                        color: Color32::from_black_alpha(if p.dark { 140 } else { 50 }),
+                    }
+                    .as_shape(rect, 8),
+                );
+                draw::gradient_rect(painter, rect, 8.0, c(p.body_top), c(p.body_bottom));
+                painter.rect_stroke(rect, 8, Stroke::new(1.0, c(p.line)), StrokeKind::Inside);
+                for (k, (code, name)) in items.iter().enumerate() {
+                    let rr = Rect::from_min_size(
+                        pos2(rect.left() + 6.0, rect.top() + 6.0 + k as f32 * row_h),
+                        vec2(rect.width() - 12.0, row_h),
+                    );
+                    let resp = ui.interact(rr, ui.scope_id().with(("lang", k)), Sense::click());
+                    let on = &self.s.language == code;
+                    if resp.hovered() {
+                        painter.rect_filled(
+                            rr,
+                            4,
+                            Color32::from_white_alpha(if p.dark { 10 } else { 60 }),
+                        );
+                    }
+                    lamp(
+                        painter,
+                        pos2(rr.left() + 12.0, rr.center().y),
+                        6.0,
+                        if on { c(p.accent) } else { c(p.lamp_off) },
+                    );
+                    painter.text(
+                        pos2(rr.left() + 26.0, rr.center().y),
+                        Align2::LEFT_CENTER,
+                        name,
+                        cx.f(
+                            12.0,
+                            if on {
+                                Weight::Semibold
+                            } else {
+                                Weight::Regular
+                            },
+                        ),
+                        c(p.ink),
+                    );
+                    if resp.clicked() {
+                        picked = Some(code.clone());
+                    }
+                }
+            })
+            .response;
+        if let Some(code) = picked {
+            self.s.language = code;
+            self.lang_open = false;
+        } else if ui.input(|i| i.pointer.any_pressed())
+            && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && !area.rect.contains(pos)
+            && !anchor.contains(pos)
+        {
+            self.lang_open = false;
+        }
+    }
+}
+
+/// One kind of problem on one line: severity, id, how many, the first message.
+fn group_line(
+    painter: &egui::Painter,
+    cx: &Ctx,
+    findings: &[engine::Finding],
+    g: &engine::Group,
+    x: f32,
+    y: f32,
+    max_x: f32,
+) {
+    let p = cx.p;
+    let (word, col) = match g.severity {
+        engine::Severity::Fatal => ("sev-fatal", p.err),
+        engine::Severity::Error => ("sev-error", p.err),
+        engine::Severity::Warning => ("sev-warning", p.warn_text),
+    };
+    let lamp_col = if g.severity == engine::Severity::Warning {
+        p.warn
+    } else {
+        p.err
+    };
+    lamp(painter, pos2(x + 4.0, y), 8.0, c(lamp_col));
+    painter.text(
+        pos2(x + 14.0, y),
+        Align2::LEFT_CENTER,
+        cx.t(word),
+        cx.f(11.0, Weight::Semibold),
+        c(col),
+    );
+    painter.text(
+        pos2(x + 100.0, y),
+        Align2::LEFT_CENTER,
+        &g.id,
+        egui::FontId::monospace(11.0 * cx.scale),
+        c(p.ink),
+    );
+    painter.text(
+        pos2(x + 182.0, y),
+        Align2::LEFT_CENTER,
+        format!("×{}", g.items.len()),
+        cx.f(11.0, Weight::Semibold),
+        c(p.ink),
+    );
+    let first = &findings[g.items[0]];
+    draw::text_clip(
+        painter,
+        pos2(x + 232.0, y),
+        &format!("{} · {}", first.location, first.text),
+        cx.f(11.0, Weight::Regular),
+        c(p.ink),
+        (max_x - x - 232.0).max(1.0),
+    );
+}
+
+/// Vertical step when a row of segment keys wraps.
+const SEG_LINE: f32 = 38.0;
+
+/// How a row of segment keys fits between `x` and `max_x`: the side padding
+/// to use and how many keys per line. A row that does not fit first tries
+/// tighter keys; only then does it wrap, spread evenly (2 + 2, not 3 + 1).
+fn seg_fit(ui: &egui::Ui, cx: &Ctx, x: f32, max_x: f32, opts: &[String]) -> (f32, usize) {
+    let lines = |pad: f32| {
+        let mut xx = x;
+        let mut lines = 1;
+        for o in opts {
+            let w = key_w(ui, cx, o, pad, true) + 14.0;
+            if xx > x && xx + w > max_x {
+                xx = x;
+                lines += 1;
+            }
+            xx += w + 6.0;
+        }
+        lines
+    };
+    if lines(9.0) == 1 {
+        return (9.0, opts.len());
+    }
+    if lines(5.0) == 1 {
+        return (5.0, opts.len());
+    }
+    (9.0, opts.len().div_ceil(lines(9.0)).max(1))
+}
+
+/// Lines a row of segment keys takes (see [`seg_fit`]).
+fn seg_lines(ui: &egui::Ui, cx: &Ctx, x: f32, max_x: f32, opts: &[String]) -> usize {
+    let (_, per) = seg_fit(ui, cx, x, max_x, opts);
+    opts.len().div_ceil(per)
+}
+
+/// The UI language: the one picked in Settings, else the system's.
+fn lang_code(s: &Prefs) -> &str {
+    if s.language.is_empty() {
+        i18n::system_code()
+    } else {
+        &s.language
+    }
+}
+
+/// "System (Türkçe)": the Settings entry that follows the system.
+fn system_lang_label(cx: &Ctx) -> String {
+    cx.ta(
+        "lang-system",
+        &[("name", Arg::S(i18n::name_of(i18n::system_code())))],
+    )
+}
+
+/// Column x ranges inside the table: (left, right, right-aligned). `w` holds
+/// the widths of Status, EPUB, Errors, Warnings and Size, measured from the
+/// language's words; Title and File share the rest.
+fn col_layout(tr: Rect, w: [f32; 5]) -> [(f32, f32, bool); 7] {
+    let l = tr.left() + 14.0;
+    let r = tr.right() - 14.0;
+    let fixed: f32 = w.iter().sum();
+    let flex = (r - l - fixed) / 2.0;
+    let mut x = l;
+    let mut out = [(0.0, 0.0, false); 7];
+    for (i, (w, right)) in [
+        (w[0], false),
+        (flex, false),
+        (flex, false),
+        (w[1], false),
+        (w[2], true),
+        (w[3], true),
+        (w[4], true),
+    ]
+    .iter()
+    .enumerate()
+    {
+        out[i] = (x, x + w, *right);
+        x += w;
+    }
+    out
+}
+
+fn tilde(p: &std::path::Path) -> String {
+    let s = p.display().to_string();
+    match std::env::var("HOME") {
+        Ok(h) if s.starts_with(&h) => format!("~{}", &s[h.len()..]),
+        _ => s,
+    }
+}
+
+fn main() -> eframe::Result {
+    let started = Instant::now();
+    let opts = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("ePubLift")
+            .with_inner_size([1120.0, 720.0])
+            .with_min_inner_size([980.0, 640.0])
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_title_shown(false),
+        centered: true,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "ePubLift",
+        opts,
+        Box::new(move |cc| Ok(Box::new(App::new(cc, started)))),
+    )
+}

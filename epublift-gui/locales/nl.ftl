@@ -1,0 +1,156 @@
+# ePubLift desktop — Nederlands. Zelfde id's als en.ftl.
+# Let op: "Repareren" (Repair) en "Herstellen" (Restore) zijn twee modi.
+
+app-title = ePubLift
+
+## Modi
+mode-validate = Valideren
+mode-repair = Repareren
+mode-metadata = Metadata
+mode-optimize = Optimaliseren
+mode-archive = Archiveren
+mode-restore = Herstellen
+mode-import = Importeren
+nav-modes = Modi
+nav-settings = Instellingen
+coming-soon = Komt in een latere versie
+
+## Valideren
+choose-folder = Map kiezen…
+add-files = Bestanden toevoegen…
+validate = Valideren
+stop = Stoppen
+no-folder = Geen map
+folder-hint = { $n ->
+    [one] · { $n } boek · sleep bestanden of een map hierheen
+   *[other] · { $n } boeken · sleep bestanden of een map hierheen
+}
+tile-books = Boeken
+tile-valid = Geldig
+tile-warnings = Waarschuwingen
+tile-errors = Fouten
+progress-ready = Gereed
+progress-checking = Controleren: { $done } van { $total }
+progress-done = { $total ->
+    [one] Klaar · { $total } boek in { $secs } s
+   *[other] Klaar · { $total } boeken in { $secs } s
+}
+col-status = Status
+col-title = Titel
+col-file = Bestand
+col-epub = EPUB
+col-errors = Fouten
+col-warnings = Waarsch.
+col-size = Grootte
+status-valid = Geldig
+status-warnings = Waarschuwingen
+status-errors = Fouten
+status-unreadable = Onleesbaar
+status-checking = Controleren
+status-not-checked = Niet gecontroleerd
+sev-fatal = FATAAL
+sev-error = FOUT
+sev-warning = WAARSCH.
+detail-counts = · { $errors ->
+    [one] { $errors } fout
+   *[other] { $errors } fouten
+}, { $warnings ->
+    [one] { $warnings } waarschuwing
+   *[other] { $warnings } waarschuwingen
+} · { $ms } ms
+detail-none = Geen bevindingen.
+detail-empty = Kies een boek om de bevindingen te zien.
+open-in-repair = Openen in Repareren
+size-mb = { $mb } MB
+
+## Metadata
+open-book = Boek openen…
+meta-empty = Open een boek of kies er een in Valideren
+meta-file = · EPUB { $version } · { $mb } MB
+no-cover = Geen omslag
+replace-cover = Omslag vervangen…
+f-title = Titel
+f-author = Auteur
+f-sort-as = Sorteren als
+f-language = Taal
+f-published = Verschenen
+f-publisher = Uitgever
+f-isbn = ISBN
+f-identifier = Identificatie
+f-subjects = Onderwerpen
+f-description = Beschrijving
+fill-gaps = Aanvullen uit Open Library
+missing = { $n ->
+    [one] { $n } veld ontbreekt
+   *[other] { $n } velden ontbreken
+}
+revert = Terugzetten
+save = Opslaan
+
+## Instellingen
+settings = Instellingen
+restore-defaults = Standaard herstellen
+apply-at-once = Wijzigingen gelden direct
+sec-appearance = Weergave
+s-theme = Thema
+theme-system = Systeem
+theme-light = Licht
+theme-dark = Donker
+s-text-size = Tekstgrootte
+size-small = Klein
+size-normal = Normaal
+size-large = Groot
+s-language = Taal
+lang-system = Systeem ({ $name })
+sec-updates = Updates
+s-check = Controleren
+upd-launch = Bij opstarten
+upd-daily = Dagelijks
+upd-weekly = Wekelijks
+upd-never = Nooit
+upd-note = Vraagt github.com of er een nieuwere versie is. Stuurt niets over u of uw boeken. Installeert nooit iets zonder te vragen.
+sec-processing = Verwerking
+s-cores = Kernen
+cores-note = Werk in bulk gebruikt standaard alle kernen op twee na.
+sec-output = Uitvoer
+s-save-to = Opslaan in
+save-next = Naast het boek
+save-folder = Deze map
+s-folder = Map
+choose = Kiezen…
+s-target = Doel
+s-images = Afbeeldingen
+keep-images = Originele afbeeldingen behouden
+sec-metadata = Metadata
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = Ontbrekende velden opzoeken
+s-api-key = API-sleutel
+api-key-hint = Optioneel, voor meer verzoeken
+sec-ocr = Tekstherkenning (OCR)
+s-models = Modellen
+models-ready = Gedownload · { $mb } MB
+delete-models = Modellen verwijderen
+
+## Save
+save-done = Opgeslagen als { $file }
+save-nothing = Niets op te slaan: er is geen veld gewijzigd
+save-bad-isbn = Niet opgeslagen: het ISBN is ongeldig
+save-bad-cover = Niet opgeslagen: de omslag moet een JPEG of PNG van hoogstens 10 MB zijn
+save-worse = Niet opgeslagen: het resultaat had meer fouten dan het boek
+save-failed = Niet opgeslagen: { $reason }
+cover-new = Nieuwe omslag: { $file } · { $kb } KB
+folder-none = Geen map gekozen
+
+## Report
+all-findings = Alle bevindingen ({ $n })
+back-to-list = ← Lijst
+save-report = Rapport opslaan…
+filter-all = Alles
+filter-errors = Fouten
+filter-warnings = Waarschuwingen
+report-saved = Rapport opgeslagen als { $file }
+more-kinds = { $n ->
+    [one] + nog { $n } soort
+   *[other] + nog { $n } soorten
+}

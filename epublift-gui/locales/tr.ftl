@@ -1,0 +1,139 @@
+# ePubLift masaüstü — Türkçe.
+# Kimlikler en.ftl ile birebir aynıdır. Teknik terimler (EPUB, ISBN, OCR, API,
+# Open Library, Google Books) olduğu gibi kalır. Mod adları web uygulamasıyla aynıdır.
+
+app-title = ePubLift
+
+## Modlar
+mode-validate = Doğrula
+mode-repair = Onar
+mode-metadata = Üst veri
+mode-optimize = İyileştir
+mode-archive = Arşivle
+mode-restore = Geri yükle
+mode-import = İçe Aktar
+nav-modes = Modlar
+nav-settings = Ayarlar
+coming-soon = Sonraki bir sürümde gelecek
+
+## Doğrula
+choose-folder = Klasör seç…
+add-files = Dosya ekle…
+validate = Doğrula
+stop = Durdur
+no-folder = Klasör yok
+folder-hint = · { $n } kitap · dosyaları ya da bir klasörü buraya bırakın
+tile-books = Kitap
+tile-valid = Geçerli
+tile-warnings = Uyarı
+tile-errors = Hata
+progress-ready = Hazır
+progress-checking = { $total } kitaptan { $done } tanesi denetleniyor
+progress-done = Bitti · { $total } kitap { $secs } sn'de
+col-status = Durum
+col-title = Başlık
+col-file = Dosya
+col-epub = EPUB
+col-errors = Hata
+col-warnings = Uyarı
+col-size = Boyut
+status-valid = Geçerli
+status-warnings = Uyarılı
+status-errors = Hatalı
+status-unreadable = Okunamadı
+status-checking = Denetleniyor
+status-not-checked = Denetlenmedi
+sev-fatal = ÖLÜMCÜL
+sev-error = HATA
+sev-warning = UYARI
+detail-counts = · { $errors } hata, { $warnings } uyarı · { $ms } ms
+detail-none = Bulgu yok.
+detail-empty = Bulgularını görmek için bir kitap seçin.
+open-in-repair = Onar'da aç
+size-mb = { $mb } MB
+
+## Üst veri
+open-book = Kitap aç…
+meta-empty = Bir kitap açın ya da Doğrula'da bir kitap seçin
+meta-file = · EPUB { $version } · { $mb } MB
+no-cover = Kapak yok
+replace-cover = Kapağı değiştir…
+f-title = Başlık
+f-author = Yazar
+f-sort-as = Sıralama adı
+f-language = Dil
+f-published = Yayın tarihi
+f-publisher = Yayınevi
+f-isbn = ISBN
+f-identifier = Kimlik
+f-subjects = Konular
+f-description = Açıklama
+fill-gaps = Boşlukları Open Library'den doldur
+missing = { $n } alan eksik
+revert = Geri al
+save = Kaydet
+
+## Ayarlar
+settings = Ayarlar
+restore-defaults = Varsayılanlara dön
+apply-at-once = Değişiklikler hemen uygulanır
+sec-appearance = Görünüm
+s-theme = Tema
+theme-system = Sistem
+theme-light = Açık
+theme-dark = Koyu
+s-text-size = Yazı boyutu
+size-small = Küçük
+size-normal = Normal
+size-large = Büyük
+s-language = Dil
+lang-system = Sistem ({ $name })
+sec-updates = Güncellemeler
+s-check = Denetle
+upd-launch = Açılışta
+upd-daily = Günlük
+upd-weekly = Haftalık
+upd-never = Asla
+upd-note = github.com'a yeni bir sürüm olup olmadığını sorar. Sizin ya da kitaplarınız hakkında hiçbir şey göndermez. Sormadan hiçbir şey kurmaz.
+sec-processing = İşlem
+s-cores = Çekirdek
+cores-note = Toplu işler varsayılan olarak iki çekirdek dışında hepsini kullanır.
+sec-output = Çıktı
+s-save-to = Kayıt yeri
+save-next = Kitabın yanına
+save-folder = Bu klasöre
+s-folder = Klasör
+choose = Seç…
+s-target = Hedef
+s-images = Görseller
+keep-images = Özgün görselleri koru
+sec-metadata = Üst veri
+s-open-library = Open Library
+s-google-books = Google Books
+look-up = Eksik alanları ara
+s-api-key = API anahtarı
+api-key-hint = İsteğe bağlı, daha çok sorgu için
+sec-ocr = Metin tanıma (OCR)
+s-models = Modeller
+models-ready = İndirildi · { $mb } MB
+delete-models = Modelleri sil
+
+## Save
+save-done = { $file } olarak kaydedildi
+save-nothing = Kaydedilecek bir şey yok: hiçbir alan değişmedi
+save-bad-isbn = Kaydedilmedi: ISBN geçerli değil
+save-bad-cover = Kaydedilmedi: kapak en fazla 10 MB'lık bir JPEG ya da PNG olmalı
+save-worse = Kaydedilmedi: sonuçta kitaptakinden daha çok hata vardı
+save-failed = Kaydedilmedi: { $reason }
+cover-new = Yeni kapak: { $file } · { $kb } KB
+folder-none = Klasör seçilmedi
+
+## Report
+all-findings = Tüm bulgular ({ $n })
+back-to-list = ← Liste
+save-report = Raporu kaydet…
+filter-all = Tümü
+filter-errors = Hatalar
+filter-warnings = Uyarılar
+report-saved = Rapor { $file } olarak kaydedildi
+more-kinds = + { $n } tür daha
