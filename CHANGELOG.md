@@ -49,6 +49,9 @@ are tagged with the component they belong to.
 - Desktop Metadata picks the unique identifier: one of the book's identifiers
   or a new one (from the ISBN, else random), as `meta set --unique-identifier`
   does.
+- Desktop Validate remembers its folder and results: it reopens where you left
+  off, finds books added, changed, renamed or removed (on start and when you
+  come back to the window) and checks only those, and says what it found.
 
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its

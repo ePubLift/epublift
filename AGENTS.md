@@ -167,6 +167,18 @@ system.
   index, preview: the CLI's `--profile`); a non-standard one is named on
   Validate's status line and applies to batch runs, single re-checks and saved
   reports. Settings scroll when they outgrow the window.
+- The library: Validate reopens the last folder with its last results
+  (`library/<key>.json.gz` beside settings.toml). Each start and each return
+  to the window rescans by size and modification time only (17 000 books:
+  ~65 ms); new and changed books are checked without asking, a book whose
+  time changed but content did not keeps its result (SHA-256, taken when it
+  was validated), a renamed or moved book is matched by size then hash, and
+  the status line sums it up ("25 new and 2 changed checked · 1 no longer
+  here"; a click shows them). Results are kept with the epubveri version and
+  profile: when either changes, a library over 2 000 books asks before
+  checking all again. Stored results keep the first 20 places of each kind
+  with the true counts; a capped book's report reads it again in full. Shelf
+  (562 books): record 208 KB, reopen 29 ms with nothing to check.
 - Validate's next-step key sends a book with errors and gaps in its core
   metadata (title, author, language, identifier, ISBN) to Metadata first, else
   to Repair; the detail names the gaps. After a save, Metadata's "Continue in
@@ -190,7 +202,8 @@ system.
 - Development hooks (environment): `SPIKE_BENCH=<dir>` validates a folder at
   start and prints timings, `SPIKE_EXIT=1` quits after it, `SPIKE_SHOT=<png>`
   saves a screenshot, `SPIKE_MODE`, `SPIKE_THEME`, `SPIKE_SELECT`, `SPIKE_META`,
-  `SPIKE_LANG` set the start state, `SPIKE_SAVE_TITLE` saves a title change, `SPIKE_REPORT=<i>` (with
+  `SPIKE_LANG` set the start state, `SPIKE_EXIT=1` alone reports a library
+  run and quits, `SPIKE_SAVE_TITLE` saves a title change, `SPIKE_REPORT=<i>` (with
   `SPIKE_OPEN_ALL=1`) opens a book's report, `SPIKE_SHOW`, `SPIKE_SORT`
   (`<col>` or `<col>r`) and `SPIKE_QUERY` set the table, `SPIKE_FIT=1` reports rows of keys that
   wrap.

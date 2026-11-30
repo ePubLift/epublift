@@ -186,3 +186,19 @@ uid-none = None
 uid-new-isbn = Make a new one from the ISBN
 uid-new-short = New:
 uid-new-random = Make a new random one (on save)
+
+## Library
+summary-checked = { $n ->
+    [one] Checked { $new } new and { $changed } changed book
+   *[other] Checked { $new } new and { $changed } changed books
+}
+summary-moved = { $n } moved
+summary-gone = { $n } no longer here
+up-to-date = { $total ->
+    [one] Up to date · { $total } book
+   *[other] Up to date · { $total } books
+}
+rules-changed = Rules changed (epubveri { $version }): check all { $n } books again? About { $secs } s
+recheck-all = Check again
+later = Later
+loading-all = Reading all places…

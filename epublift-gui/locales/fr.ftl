@@ -184,3 +184,13 @@ uid-none = Aucun
 uid-new-isbn = En créer un à partir de l'ISBN
 uid-new-short = Nouveau :
 uid-new-random = En créer un aléatoire (à l'enregistrement)
+
+## Library
+summary-checked = { $new } nouveaux et { $changed } modifiés vérifiés
+summary-moved = { $n } déplacés
+summary-gone = { $n } absents
+up-to-date = À jour · { $total } livres
+rules-changed = Règles modifiées (epubveri { $version }) : revérifier les { $n } livres ? Environ { $secs } s
+recheck-all = Revérifier
+later = Plus tard
+loading-all = Lecture de tous les emplacements…

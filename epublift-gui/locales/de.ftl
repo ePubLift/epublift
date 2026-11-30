@@ -184,3 +184,13 @@ uid-none = Keine
 uid-new-isbn = Neue aus der ISBN erzeugen
 uid-new-short = Neu:
 uid-new-random = Neue zufällige erzeugen (beim Speichern)
+
+## Library
+summary-checked = { $new } neue und { $changed } geänderte geprüft
+summary-moved = { $n } verschoben
+summary-gone = { $n } nicht mehr da
+up-to-date = Aktuell · { $total } Bücher
+rules-changed = Regeln geändert (epubveri { $version }): alle { $n } Bücher erneut prüfen? Etwa { $secs } s
+recheck-all = Erneut prüfen
+later = Später
+loading-all = Alle Stellen werden gelesen…

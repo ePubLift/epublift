@@ -166,3 +166,13 @@ uid-none = 없음
 uid-new-isbn = ISBN으로 새로 만들기
 uid-new-short = 새로:
 uid-new-random = 무작위로 새로 만들기(저장할 때)
+
+## Library
+summary-checked = 새 책 { $new }권, 바뀐 책 { $changed }권 검사함
+summary-moved = 옮겨진 책 { $n }권
+summary-gone = 없어진 책 { $n }권
+up-to-date = 최신 · { $total }권
+rules-changed = 규칙이 바뀌었습니다(epubveri { $version }). { $n }권을 모두 다시 검사할까요? 약 { $secs }초
+recheck-all = 다시 검사
+later = 나중에
+loading-all = 모든 위치를 읽는 중…

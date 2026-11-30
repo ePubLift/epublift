@@ -166,3 +166,13 @@ uid-none = なし
 uid-new-isbn = ISBN から新しく作成
 uid-new-short = 新規：
 uid-new-random = ランダムに新しく作成（保存時）
+
+## Library
+summary-checked = 新規 { $new } 冊・変更 { $changed } 冊を検証しました
+summary-moved = 移動 { $n } 冊
+summary-gone = なくなった本 { $n } 冊
+up-to-date = 最新 · { $total } 冊
+rules-changed = ルールが変わりました（epubveri { $version }）。{ $n } 冊すべてを再検証しますか？ 約 { $secs } 秒
+recheck-all = 再検証
+later = あとで
+loading-all = すべての箇所を読み込み中…

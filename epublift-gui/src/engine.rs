@@ -3,13 +3,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 // ---------------------------------------------------------------------------
 // Validate
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Status {
     Valid,
     Warnings,
@@ -17,14 +17,14 @@ pub enum Status {
     Unreadable,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Severity {
     Fatal,
     Error,
     Warning,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Finding {
     pub severity: Severity,
     pub id: String,
@@ -35,22 +35,36 @@ pub struct Finding {
     pub text: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct BookResult {
     pub index: usize,
+    /// Where the book was found (the library record's key).
+    #[serde(default)]
+    pub path: PathBuf,
+    /// Modification time when validated (ns since the epoch) and SHA-256 of
+    /// the bytes: what tells a rescan the result still holds.
+    #[serde(default)]
+    pub mtime: i128,
+    #[serde(default)]
+    pub hash: String,
     pub title: String,
     /// The book's creators, `; `-joined (searchable, shown in the detail).
     pub authors: String,
     /// Core metadata the book lacks, as the form's label ids (`f-title`, …):
     /// title, author, language, identifier, ISBN. Metadata comes before
     /// Repair for a book with errors and gaps.
-    pub missing: Vec<&'static str>,
+    pub missing: Vec<String>,
     pub epub_version: String,
     pub size: u64,
     pub errors: usize,
     pub warnings: usize,
     pub status: Status,
+    /// The findings kept: all of them, or the first [`KEEP_PER_KIND`] of each
+    /// kind once stored (see [`cap_findings`]).
     pub findings: Vec<Finding>,
+    /// Each kind's (id, rule) true count, when `findings` was capped.
+    #[serde(default)]
+    pub kinds: Vec<(String, Option<String>, usize)>,
     pub millis: f64,
 }
 
@@ -222,9 +236,14 @@ pub fn validate_one(index: usize, path: &Path, profile: Option<&str>) -> BookRes
         };
     BookResult {
         index,
+        path: path.to_path_buf(),
+        mtime: crate::library::signature(path).map(|s| s.1).unwrap_or(0),
+        // Read again right after validating: the bytes are in the page cache.
+        hash: crate::library::sha256_file(path).unwrap_or_default(),
+        kinds: vec![],
         title,
         authors,
-        missing,
+        missing: missing.into_iter().map(String::from).collect(),
         epub_version,
         size,
         errors,
@@ -243,44 +262,15 @@ pub struct Job {
 }
 
 impl Job {
+    pub fn new(cancel: Arc<AtomicBool>) -> Self {
+        Job {
+            cancel,
+            started: Instant::now(),
+        }
+    }
+
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
-    }
-}
-
-/// Validate `paths` on `workers` threads; `on_result` runs on a worker thread
-/// for each finished book (in completion order).
-pub fn validate_all(
-    paths: Vec<PathBuf>,
-    workers: usize,
-    profile: Option<&'static str>,
-    on_result: impl Fn(BookResult) + Send + Sync + 'static,
-) -> Job {
-    let cancel = Arc::new(AtomicBool::new(false));
-    let next = Arc::new(AtomicUsize::new(0));
-    let paths = Arc::new(paths);
-    let on_result = Arc::new(on_result);
-    for _ in 0..workers.max(1) {
-        let (cancel, next, paths, on_result) = (
-            cancel.clone(),
-            next.clone(),
-            paths.clone(),
-            on_result.clone(),
-        );
-        std::thread::spawn(move || {
-            loop {
-                if cancel.load(Ordering::Relaxed) {
-                    break;
-                }
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(p) = paths.get(i) else { break };
-                on_result(validate_one(i, p, profile));
-            }
-        });
-    }
-    Job {
-        cancel,
-        started: Instant::now(),
     }
 }
 
@@ -292,8 +282,11 @@ pub struct Group {
     /// The worst severity among its findings.
     pub severity: Severity,
     pub id: String,
-    /// Indices into the book's findings, in document order.
+    pub rule: Option<String>,
+    /// Indices into the book's kept findings, in document order.
     pub items: Vec<usize>,
+    /// How many there are in the book (more than `items` when capped).
+    pub total: usize,
 }
 
 fn rank(s: Severity) -> u8 {
@@ -324,18 +317,92 @@ pub fn group(findings: &[Finding]) -> Vec<Group> {
                 Group {
                     severity: f.severity,
                     id: f.id.clone(),
+                    rule: f.rule.clone(),
                     items: vec![i],
+                    total: 0,
                 },
             )),
         }
     }
-    let mut out: Vec<Group> = groups.into_iter().map(|(_, g)| g).collect();
+    let mut out: Vec<Group> = groups
+        .into_iter()
+        .map(|(_, mut g)| {
+            g.total = g.items.len();
+            g
+        })
+        .collect();
     out.sort_by(|a, b| {
         rank(a.severity)
             .cmp(&rank(b.severity))
             .then(b.items.len().cmp(&a.items.len()))
     });
     out
+}
+
+/// [`group`] for a stored book: kinds keep their true count when the
+/// findings were capped.
+pub fn group_book(b: &BookResult) -> Vec<Group> {
+    let mut gs = group(&b.findings);
+    for g in &mut gs {
+        if let Some((_, _, n)) = b
+            .kinds
+            .iter()
+            .find(|(id, rule, _)| *id == g.id && *rule == g.rule)
+        {
+            g.total = *n;
+        }
+    }
+    gs.sort_by(|a, b| {
+        rank(a.severity)
+            .cmp(&rank(b.severity))
+            .then(b.total.cmp(&a.total))
+    });
+    gs
+}
+
+/// Places kept per kind of problem in a stored result. A book repeats one
+/// problem many times (one shelf book: 6 852 findings, 7 kinds); keeping
+/// every place for 17 000 books would take hundreds of MB. A capped book's
+/// report reads it again in full.
+pub const KEEP_PER_KIND: usize = 20;
+
+/// Keep the first [`KEEP_PER_KIND`] findings of each kind, noting the counts.
+pub fn cap_findings(b: &mut BookResult) {
+    let mut counts: Vec<(String, Option<String>, usize)> = vec![];
+    let mut kept = Vec::with_capacity(b.findings.len().min(200));
+    for f in b.findings.drain(..) {
+        match counts
+            .iter_mut()
+            .find(|(id, rule, _)| *id == f.id && *rule == f.rule)
+        {
+            Some(c) => {
+                c.2 += 1;
+                if c.2 <= KEEP_PER_KIND {
+                    kept.push(f);
+                }
+            }
+            None => {
+                counts.push((f.id.clone(), f.rule.clone(), 1));
+                kept.push(f);
+            }
+        }
+    }
+    b.findings = kept;
+    b.kinds = counts;
+}
+
+/// All of a book's findings, capped or not.
+pub fn total_findings(b: &BookResult) -> usize {
+    if b.kinds.is_empty() {
+        b.findings.len()
+    } else {
+        b.kinds.iter().map(|k| k.2).sum()
+    }
+}
+
+/// Whether some findings were left out when the result was stored.
+pub fn is_capped(b: &BookResult) -> bool {
+    total_findings(b) > b.findings.len()
 }
 
 /// Validate `book` again and write its full report to `out`: the family's JSON
@@ -866,6 +933,25 @@ mod tests {
             location: String::new(),
             text: String::new(),
         }
+    }
+
+    #[test]
+    fn capped_findings_keep_true_counts() {
+        let mut b = validate_one(0, Path::new("/nonexistent/x.epub"), None);
+        b.findings = (0..30)
+            .map(|_| f(Severity::Error, "RSC-005", None))
+            .chain((0..3).map(|_| f(Severity::Warning, "OPF-085", None)))
+            .collect();
+        cap_findings(&mut b);
+        assert_eq!(b.findings.len(), KEEP_PER_KIND + 3);
+        assert_eq!(total_findings(&b), 33);
+        assert!(is_capped(&b));
+        let g = group_book(&b);
+        assert_eq!(
+            (g[0].id.as_str(), g[0].total, g[0].items.len()),
+            ("RSC-005", 30, KEEP_PER_KIND)
+        );
+        assert_eq!(g[1].total, 3);
     }
 
     #[test]

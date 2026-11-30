@@ -25,6 +25,8 @@ pub struct Prefs {
     pub open_library: bool,
     pub google_books: bool,
     pub cores: usize,
+    /// The library folder Validate opens with; empty until one is chosen.
+    pub last_folder: String,
     /// Index into `engine::PROFILES`: 0 base EPUB, then dict, edupub, idx, preview.
     pub profile: usize,
 }
@@ -44,6 +46,7 @@ impl Default for Prefs {
             google_books: true,
             cores: crate::engine::default_workers(),
             profile: 0,
+            last_folder: String::new(),
         }
     }
 }

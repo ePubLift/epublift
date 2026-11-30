@@ -185,3 +185,13 @@ uid-none = Geen
 uid-new-isbn = Nieuwe maken uit het ISBN
 uid-new-short = Nieuw:
 uid-new-random = Nieuwe willekeurige maken (bij opslaan)
+
+## Library
+summary-checked = { $new } nieuwe en { $changed } gewijzigde gecontroleerd
+summary-moved = { $n } verplaatst
+summary-gone = { $n } niet meer aanwezig
+up-to-date = Bijgewerkt · { $total } boeken
+rules-changed = Regels gewijzigd (epubveri { $version }): alle { $n } boeken opnieuw controleren? Ongeveer { $secs } s
+recheck-all = Opnieuw controleren
+later = Later
+loading-all = Alle plaatsen worden gelezen…

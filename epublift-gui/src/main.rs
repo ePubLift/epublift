@@ -8,6 +8,7 @@
 mod draw;
 mod engine;
 mod i18n;
+mod library;
 mod prefs;
 
 use crate::engine::{BookResult, MetaForm, Palette, Status};
@@ -58,7 +59,21 @@ enum Lamp {
 struct Shared {
     results: Vec<Option<BookResult>>,
     done: usize,
+    /// Books the running job looks at (all of them, or only what changed).
+    tasks: usize,
     finished_at: Option<Instant>,
+    /// The job checks every book from scratch (the Validate key).
+    full: bool,
+    /// What a library rescan found and checked.
+    new: usize,
+    changed: usize,
+    moved: usize,
+    removed: usize,
+    /// New and changed books of the last rescan: shown with a mark, and the
+    /// summary's filter.
+    fresh: std::collections::HashSet<usize>,
+    /// Results changed since the library was last saved.
+    dirty: bool,
     /// Books being validated again, one by one.
     rechecking: std::collections::HashSet<usize>,
 }
@@ -86,12 +101,18 @@ struct Validate {
     /// Report groups opened to show every place.
     open: std::collections::HashSet<usize>,
     report_msg: Option<(Lamp, String)>,
+    /// The open report's book read in full (its stored result is capped).
+    report_full: Arc<Mutex<Option<(usize, BookResult)>>>,
     /// Counter tile used as a filter: 0 all, 1 valid, 2 warnings, 3 errors.
     show: usize,
     /// Sorted column and whether its natural order is reversed.
     sort: Option<(usize, bool)>,
     /// Title / file search.
     query: String,
+    /// A folder (remembered, rescanned) rather than picked files.
+    library: bool,
+    /// Rules changed in a large library: every book waits for the user's OK.
+    pending_rules: Option<Vec<library::Task>>,
 }
 
 struct Stats {
@@ -125,6 +146,8 @@ struct App {
     /// The last save's outcome: (lamp, message).
     meta_msg: Option<(Lamp, String)>,
     pending_report: Option<usize>,
+    /// The window had focus last frame: coming back rescans the library.
+    was_focused: bool,
     /// The book Repair will work on (from Validate, or Metadata's last save).
     repair_input: Option<PathBuf>,
     /// The book Metadata last saved: "Continue in Repair" opens it.
@@ -187,9 +210,12 @@ impl App {
                 filter: 0,
                 open: Default::default(),
                 report_msg: None,
+                report_full: Arc::default(),
                 show: 0,
                 sort: None,
                 query: String::new(),
+                library: false,
+                pending_rules: None,
             },
             meta: None,
             meta_path: None,
@@ -206,6 +232,7 @@ impl App {
             new_cover: None,
             meta_msg: None,
             pending_report: None,
+            was_focused: true,
             repair_input: None,
             meta_saved: None,
             visuals_dark: None,
@@ -222,8 +249,16 @@ impl App {
             shot_state: 0,
         };
         if let Some(dir) = bench {
-            app.load_folder(dir);
+            app.v.paths = engine::scan(&dir);
+            app.v.folder = Some(dir);
+            app.reset_results();
             app.start(&cc.egui_ctx);
+        } else if !app.s.last_folder.is_empty() {
+            // Where the user left off: the last folder and its results.
+            let dir = PathBuf::from(&app.s.last_folder);
+            if dir.is_dir() {
+                app.open_library(dir, &cc.egui_ctx, None);
+            }
         }
         match std::env::var("SPIKE_THEME").as_deref() {
             Ok("light") => app.s.theme = 1,
@@ -274,16 +309,77 @@ impl App {
         app
     }
 
-    fn load_folder(&mut self, dir: PathBuf) {
-        self.v.paths = engine::scan(&dir);
-        self.v.folder = Some(dir);
-        self.reset_results();
+    fn load_folder(&mut self, dir: PathBuf, ctx: &egui::Context) {
+        self.open_library(dir, ctx, None);
     }
 
     fn load_files(&mut self, files: Vec<PathBuf>) {
+        self.v.library = false;
+        self.v.pending_rules = None;
         self.v.folder = files.first().and_then(|f| f.parent().map(PathBuf::from));
         self.v.paths = files;
         self.reset_results();
+    }
+
+    /// Open `dir` as the library: scan it, keep every recorded result that
+    /// still holds, and check only what is new or changed. `memory` is the
+    /// table as it is (a rescan); else the record on disk is read.
+    fn open_library(&mut self, dir: PathBuf, ctx: &egui::Context, memory: Option<Vec<BookResult>>) {
+        let scanned = engine::scan(&dir);
+        let profile = engine::PROFILES[self.s.profile].map(str::to_string);
+        let (recorded, reuse, had) = match memory {
+            Some(m) => (m, true, true),
+            None => match library::load(&dir) {
+                Some(c) => {
+                    let ok = c.epubveri == engine::EPUBVERI_VERSION && c.profile == profile;
+                    (c.books, ok, true)
+                }
+                None => (vec![], true, false),
+            },
+        };
+        // The old results stay on screen even when the rules changed: the
+        // books are then checked again (or wait for the user's OK).
+        let plan = library::plan(scanned, &recorded, true);
+        let keep_sel = self.v.selected.and_then(|i| self.v.paths.get(i).cloned());
+        let keep_report = self.v.report.and_then(|i| self.v.paths.get(i).cloned());
+        if let Some(j) = self.v.job.take() {
+            j.cancel();
+        }
+        self.v.library = true;
+        self.v.folder = Some(dir.clone());
+        self.v.paths = plan.paths;
+        let find = |p: &Option<PathBuf>, paths: &[PathBuf]| {
+            p.as_ref().and_then(|p| paths.iter().position(|x| x == p))
+        };
+        self.v.selected = find(&keep_sel, &self.v.paths);
+        self.v.report = find(&keep_report, &self.v.paths);
+        *self.v.shared.lock().unwrap() = Shared {
+            results: plan.results,
+            ..Default::default()
+        };
+        self.s.last_folder = dir.display().to_string();
+        self.v.pending_rules = None;
+        if reuse {
+            self.run_tasks(plan.tasks, false, plan.removed, ctx);
+        } else {
+            let all: Vec<library::Task> = self
+                .v
+                .paths
+                .iter()
+                .enumerate()
+                .map(|(i, p)| library::Task {
+                    index: i,
+                    path: p.clone(),
+                    prior: None,
+                    known: true,
+                })
+                .collect();
+            if had && all.len() > RECHECK_ASK {
+                self.v.pending_rules = Some(all);
+            } else {
+                self.run_tasks(all, true, plan.removed, ctx);
+            }
+        }
     }
 
     fn reset_results(&mut self) {
@@ -297,19 +393,80 @@ impl App {
         self.v.selected = None;
     }
 
+    /// Check every book from scratch (the Validate key).
     fn start(&mut self, ctx: &egui::Context) {
         self.reset_results();
+        let all: Vec<library::Task> = self
+            .v
+            .paths
+            .iter()
+            .enumerate()
+            .map(|(i, p)| library::Task {
+                index: i,
+                path: p.clone(),
+                prior: None,
+                known: true,
+            })
+            .collect();
+        self.run_tasks(all, true, 0, ctx);
+    }
+
+    /// Run `tasks` in the background; results land in the table as they come.
+    fn run_tasks(
+        &mut self,
+        tasks: Vec<library::Task>,
+        full: bool,
+        removed: usize,
+        ctx: &egui::Context,
+    ) {
+        if let Some(j) = self.v.job.take() {
+            j.cancel();
+        }
+        let total = tasks.len();
+        {
+            let mut s = self.v.shared.lock().unwrap();
+            s.done = 0;
+            s.tasks = total;
+            s.full = full;
+            s.new = 0;
+            s.changed = 0;
+            s.moved = 0;
+            s.removed = removed;
+            s.fresh.clear();
+            s.dirty |= removed > 0;
+            s.finished_at = (total == 0).then(Instant::now);
+        }
+        if total == 0 {
+            self.v.job = Some(engine::Job::new(Default::default()));
+            return;
+        }
         let shared = self.v.shared.clone();
-        let total = self.v.paths.len();
         let ctx = ctx.clone();
-        self.v.job = Some(engine::validate_all(
-            self.v.paths.clone(),
+        self.v.job = Some(library::run(
+            tasks,
             self.s.cores,
             engine::PROFILES[self.s.profile],
-            move |r| {
+            move |r, origin| {
                 let mut s = shared.lock().unwrap();
                 let i = r.index;
-                s.results[i] = Some(r);
+                if let Some(slot) = s.results.get_mut(i) {
+                    *slot = Some(r);
+                }
+                match origin {
+                    library::Origin::New => {
+                        s.new += 1;
+                        s.fresh.insert(i);
+                    }
+                    library::Origin::Changed => {
+                        s.changed += 1;
+                        if !s.full {
+                            s.fresh.insert(i);
+                        }
+                    }
+                    library::Origin::Moved => s.moved += 1,
+                    library::Origin::Same => {}
+                }
+                s.dirty = true;
                 s.done += 1;
                 if s.done == total {
                     s.finished_at = Some(Instant::now());
@@ -318,6 +475,41 @@ impl App {
                 ctx.request_repaint();
             },
         ));
+    }
+
+    /// Keep the library's results on disk (in the background), once a job
+    /// is done and something changed.
+    fn save_library(&mut self) {
+        if !self.v.library || self.bench.is_some() {
+            return;
+        }
+        let Some(folder) = self.v.folder.clone() else {
+            return;
+        };
+        let mut s = self.v.shared.lock().unwrap();
+        if !s.dirty || s.finished_at.is_none() || !s.rechecking.is_empty() {
+            return;
+        }
+        s.dirty = false;
+        let books: Vec<BookResult> = s.results.iter().flatten().cloned().collect();
+        drop(s);
+        let cache = library::Cache {
+            folder,
+            epubveri: engine::EPUBVERI_VERSION.to_string(),
+            profile: engine::PROFILES[self.s.profile].map(str::to_string),
+            books,
+        };
+        let save = move || {
+            if let Err(e) = library::save(&cache) {
+                eprintln!("library not saved: {e}");
+            }
+        };
+        // Measurement runs quit right after: save before that.
+        if self.exit_after {
+            save();
+        } else {
+            std::thread::spawn(save);
+        }
     }
 
     fn palette(&self, ctx: &egui::Context) -> Palette {
@@ -479,7 +671,7 @@ impl eframe::App for App {
         });
         if let Some(first) = dropped.first() {
             if first.is_dir() {
-                self.load_folder(first.clone());
+                self.load_folder(first.clone(), &ctx);
             } else {
                 self.load_files(dropped.clone());
             }
@@ -561,6 +753,54 @@ impl eframe::App for App {
             self.open_report(i);
             if std::env::var_os("SPIKE_OPEN_ALL").is_some() {
                 self.v.open = (0..16).collect();
+            }
+        }
+
+        // Coming back to the window rescans the library: books added or
+        // changed meanwhile are found and checked without being asked.
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        let idle = self.v.shared.lock().unwrap().finished_at.is_some() || self.v.job.is_none();
+        if focused
+            && !self.was_focused
+            && self.v.library
+            && idle
+            && self.v.pending_rules.is_none()
+            && let Some(dir) = self.v.folder.clone()
+        {
+            let memory: Vec<BookResult> = self
+                .v
+                .shared
+                .lock()
+                .unwrap()
+                .results
+                .iter()
+                .flatten()
+                .cloned()
+                .collect();
+            self.open_library(dir, &ctx, Some(memory));
+        }
+        self.was_focused = focused;
+        self.save_library();
+        // SPIKE_EXIT=1 without SPIKE_BENCH: report the library run and quit.
+        if self.exit_after && self.bench.is_none() && self.v.library && self.shot.is_none() {
+            let sh = self.v.shared.lock().unwrap();
+            if sh.finished_at.is_some() && !sh.dirty {
+                eprintln!(
+                    "library: {} books, {} looked at, new {}, changed {}, moved {}, gone {}, ms {:.0}",
+                    sh.results.len(),
+                    sh.tasks,
+                    sh.new,
+                    sh.changed,
+                    sh.moved,
+                    sh.removed,
+                    self.v
+                        .job
+                        .as_ref()
+                        .map(|j| j.started.elapsed().as_secs_f64() * 1000.0)
+                        .unwrap_or(0.0)
+                );
+                drop(sh);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
 
@@ -800,7 +1040,7 @@ impl App {
         .clicked()
             && let Some(dir) = rfd::FileDialog::new().pick_folder()
         {
-            self.load_folder(dir);
+            self.load_folder(dir, &ctx);
         }
         let wr = Rect::from_min_max(pos2(main.left(), y), pos2(cr.left() - 12.0, y + 36.0));
         let painter = ui.painter().clone();
@@ -846,6 +1086,11 @@ impl App {
         let finished = shared.finished_at;
         let rows: Vec<Option<BookResult>> = shared.results.clone();
         let rechecking = shared.rechecking.clone();
+        let fresh = shared.fresh.clone();
+        let tasks = shared.tasks;
+        let full_run = shared.full;
+        let (n_new, n_changed, n_moved, n_removed) =
+            (shared.new, shared.changed, shared.moved, shared.removed);
         drop(shared);
         let total = self.v.paths.len();
 
@@ -901,10 +1146,49 @@ impl App {
         // Progress.
         let py = ty + 90.0 + 16.0;
         let ptext = match (finished, &self.v.job) {
+            _ if self.v.pending_rules.is_some() => cx.ta(
+                "rules-changed",
+                &[
+                    ("version", Arg::S(engine::EPUBVERI_VERSION)),
+                    ("n", Arg::N(total as i64)),
+                    (
+                        "secs",
+                        Arg::S(&format!(
+                            "{:.0}",
+                            total as f64 * 0.0065 * 8.0 / self.s.cores.max(1) as f64
+                        )),
+                    ),
+                ],
+            ),
+            // A library rescan: what it found, or that nothing changed.
+            (Some(_), Some(_)) if self.v.library && !full_run => {
+                let mut parts = vec![];
+                if n_new + n_changed > 0 {
+                    parts.push(cx.ta(
+                        "summary-checked",
+                        &[
+                            ("n", Arg::N((n_new + n_changed) as i64)),
+                            ("new", Arg::N(n_new as i64)),
+                            ("changed", Arg::N(n_changed as i64)),
+                        ],
+                    ));
+                }
+                if n_moved > 0 {
+                    parts.push(cx.ta("summary-moved", &[("n", Arg::N(n_moved as i64))]));
+                }
+                if n_removed > 0 {
+                    parts.push(cx.ta("summary-gone", &[("n", Arg::N(n_removed as i64))]));
+                }
+                if parts.is_empty() {
+                    cx.ta("up-to-date", &[("total", Arg::N(total as i64))])
+                } else {
+                    parts.join(" · ")
+                }
+            }
             (Some(f), Some(j)) => cx.ta(
                 "progress-done",
                 &[
-                    ("total", Arg::N(total as i64)),
+                    ("total", Arg::N(tasks as i64)),
                     (
                         "secs",
                         Arg::S(&cx.i.dec(f.duration_since(j.started).as_secs_f64(), 1)),
@@ -915,7 +1199,7 @@ impl App {
                 "progress-checking",
                 &[
                     ("done", Arg::N(done as i64)),
-                    ("total", Arg::N(total as i64)),
+                    ("total", Arg::N(tasks as i64)),
                 ],
             ),
             _ => cx.t("progress-ready"),
@@ -935,6 +1219,7 @@ impl App {
                     1 => st == Some(Status::Valid),
                     2 => st == Some(Status::Warnings),
                     3 => matches!(st, Some(Status::Errors | Status::Unreadable)),
+                    4 => fresh.contains(&i),
                     _ => true,
                 };
                 keep && (q.is_empty()
@@ -999,24 +1284,78 @@ impl App {
                 );
             },
         );
+        let mut right = main.right();
+        if self.v.pending_rules.is_some() {
+            let (ll, lr) = (cx.t("later"), cx.t("recheck-all"));
+            let lw = key_w(ui, cx, &ll, 12.0, false);
+            let rw = key_w(ui, cx, &lr, 14.0, true);
+            let rr = Rect::from_min_size(pos2(right - rw, py), vec2(rw, 30.0));
+            let lrr = Rect::from_min_size(pos2(rr.left() - 8.0 - lw, py), vec2(lw, 30.0));
+            if key(
+                ui,
+                cx,
+                rr,
+                "recheck",
+                &lr,
+                KeyKind::Primary,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked()
+                && let Some(t) = self.v.pending_rules.take()
+            {
+                let ctx = ui.ctx().clone();
+                self.run_tasks(t, true, 0, &ctx);
+            }
+            if key(
+                ui,
+                cx,
+                lrr,
+                "later",
+                &ll,
+                KeyKind::Plain,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked()
+            {
+                self.v.pending_rules = None;
+            }
+            right = lrr.left() - 12.0;
+        }
         let ptw = draw::text_width(ui, &ptext, cx.f(11.0, Weight::Regular));
         let bar = Rect::from_min_size(
             pos2(sr.right() + 16.0, py + 12.0),
-            vec2(main.right() - ptw - 12.0 - sr.right() - 16.0, 6.0),
+            vec2((right - ptw - 12.0 - sr.right() - 16.0).max(20.0), 6.0),
         );
         well(&painter, p, bar, 3.0, c(p.well));
-        if total > 0 {
+        if tasks > 0 {
             let fill =
-                Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, 6.0));
+                Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / tasks as f32, 6.0));
             painter.rect_filled(fill, 3, c(p.ink));
         }
-        painter.text(
-            pos2(main.right(), bar.center().y),
+        let pr = painter.text(
+            pos2(right, bar.center().y),
             Align2::RIGHT_CENTER,
             &ptext,
             cx.f(11.0, Weight::Regular),
-            c(p.muted),
+            if fresh.is_empty() {
+                c(p.muted)
+            } else {
+                c(p.ink)
+            },
         );
+        // The rescan summary filters the table to what it found.
+        if !fresh.is_empty()
+            && ui
+                .interact(pr, ui.scope_id().with("summary"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+        {
+            self.v.show = 4;
+        }
 
         // Table.
         let detail_h = 118.0;
@@ -1152,7 +1491,7 @@ impl App {
                                         ui,
                                         cx.ta(
                                             "all-findings",
-                                            &[("n", Arg::N(b.findings.len() as i64))],
+                                            &[("n", Arg::N(engine::total_findings(b) as i64))],
                                         ),
                                         RowAct::Report,
                                     );
@@ -1207,6 +1546,11 @@ impl App {
                             let status = if again { None } else { status };
                             let (x0, _, _) = cols[0];
                             let lx = pos2(x0 + 5.0, cy);
+                            // New or changed in the last rescan: a ring round
+                            // the lamp.
+                            if fresh.contains(&i) {
+                                ring(painter, lx, 16.0, c(p.accent), 1.5);
+                            }
                             match status {
                                 Some(Status::Valid) => lamp(painter, lx, 10.0, c(p.ok)),
                                 Some(Status::Warnings) => lamp(painter, lx, 10.0, c(p.warn)),
@@ -1289,7 +1633,10 @@ impl App {
         let mut to_repair = false;
         match &sel {
             Some(b) => {
-                let la = cx.ta("all-findings", &[("n", Arg::N(b.findings.len() as i64))]);
+                let la = cx.ta(
+                    "all-findings",
+                    &[("n", Arg::N(engine::total_findings(b) as i64))],
+                );
                 let aw = key_w(ui, cx, &la, 14.0, false);
                 let kw = aw.max(rw);
                 let ar = Rect::from_min_size(
@@ -1344,7 +1691,7 @@ impl App {
                         (ar.left() - 16.0 - head.right() - 6.0).max(1.0),
                     );
                 }
-                let groups = engine::group(&b.findings);
+                let groups = engine::group_book(b);
                 for (k, g) in groups.iter().take(3).enumerate() {
                     let yy = dr.top() + 44.0 + k as f32 * 18.0;
                     group_line(
@@ -1442,18 +1789,38 @@ impl App {
         }
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let r = engine::validate_one(i, &path, profile);
+            let mut r = engine::validate_one(i, &path, profile);
+            engine::cap_findings(&mut r);
             let mut s = shared.lock().unwrap();
             if let Some(slot) = s.results.get_mut(i) {
                 *slot = Some(r);
             }
             s.rechecking.remove(&i);
+            s.dirty = true;
             drop(s);
             ctx.request_repaint();
         });
     }
 
     fn open_report(&mut self, i: usize) {
+        *self.v.report_full.lock().unwrap() = None;
+        let capped = self
+            .v
+            .shared
+            .lock()
+            .unwrap()
+            .results
+            .get(i)
+            .and_then(|r| r.as_ref())
+            .is_some_and(engine::is_capped);
+        if capped {
+            let (slot, path) = (self.v.report_full.clone(), self.v.paths[i].clone());
+            let profile = engine::PROFILES[self.s.profile];
+            std::thread::spawn(move || {
+                let r = engine::validate_one(i, &path, profile);
+                *slot.lock().unwrap() = Some((i, r));
+            });
+        }
         self.v.report = Some(i);
         self.v.selected = Some(i);
         self.v.filter = 0;
@@ -1479,7 +1846,15 @@ impl App {
             self.v.report = None;
             return;
         };
-        let groups = engine::group(&b.findings);
+        // A stored result keeps the first places of each kind; the report
+        // reads a capped book again in full.
+        let full = self.v.report_full.lock().unwrap().clone();
+        let loading = engine::is_capped(&b) && full.as_ref().is_none_or(|(k, _)| *k != i);
+        let b = match full {
+            Some((k, f)) if k == i => f,
+            _ => b,
+        };
+        let groups = engine::group_book(&b);
 
         // Row 1: back, title, save, repair.
         let y = main.top();
@@ -1648,6 +2023,19 @@ impl App {
                 self.v.filter = k;
             }
             fx -= 6.0;
+        }
+        // A capped book is being read in full: say so until it is.
+        if loading {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+            draw::text_clip(
+                &painter,
+                pos2(main.left() + 2.0 * tw + 36.0, ty + 44.0),
+                &cx.t("loading-all"),
+                cx.f(11.0, Weight::Regular),
+                c(p.muted),
+                (main.right() - main.left() - 2.0 * tw - 36.0).max(1.0),
+            );
         }
         if let Some((kind, text)) = &self.v.report_msg {
             let col = match kind {
@@ -3276,7 +3664,7 @@ fn group_line(
     painter.text(
         pos2(x + 182.0, y),
         Align2::LEFT_CENTER,
-        format!("×{}", g.items.len()),
+        format!("×{}", g.total),
         cx.f(11.0, Weight::Semibold),
         c(p.ink),
     );
@@ -3299,6 +3687,9 @@ const PROFILE_KEYS: [&str; 5] = [
     "profile-idx",
     "profile-preview",
 ];
+
+/// A library this large asks before checking every book again (rules changed).
+const RECHECK_ASK: usize = 2000;
 
 /// Vertical step when a row of segment keys wraps.
 const SEG_LINE: f32 = 38.0;
@@ -3421,6 +3812,10 @@ mod tests {
             title: title.into(),
             authors: String::new(),
             missing: vec![],
+            path: PathBuf::new(),
+            mtime: 0,
+            hash: String::new(),
+            kinds: vec![],
             epub_version: "3.0".into(),
             size,
             errors,
@@ -3446,7 +3841,7 @@ mod tests {
         assert!(natural_ascending(1) && !natural_ascending(4));
         // Next step: Metadata for errors with gaps, Repair otherwise.
         let mut e = book(Status::Errors, "x", 3, 1).unwrap();
-        e.missing = vec!["f-isbn"];
+        e.missing = vec!["f-isbn".into()];
         assert!(next_step(&e) == Some(Mode::Metadata));
         e.missing.clear();
         assert!(next_step(&e) == Some(Mode::Repair));

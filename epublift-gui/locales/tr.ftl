@@ -168,3 +168,13 @@ uid-none = Yok
 uid-new-isbn = ISBN'den yenisini oluştur
 uid-new-short = Yeni:
 uid-new-random = Rastgele yenisini oluştur (kaydederken)
+
+## Library
+summary-checked = { $new } yeni, { $changed } değişmiş kitap denetlendi
+summary-moved = { $n } kitap taşınmış
+summary-gone = { $n } kitap artık yok
+up-to-date = Güncel · { $total } kitap
+rules-changed = Kurallar değişti (epubveri { $version }): { $n } kitabın hepsi yeniden denetlensin mi? Yaklaşık { $secs } sn
+recheck-all = Yeniden denetle
+later = Sonra
+loading-all = Tüm yerler okunuyor…

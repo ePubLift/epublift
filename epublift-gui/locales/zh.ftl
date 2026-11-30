@@ -166,3 +166,13 @@ uid-none = 无
 uid-new-isbn = 根据 ISBN 新建
 uid-new-short = 新：
 uid-new-random = 随机新建（保存时）
+
+## Library
+summary-checked = 已校验新书 { $new } 本、变更 { $changed } 本
+summary-moved = 移动 { $n } 本
+summary-gone = 已不在 { $n } 本
+up-to-date = 已是最新 · { $total } 本
+rules-changed = 规则已变化（epubveri { $version }）：重新校验全部 { $n } 本书？约 { $secs } 秒
+recheck-all = 重新校验
+later = 稍后
+loading-all = 正在读取全部位置…

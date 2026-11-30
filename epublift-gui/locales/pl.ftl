@@ -190,3 +190,13 @@ uid-none = Brak
 uid-new-isbn = Utwórz nowy z ISBN
 uid-new-short = Nowy:
 uid-new-random = Utwórz nowy losowy (przy zapisie)
+
+## Library
+summary-checked = Sprawdzono nowe: { $new }, zmienione: { $changed }
+summary-moved = Przeniesione: { $n }
+summary-gone = Już nieobecne: { $n }
+up-to-date = Aktualne · książki: { $total }
+rules-changed = Zmieniły się reguły (epubveri { $version }): sprawdzić ponownie wszystkie książki ({ $n })? Około { $secs } s
+recheck-all = Sprawdź ponownie
+later = Później
+loading-all = Wczytywanie wszystkich miejsc…
