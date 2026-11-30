@@ -115,8 +115,8 @@ It is not published to crates.io.
 
 ## Web service
 
-Modes, in workflow order: Validate, Repair, Metadata, Optimize, Archive, Restore,
-Import, Smart Import. Validate and Repair run in the browser and the book is not
+Modes, in workflow order: Validate, Metadata, Repair, Optimize, then Archive,
+Restore, Create EPUB (`import`: PDF or Markdown to EPUB), Smart Import. Validate and Repair run in the browser and the book is not
 uploaded. The others are synchronous server endpoints.
 
 - `GET /version` gives `{version, engine, epubveri, commit}`, `GET /config` gives

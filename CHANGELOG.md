@@ -10,6 +10,11 @@ are tagged with the component they belong to.
 
 ## [Unreleased]
 
+### Changed (web)
+- **The modes follow the workflow: Validate, Metadata, Repair, Optimize**, then
+  Archive, Restore and **Create EPUB** (was "Import": it makes a new EPUB from a
+  PDF or Markdown) and Smart Import. The intro lists the steps in that order.
+
 ### Fixed (web)
 - **Dutch: Repair and Restore no longer share a name.** Both modes read
   "Herstellen"; Repair is now "Repareren" in its tab, heading and messages, and
