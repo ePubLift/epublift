@@ -139,3 +139,9 @@ more-kinds = + { $n }종류 더
 ## Table
 search-hint = 제목이나 파일 검색
 shown = { $total }권 중 { $shown }권 표시
+
+## Book actions
+reveal-finder = Finder에서 보기
+reveal-folder = 폴더에서 보기
+revalidate = 다시 검사
+open-in-metadata = 메타데이터에서 열기

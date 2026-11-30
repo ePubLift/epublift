@@ -139,3 +139,9 @@ more-kinds = + ほか { $n } 種類
 ## Table
 search-hint = タイトルやファイル名で検索
 shown = { $total } 冊中 { $shown } 冊を表示
+
+## Book actions
+reveal-finder = Finder で表示
+reveal-folder = フォルダで表示
+revalidate = もう一度検証
+open-in-metadata = メタデータで開く

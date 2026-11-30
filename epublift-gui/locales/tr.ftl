@@ -141,3 +141,9 @@ more-kinds = + { $n } tür daha
 ## Table
 search-hint = Başlık ya da dosya ara
 shown = { $total } kitaptan { $shown } tanesi gösteriliyor
+
+## Book actions
+reveal-finder = Finder'da göster
+reveal-folder = Klasörde göster
+revalidate = Yeniden doğrula
+open-in-metadata = Üst veri'de aç

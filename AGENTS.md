@@ -160,6 +160,9 @@ system.
   shows all), a search matches title or file name, and a column header sorts
   (first click: errors first, A to Z, most first; second click reverses).
   Text sorts with marked letters beside their base letter (Ş with S).
+- A row's context menu (and the report's keys) shows the book in Finder (a
+  folder elsewhere), validates it again in the background, opens its report or
+  opens it in Metadata.
 - Validate shows a book's findings by kind (same id and rule: over 562 books a
   median of 8 findings is 1 kind, the most is 7), three in the detail panel;
   "All findings" or a double-click opens the book's report with a filter and

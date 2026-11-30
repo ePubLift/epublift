@@ -139,3 +139,9 @@ more-kinds = + 另外 { $n } 类
 ## Table
 search-hint = 搜索标题或文件
 shown = 显示 { $shown } / { $total }
+
+## Book actions
+reveal-finder = 在访达中显示
+reveal-folder = 在文件夹中显示
+revalidate = 重新校验
+open-in-metadata = 在元数据中打开

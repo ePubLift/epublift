@@ -158,3 +158,9 @@ more-kinds = { $n ->
 ## Table
 search-hint = Zoek titel of bestand
 shown = { $shown } van { $total } getoond
+
+## Book actions
+reveal-finder = Toon in Finder
+reveal-folder = Toon in map
+revalidate = Opnieuw valideren
+open-in-metadata = Openen in Metadata

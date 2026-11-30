@@ -163,3 +163,9 @@ more-kinds = { $n ->
 ## Table
 search-hint = Szukaj tytułu lub pliku
 shown = Widoczne: { $shown } z { $total }
+
+## Book actions
+reveal-finder = Pokaż w Finderze
+reveal-folder = Pokaż w folderze
+revalidate = Sprawdź ponownie
+open-in-metadata = Otwórz w Metadane

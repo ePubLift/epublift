@@ -31,6 +31,8 @@ are tagged with the component they belong to.
   "All findings" or a double-click.
 - Desktop Validate's counters filter the book list, a search finds a title or
   file, and the column headers sort it.
+- Desktop Validate: right-click a book to show it in Finder, validate it again,
+  open its report or open it in Metadata; the report has the first two as keys.
 
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its

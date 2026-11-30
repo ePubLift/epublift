@@ -157,3 +157,9 @@ more-kinds = { $n ->
 ## Table
 search-hint = Cerca titolo o file
 shown = { $shown } di { $total } mostrati
+
+## Book actions
+reveal-finder = Mostra nel Finder
+reveal-folder = Mostra nella cartella
+revalidate = Convalida di nuovo
+open-in-metadata = Apri in Metadati

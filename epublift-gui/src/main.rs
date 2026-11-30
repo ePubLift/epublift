@@ -58,6 +58,17 @@ struct Shared {
     results: Vec<Option<BookResult>>,
     done: usize,
     finished_at: Option<Instant>,
+    /// Books being validated again, one by one.
+    rechecking: std::collections::HashSet<usize>,
+}
+
+/// What a row's context menu asked for.
+#[derive(Clone, Copy)]
+enum RowAct {
+    Reveal,
+    Revalidate,
+    Report,
+    Metadata,
 }
 
 struct Validate {
@@ -108,6 +119,8 @@ struct App {
     /// The last save's outcome: (lamp, message).
     meta_msg: Option<(Lamp, String)>,
     pending_report: Option<usize>,
+    /// The theme egui's own widgets (menus, text selection) were last set to.
+    visuals_dark: Option<bool>,
     grain: Option<(bool, TextureHandle)>,
     stats: Stats,
     bench: Option<PathBuf>,
@@ -181,6 +194,7 @@ impl App {
             new_cover: None,
             meta_msg: None,
             pending_report: None,
+            visuals_dark: None,
             grain: None,
             stats: Stats {
                 started,
@@ -411,6 +425,27 @@ impl eframe::App for App {
             self.saved = self.s.clone();
         }
         let i18n = self.i18n.clone();
+        // egui's own widgets (the row menu, text selection) in our palette.
+        if self.visuals_dark != Some(p.dark) {
+            let mut v = if p.dark {
+                egui::Visuals::dark()
+            } else {
+                egui::Visuals::light()
+            };
+            v.window_fill = c(p.body_top);
+            v.panel_fill = c(p.body_bottom);
+            v.window_stroke = Stroke::new(1.0, c(p.line));
+            v.window_corner_radius = 8.into();
+            v.menu_corner_radius = 8.into();
+            v.override_text_color = Some(c(p.ink));
+            v.widgets.hovered.weak_bg_fill = c(p.sel);
+            v.widgets.hovered.bg_fill = c(p.sel);
+            v.widgets.active.weak_bg_fill = c(p.sel);
+            v.selection.bg_fill = c(p.accent).gamma_multiply(0.35);
+            v.selection.stroke = Stroke::new(1.0, c(p.accent));
+            ctx.set_visuals(v);
+            self.visuals_dark = Some(p.dark);
+        }
 
         // Dropped files / folders.
         let dropped: Vec<PathBuf> = ctx.input(|i| {
@@ -774,6 +809,7 @@ impl App {
         let done = shared.done;
         let finished = shared.finished_at;
         let rows: Vec<Option<BookResult>> = shared.results.clone();
+        let rechecking = shared.rechecking.clone();
         drop(shared);
         let total = self.v.paths.len();
 
@@ -1033,6 +1069,7 @@ impl App {
         let row_h = 30.0;
         let mut clicked = None;
         let mut double = None;
+        let mut act: Option<(usize, RowAct)> = None;
         let selected = self.v.selected;
         let running = self.v.job.is_some();
         let paths = &self.v.paths;
@@ -1053,6 +1090,27 @@ impl App {
                             if resp.double_clicked() && rows[i].is_some() {
                                 double = Some(i);
                             }
+                            resp.context_menu(|ui| {
+                                let mut item = |ui: &mut egui::Ui, label: String, a: RowAct| {
+                                    if ui.button(label).clicked() {
+                                        act = Some((i, a));
+                                        ui.close();
+                                    }
+                                };
+                                item(ui, cx.t(reveal_label()), RowAct::Reveal);
+                                item(ui, cx.t("revalidate"), RowAct::Revalidate);
+                                if let Some(b) = &rows[i] {
+                                    item(
+                                        ui,
+                                        cx.ta(
+                                            "all-findings",
+                                            &[("n", Arg::N(b.findings.len() as i64))],
+                                        ),
+                                        RowAct::Report,
+                                    );
+                                }
+                                item(ui, cx.t("open-in-metadata"), RowAct::Metadata);
+                            });
                             let painter = ui.painter();
                             painter.hline(
                                 rr.x_range(),
@@ -1095,6 +1153,9 @@ impl App {
                                     String::new(),
                                 ),
                             };
+                            // Being validated again: shown as checking.
+                            let again = rechecking.contains(&i);
+                            let status = if again { None } else { status };
                             let (x0, _, _) = cols[0];
                             let lx = pos2(x0 + 5.0, cy);
                             match status {
@@ -1108,7 +1169,7 @@ impl App {
                                 Some(Status::Warnings) => &status_words[1],
                                 Some(Status::Errors) => &status_words[2],
                                 Some(Status::Unreadable) => &status_words[3],
-                                None if running => &status_words[4],
+                                None if running || again => &status_words[4],
                                 None => &status_words[5],
                             };
                             painter.text(
@@ -1143,6 +1204,23 @@ impl App {
         if let Some(i) = double {
             self.open_report(i);
             return;
+        }
+        if let Some((i, a)) = act {
+            self.v.selected = Some(i);
+            match a {
+                RowAct::Reveal => reveal(&self.v.paths[i]),
+                RowAct::Revalidate => self.revalidate(i, &ctx),
+                RowAct::Report => {
+                    self.open_report(i);
+                    return;
+                }
+                RowAct::Metadata => {
+                    let path = self.v.paths[i].clone();
+                    self.open_meta(path);
+                    self.mode = Mode::Metadata;
+                    return;
+                }
+            }
         }
 
         // Detail: one line per kind of problem, the full report one key away.
@@ -1258,6 +1336,27 @@ impl App {
         }
     }
 
+    /// Validate one book again in the background (after a repair, say); its
+    /// row shows "checking" until the new result replaces the old one.
+    fn revalidate(&mut self, i: usize, ctx: &egui::Context) {
+        let path = self.v.paths[i].clone();
+        let shared = self.v.shared.clone();
+        if !shared.lock().unwrap().rechecking.insert(i) {
+            return;
+        }
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let r = engine::validate_one(i, &path);
+            let mut s = shared.lock().unwrap();
+            if let Some(slot) = s.results.get_mut(i) {
+                *slot = Some(r);
+            }
+            s.rechecking.remove(&i);
+            drop(s);
+            ctx.request_repaint();
+        });
+    }
+
     fn open_report(&mut self, i: usize) {
         self.v.report = Some(i);
         self.v.selected = Some(i);
@@ -1333,13 +1432,45 @@ impl App {
             false,
         )
         .clicked();
+        let lv = cx.t("revalidate");
+        let vw = key_w(ui, cx, &lv, 14.0, false);
+        let vr = Rect::from_min_size(pos2(sr.left() - 12.0 - vw, y), vec2(vw, 36.0));
+        let busy_again = self.v.shared.lock().unwrap().rechecking.contains(&i);
+        let again = key(
+            ui,
+            cx,
+            vr,
+            "again",
+            &lv,
+            KeyKind::Plain,
+            busy_again,
+            Lead::None,
+            false,
+        )
+        .clicked();
+        let lf = cx.t(reveal_label());
+        let fw = key_w(ui, cx, &lf, 14.0, false);
+        let fr = Rect::from_min_size(pos2(vr.left() - 12.0 - fw, y), vec2(fw, 36.0));
+        let show = key(
+            ui,
+            cx,
+            fr,
+            "reveal",
+            &lf,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
         let tx = main.left() + bw + 16.0;
-        painter.text(
+        draw::text_clip(
+            &painter,
             pos2(tx, y + 11.0),
-            Align2::LEFT_CENTER,
             &b.title,
             cx.f(13.0, Weight::Semibold),
             c(p.ink),
+            (fr.left() - 16.0 - tx).max(1.0),
         );
         let file = self.v.paths[i]
             .file_name()
@@ -1351,7 +1482,7 @@ impl App {
             &format!("{file} · EPUB {}", b.epub_version),
             cx.f(11.0, Weight::Regular),
             c(p.muted),
-            (sr.left() - 16.0 - tx).max(1.0),
+            (fr.left() - 16.0 - tx).max(1.0),
         );
 
         // Row 2: counters and the filter.
@@ -1571,6 +1702,12 @@ impl App {
         }
         if back {
             self.v.report = None;
+        }
+        if show {
+            reveal(&self.v.paths[i]);
+        }
+        if again && !busy_again {
+            self.revalidate(i, ui.ctx());
         }
         if to_repair {
             self.mode = Mode::Repair;
@@ -2641,6 +2778,34 @@ impl App {
         {
             self.lang_open = false;
         }
+    }
+}
+
+/// "Show in Finder" on macOS, "Show in folder" elsewhere.
+fn reveal_label() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "reveal-finder"
+    } else {
+        "reveal-folder"
+    }
+}
+
+/// Show `path` in the system's file manager, selected where it can be.
+fn reveal(path: &std::path::Path) {
+    use std::process::Command;
+    let r = if cfg!(target_os = "macos") {
+        Command::new("open").arg("-R").arg(path).spawn()
+    } else if cfg!(windows) {
+        Command::new("explorer")
+            .arg(format!("/select,{}", path.display()))
+            .spawn()
+    } else {
+        Command::new("xdg-open")
+            .arg(path.parent().unwrap_or(path))
+            .spawn()
+    };
+    if let Err(e) = r {
+        eprintln!("could not show {}: {e}", path.display());
     }
 }
 
