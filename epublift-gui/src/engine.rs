@@ -41,6 +41,10 @@ pub struct BookResult {
     pub title: String,
     /// The book's creators, `; `-joined (searchable, shown in the detail).
     pub authors: String,
+    /// Core metadata the book lacks, as the form's label ids (`f-title`, …):
+    /// title, author, language, identifier, ISBN. Metadata comes before
+    /// Repair for a book with errors and gaps.
+    pub missing: Vec<&'static str>,
     pub epub_version: String,
     pub size: u64,
     pub errors: usize,
@@ -103,6 +107,46 @@ pub fn validate_one(index: usize, path: &Path, profile: Option<&str>) -> BookRes
         .as_ref()
         .and_then(|m| m.titles.first().map(|t| t.value.clone()))
         .unwrap_or_else(|| file_name.trim_end_matches(".epub").to_string());
+    let missing: Vec<&'static str> = match &md {
+        None => vec![
+            "f-title",
+            "f-author",
+            "f-language",
+            "f-identifier",
+            "f-isbn",
+        ],
+        Some(m) => {
+            let blank = |v: Option<&String>| v.is_none_or(|s| s.trim().is_empty());
+            let mut out = vec![];
+            if blank(m.titles.first().map(|t| &t.value)) {
+                out.push("f-title");
+            }
+            if m.creators.iter().all(|c| c.name.trim().is_empty()) {
+                out.push("f-author");
+            }
+            if blank(m.languages.first()) {
+                out.push("f-language");
+            }
+            if !m
+                .identifiers
+                .iter()
+                .any(|i| i.unique && !i.value.trim().is_empty())
+            {
+                out.push("f-identifier");
+            }
+            let isbn = m.identifiers.iter().any(|i| {
+                i.scheme
+                    .as_deref()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("isbn"))
+                    || i.value.to_ascii_lowercase().starts_with("urn:isbn:")
+                    || epublift::unique_id::isbn13(&i.value).is_some()
+            });
+            if !isbn {
+                out.push("f-isbn");
+            }
+            out
+        }
+    };
     let authors = md
         .as_ref()
         .map(|m| {
@@ -180,6 +224,7 @@ pub fn validate_one(index: usize, path: &Path, profile: Option<&str>) -> BookRes
         index,
         title,
         authors,
+        missing,
         epub_version,
         size,
         errors,
@@ -848,6 +893,9 @@ mod tests {
             "co-author kept"
         );
         assert_eq!(back.isbn, "978-0-306-40615-7");
+        // The tiny book lacked only an ISBN; the saved one lacks nothing.
+        assert_eq!(validate_one(0, &book, None).missing, ["f-isbn"]);
+        assert!(validate_one(0, &saved.path, None).missing.is_empty());
         // A second save does not overwrite the first.
         let again = save_form(&book, &orig, &now, None, None).unwrap();
         assert_eq!(again.path, d.join("tiny_meta-2.epub"));

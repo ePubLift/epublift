@@ -9,7 +9,7 @@ mode-metadata = 메타데이터
 mode-optimize = 최적화
 mode-archive = 보관
 mode-restore = 복원
-mode-import = 가져오기
+mode-import = EPUB 만들기
 nav-modes = 모드
 nav-settings = 설정
 coming-soon = 이후 버전에서 제공됩니다
@@ -156,3 +156,7 @@ profile-idx = 색인
 profile-preview = 미리 보기
 profile-note = EPUB 확장 규격에 따라 만든 책도 검사합니다. 대부분의 책은 표준이면 됩니다.
 profile-on = 프로필: { $name }
+
+## Next step
+go-repair = 복구로 계속
+missing-fields = 없음: { $fields }

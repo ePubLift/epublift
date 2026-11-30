@@ -35,10 +35,11 @@ enum Mode {
     Settings,
 }
 
+/// The four workflow steps in order, then the standalone tools.
 const MODES: [(Mode, &str); 7] = [
     (Mode::Validate, "mode-validate"),
-    (Mode::Repair, "mode-repair"),
     (Mode::Metadata, "mode-metadata"),
+    (Mode::Repair, "mode-repair"),
     (Mode::Optimize, "mode-optimize"),
     (Mode::Archive, "mode-archive"),
     (Mode::Restore, "mode-restore"),
@@ -69,6 +70,7 @@ enum RowAct {
     Revalidate,
     Report,
     Metadata,
+    Repair,
 }
 
 struct Validate {
@@ -119,6 +121,10 @@ struct App {
     /// The last save's outcome: (lamp, message).
     meta_msg: Option<(Lamp, String)>,
     pending_report: Option<usize>,
+    /// The book Repair will work on (from Validate, or Metadata's last save).
+    repair_input: Option<PathBuf>,
+    /// The book Metadata last saved: "Continue in Repair" opens it.
+    meta_saved: Option<PathBuf>,
     /// The theme egui's own widgets (menus, text selection) were last set to.
     visuals_dark: Option<bool>,
     grain: Option<(bool, TextureHandle)>,
@@ -194,6 +200,8 @@ impl App {
             new_cover: None,
             meta_msg: None,
             pending_report: None,
+            repair_input: None,
+            meta_saved: None,
             visuals_dark: None,
             grain: None,
             stats: Stats {
@@ -333,6 +341,7 @@ impl App {
         self.cover_tex = None;
         self.new_cover = None;
         self.meta_msg = None;
+        self.meta_saved = None;
         self.meta_path = Some(path);
     }
 
@@ -348,6 +357,7 @@ impl App {
         self.meta_msg = Some(
             match engine::save_form(path, orig, now, cover, out_dir.as_deref()) {
                 Ok(saved) => {
+                    self.meta_saved = Some(saved.path.clone());
                     let file = saved
                         .path
                         .file_name()
@@ -607,6 +617,17 @@ impl eframe::App for App {
                 q(0.99),
                 f.last().copied().unwrap_or(0.0)
             );
+            let rs = self.v.shared.lock().unwrap();
+            let (mut to_meta, mut to_repair, mut done) = (0, 0, 0);
+            for b in rs.results.iter().flatten() {
+                match next_step(b) {
+                    Some(Mode::Metadata) => to_meta += 1,
+                    Some(_) => to_repair += 1,
+                    None => done += 1,
+                }
+            }
+            drop(rs);
+            eprintln!("next step: metadata {to_meta}, repair {to_repair}, none {done}");
             if self.exit_after {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
@@ -654,6 +675,10 @@ impl App {
                 }
             }
             y += 46.0;
+            // A gap after the workflow's four steps sets the tools apart.
+            if i == 3 {
+                y += 12.0;
+            }
         }
         // Bottom: dot grid, Settings key, version.
         let vy = nav.bottom() - 24.0;
@@ -1127,6 +1152,7 @@ impl App {
                                     );
                                 }
                                 item(ui, cx.t("open-in-metadata"), RowAct::Metadata);
+                                item(ui, cx.t("open-in-repair"), RowAct::Repair);
                             });
                             let painter = ui.painter();
                             painter.hline(
@@ -1232,9 +1258,11 @@ impl App {
                     return;
                 }
                 RowAct::Metadata => {
-                    let path = self.v.paths[i].clone();
-                    self.open_meta(path);
-                    self.mode = Mode::Metadata;
+                    self.go_to(Mode::Metadata, i);
+                    return;
+                }
+                RowAct::Repair => {
+                    self.go_to(Mode::Repair, i);
                     return;
                 }
             }
@@ -1243,7 +1271,13 @@ impl App {
         // Detail: one line per kind of problem, the full report one key away.
         panel(&painter, p, dr);
         let sel = self.v.selected.and_then(|i| rows.get(i).cloned().flatten());
-        let lr = cx.t("open-in-repair");
+        // The next step: Metadata first for a book with errors and gaps in
+        // its metadata (repair cannot supply what is missing), else Repair.
+        let next = sel.as_ref().and_then(next_step);
+        let lr = cx.t(match next {
+            Some(Mode::Metadata) => "open-in-metadata",
+            _ => "open-in-repair",
+        });
         let rw = key_w(ui, cx, &lr, 14.0, false);
         let mut open_report = false;
         let mut to_repair = false;
@@ -1276,7 +1310,7 @@ impl App {
                         c(p.ink),
                     )
                 };
-                painter.text(
+                let head = painter.text(
                     pos2(head.right() + 6.0, head.center().y),
                     Align2::LEFT_CENTER,
                     cx.ta(
@@ -1290,6 +1324,20 @@ impl App {
                     cx.f(12.0, Weight::Regular),
                     c(p.muted),
                 );
+                if !b.missing.is_empty() {
+                    let fields: Vec<String> = b.missing.iter().map(|k| cx.t(k)).collect();
+                    draw::text_clip(
+                        &painter,
+                        pos2(head.right() + 6.0, head.center().y),
+                        &format!(
+                            "· {}",
+                            cx.ta("missing-fields", &[("fields", Arg::S(&fields.join(", ")))])
+                        ),
+                        cx.f(12.0, Weight::Regular),
+                        c(p.warn_text),
+                        (ar.left() - 16.0 - head.right() - 6.0).max(1.0),
+                    );
+                }
                 let groups = engine::group(&b.findings);
                 for (k, g) in groups.iter().take(3).enumerate() {
                     let yy = dr.top() + 44.0 + k as f32 * 18.0;
@@ -1333,18 +1381,19 @@ impl App {
                         false,
                     )
                     .clicked();
-                    to_repair = key(
-                        ui,
-                        cx,
-                        rr,
-                        "repair",
-                        &lr,
-                        KeyKind::Plain,
-                        false,
-                        Lead::None,
-                        false,
-                    )
-                    .clicked();
+                    to_repair = next.is_some()
+                        && key(
+                            ui,
+                            cx,
+                            rr,
+                            "repair",
+                            &lr,
+                            KeyKind::Plain,
+                            false,
+                            Lead::None,
+                            false,
+                        )
+                        .clicked();
                 }
             }
             None => {
@@ -1360,9 +1409,20 @@ impl App {
         if open_report && let Some(i) = self.v.selected {
             self.open_report(i);
         }
-        if to_repair {
-            self.mode = Mode::Repair;
+        if to_repair && let (Some(i), Some(m)) = (self.v.selected, next) {
+            self.go_to(m, i);
         }
+    }
+
+    /// Open book `i` in Metadata or Repair (the next step from Validate).
+    fn go_to(&mut self, m: Mode, i: usize) {
+        let path = self.v.paths[i].clone();
+        if m == Mode::Metadata {
+            self.open_meta(path);
+        } else {
+            self.repair_input = Some(path);
+        }
+        self.mode = m;
     }
 
     /// Validate one book again in the background (after a repair, say); its
@@ -1431,10 +1491,14 @@ impl App {
             false,
         )
         .clicked();
-        let lr = cx.t("open-in-repair");
+        let next = next_step(&b);
+        let lr = cx.t(match next {
+            Some(Mode::Metadata) => "open-in-metadata",
+            _ => "open-in-repair",
+        });
         let rw = key_w(ui, cx, &lr, 14.0, false);
         let rr = Rect::from_min_size(pos2(main.right() - rw, y), vec2(rw, 36.0));
-        let to_repair = b.errors + b.warnings > 0
+        let to_repair = next.is_some()
             && key(
                 ui,
                 cx,
@@ -1739,8 +1803,8 @@ impl App {
         if again && !busy_again {
             self.revalidate(i, ui.ctx());
         }
-        if to_repair {
-            self.mode = Mode::Repair;
+        if to_repair && let Some(m) = next {
+            self.go_to(m, i);
         }
         if save {
             let stem = epublift::output_stem(&self.v.paths[i], false);
@@ -2157,14 +2221,39 @@ impl App {
             false,
         )
         .clicked();
+        // After a save, the chain goes on: Repair works on the saved book.
+        let mut text_end = sr.left() - 12.0 - rvw - 12.0;
+        let mut go_repair = false;
+        if self.meta_saved.is_some() {
+            let lg = cx.t("go-repair");
+            let gw = key_w(ui, cx, &lg, 14.0, false);
+            let gr = Rect::from_min_size(pos2(text_end - gw, by), vec2(gw, 36.0));
+            go_repair = key(
+                ui,
+                cx,
+                gr,
+                "gorepair",
+                &lg,
+                KeyKind::Plain,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked();
+            text_end = gr.left() - 12.0;
+        }
         draw::text_clip(
             &painter,
             pos2(tx, by + 18.0),
             &line,
             cx.f(11.0, Weight::Regular),
             c(p.muted),
-            (sr.left() - 12.0 - rvw - 12.0 - tx).max(1.0),
+            (text_end - tx).max(1.0),
         );
+        if go_repair {
+            self.repair_input = self.meta_saved.clone();
+            self.mode = Mode::Repair;
+        }
         if revert && let Some(path) = self.meta_path.clone() {
             self.open_meta(path);
         }
@@ -2907,6 +2996,19 @@ fn reveal(path: &std::path::Path) {
     }
 }
 
+/// The step after Validate for a book: Metadata when it has errors and gaps
+/// in its core metadata, Repair when it has errors or warnings, none when
+/// it is valid.
+fn next_step(b: &BookResult) -> Option<Mode> {
+    if b.errors > 0 && !b.missing.is_empty() {
+        Some(Mode::Metadata)
+    } else if b.errors + b.warnings > 0 {
+        Some(Mode::Repair)
+    } else {
+        None
+    }
+}
+
 /// Whether column `col`'s natural order (its first click) reads ascending:
 /// text A to Z yes; status (errors first) and numbers (most first) no.
 fn natural_ascending(col: usize) -> bool {
@@ -3144,6 +3246,7 @@ mod tests {
             index: 0,
             title: title.into(),
             authors: String::new(),
+            missing: vec![],
             epub_version: "3.0".into(),
             size,
             errors,
@@ -3167,6 +3270,14 @@ mod tests {
         // Unchecked books go last.
         assert_eq!(compare(4, &None, &a, "", ""), Greater);
         assert!(natural_ascending(1) && !natural_ascending(4));
+        // Next step: Metadata for errors with gaps, Repair otherwise.
+        let mut e = book(Status::Errors, "x", 3, 1).unwrap();
+        e.missing = vec!["f-isbn"];
+        assert!(next_step(&e) == Some(Mode::Metadata));
+        e.missing.clear();
+        assert!(next_step(&e) == Some(Mode::Repair));
+        let v = book(Status::Valid, "y", 0, 1).unwrap();
+        assert!(next_step(&v).is_none());
         // Marked letters sit with their base letter, not after z.
         let mut t = ["Zebra", "Şato", "Sahil", "Ölmez", "Orhan", "Ilık", "Işık"];
         t.sort_by_key(|s| sort_key(s));

@@ -9,7 +9,7 @@ mode-metadata = Metadatos
 mode-optimize = Optimizar
 mode-archive = Archivar
 mode-restore = Restaurar
-mode-import = Importar
+mode-import = Crear EPUB
 nav-modes = Modos
 nav-settings = Ajustes
 coming-soon = Llegará en una versión posterior
@@ -174,3 +174,7 @@ profile-idx = Índice
 profile-preview = Vista previa
 profile-note = Comprueba también libros escritos según una especificación de extensión de EPUB. La mayoría de libros necesitan Estándar.
 profile-on = Perfil: { $name }
+
+## Next step
+go-repair = Seguir en Reparar
+missing-fields = Falta: { $fields }

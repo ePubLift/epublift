@@ -11,7 +11,7 @@ mode-metadata = Üst veri
 mode-optimize = İyileştir
 mode-archive = Arşivle
 mode-restore = Geri yükle
-mode-import = İçe Aktar
+mode-import = EPUB Oluştur
 nav-modes = Modlar
 nav-settings = Ayarlar
 coming-soon = Sonraki bir sürümde gelecek
@@ -158,3 +158,7 @@ profile-idx = Dizin
 profile-preview = Önizleme
 profile-note = Bir EPUB uzantı belirtimine göre yazılmış kitapları da denetler. Çoğu kitap için Standart yeterlidir.
 profile-on = Profil: { $name }
+
+## Next step
+go-repair = Onar'a geç
+missing-fields = Eksik: { $fields }

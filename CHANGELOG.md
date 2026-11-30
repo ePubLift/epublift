@@ -42,6 +42,10 @@ are tagged with the component they belong to.
   (dictionary, EDUPUB, index, preview), as `epublift check --profile` does.
 - Desktop: the search also finds a book by its author (shown in the detail),
   the window opens at 1280 × 800 and comes back at its last size and place.
+- Desktop: the menu follows the workflow (Validate, Metadata, Repair, Optimize,
+  then the tools; Import is now Create EPUB). Validate's next step is Metadata
+  for a book with errors and missing core metadata, else Repair, and names the
+  gaps; after a save, Metadata continues in Repair with the saved book.
 
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its

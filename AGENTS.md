@@ -137,7 +137,8 @@ uploaded. The others are synchronous server endpoints.
 ## Desktop app
 
 `epublift-gui` is an egui app over the same library, offline: books never leave
-the machine. It has Validate (a folder or files, on all cores but two),
+the machine. Its menu follows the workflow, Validate → Metadata → Repair →
+Optimize, then the tools Archive, Restore and Create EPUB (`import`). It has Validate (a folder or files, on all cores but two),
 Metadata (read, edit, replace the cover, save) and Settings; the other modes
 follow one by one. The look is fixed by a reference design: physical keys,
 bead-blasted aluminium, LCD counters, light and dark themes following the
@@ -166,6 +167,11 @@ system.
   index, preview: the CLI's `--profile`); a non-standard one is named on
   Validate's status line and applies to batch runs, single re-checks and saved
   reports. Settings scroll when they outgrow the window.
+- Validate's next-step key sends a book with errors and gaps in its core
+  metadata (title, author, language, identifier, ISBN) to Metadata first, else
+  to Repair; the detail names the gaps. After a save, Metadata's "Continue in
+  Repair" hands the saved book on. On the test shelf: 203 to Metadata, 111 to
+  Repair, 248 valid.
 - A row's context menu (and the report's keys) shows the book in Finder (a
   folder elsewhere), validates it again in the background, opens its report or
   opens it in Metadata.

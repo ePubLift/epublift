@@ -9,7 +9,7 @@ mode-metadata = 元数据
 mode-optimize = 优化
 mode-archive = 归档
 mode-restore = 还原
-mode-import = 导入
+mode-import = 创建 EPUB
 nav-modes = 模式
 nav-settings = 设置
 coming-soon = 将在后续版本中提供
@@ -156,3 +156,7 @@ profile-idx = 索引
 profile-preview = 预览
 profile-note = 同时按 EPUB 扩展规范检查书籍。大多数书籍使用标准即可。
 profile-on = 配置：{ $name }
+
+## Next step
+go-repair = 继续修复
+missing-fields = 缺少：{ $fields }

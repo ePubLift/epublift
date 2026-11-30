@@ -9,7 +9,7 @@ mode-metadata = メタデータ
 mode-optimize = 最適化
 mode-archive = アーカイブ
 mode-restore = 復元
-mode-import = 取り込む
+mode-import = EPUB を作成
 nav-modes = モード
 nav-settings = 設定
 coming-soon = 今後のバージョンで追加されます
@@ -156,3 +156,7 @@ profile-idx = 索引
 profile-preview = プレビュー
 profile-note = EPUB 拡張仕様に沿って作られた書籍も検証します。ほとんどの書籍は標準で十分です。
 profile-on = プロファイル：{ $name }
+
+## Next step
+go-repair = 修復に進む
+missing-fields = 未入力：{ $fields }
