@@ -160,3 +160,9 @@ profile-on = 프로필: { $name }
 ## Next step
 go-repair = 복구로 계속
 missing-fields = 없음: { $fields }
+
+## Unique identifier
+uid-none = 없음
+uid-new-isbn = ISBN으로 새로 만들기
+uid-new-short = 새로:
+uid-new-random = 무작위로 새로 만들기(저장할 때)

@@ -179,3 +179,9 @@ profile-on = Profiel: { $name }
 ## Next step
 go-repair = Verder in Repareren
 missing-fields = Ontbreekt: { $fields }
+
+## Unique identifier
+uid-none = Geen
+uid-new-isbn = Nieuwe maken uit het ISBN
+uid-new-short = Nieuw:
+uid-new-random = Nieuwe willekeurige maken (bij opslaan)

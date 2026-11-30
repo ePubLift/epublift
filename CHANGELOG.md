@@ -46,6 +46,9 @@ are tagged with the component they belong to.
   then the tools; Import is now Create EPUB). Validate's next step is Metadata
   for a book with errors and missing core metadata, else Repair, and names the
   gaps; after a save, Metadata continues in Repair with the saved book.
+- Desktop Metadata picks the unique identifier: one of the book's identifiers
+  or a new one (from the ISBN, else random), as `meta set --unique-identifier`
+  does.
 
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its

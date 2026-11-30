@@ -385,7 +385,13 @@ pub struct MetaForm {
     pub date: String,
     pub publisher: String,
     pub isbn: String,
+    /// The package's unique identifier; empty when the book names none.
     pub identifier: String,
+    /// Every non-empty `dc:identifier` (value, scheme): the unique one's
+    /// candidates.
+    pub identifiers: Vec<(String, Option<String>)>,
+    /// What Save does with the unique identifier.
+    pub uid: UidChoice,
     pub subjects: String,
     pub description: String,
     /// Encoded cover (JPEG/PNG) for display, and its label.
@@ -425,10 +431,15 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
     let identifier = m
         .identifiers
         .iter()
-        .find(|i| i.unique)
-        .or(m.identifiers.first())
+        .find(|i| i.unique && !i.value.trim().is_empty())
         .map(|i| i.value.clone())
         .unwrap_or_default();
+    let identifiers = m
+        .identifiers
+        .iter()
+        .filter(|i| !i.value.trim().is_empty())
+        .map(|i| (i.value.trim().to_string(), i.scheme.clone()))
+        .collect();
     let (cover, cover_label) = match epublift::read_cover(path) {
         Ok(Some(c)) => {
             let label = format!(
@@ -469,6 +480,8 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
         publisher: m.publisher.clone().unwrap_or_default(),
         isbn,
         identifier,
+        identifiers,
+        uid: UidChoice::Keep,
         subjects: m.subjects.join("; "),
         description: m.description.clone().unwrap_or_default(),
         cover,
@@ -478,6 +491,16 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
 
 // ---------------------------------------------------------------------------
 // Save
+
+/// The unique identifier a save writes (decided 2026-10-26: the user picks
+/// one of the book's identifiers or a new one; epublift never guesses).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum UidChoice {
+    #[default]
+    Keep,
+    Existing(String),
+    New,
+}
 
 /// Why a save wrote nothing.
 #[derive(Debug, PartialEq)]
@@ -537,9 +560,24 @@ pub fn update_from(
         date: changed(&orig.date, &now.date),
         description: changed(&orig.description, &now.description),
         subjects: changed_list(&orig.subjects, &now.subjects),
+        unique_identifier: match &now.uid {
+            UidChoice::Keep => None,
+            UidChoice::Existing(v) if v.trim() == orig.identifier.trim() => None,
+            UidChoice::Existing(v) => {
+                Some(epublift::unique_id::UniqueIdentifier::Existing(v.clone()))
+            }
+            UidChoice::New => Some(epublift::unique_id::UniqueIdentifier::New),
+        },
         isbn,
         ..Default::default()
     })
+}
+
+/// The value "make a new one" gives: a UUID v5 from the form's ISBN (the same
+/// ISBN always gives the same one), `None` when there is no valid ISBN and
+/// a random v4 will be made at save.
+pub fn new_uid_preview(form: &MetaForm) -> Option<String> {
+    epublift::unique_id::isbn13(&form.isbn).map(|d| epublift::unique_id::new_value(Some(&d)))
 }
 
 /// A free output path: `<name>_meta.epub` in `dir` (default: next to the
@@ -899,6 +937,39 @@ mod tests {
         // A second save does not overwrite the first.
         let again = save_form(&book, &orig, &now, None, None).unwrap();
         assert_eq!(again.path, d.join("tiny_meta-2.epub"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn unique_identifier_existing_or_new_from_isbn() {
+        let d = tmp("uid");
+        let book = tiny_epub(&d);
+        let orig = read_form(&book).unwrap();
+        assert_eq!(orig.identifier, "urn:uuid:1");
+        // New, with an ISBN given in the same edit: v5 from it, stable.
+        let mut now = orig.clone();
+        now.isbn = "978-0-306-40615-7".into();
+        now.uid = UidChoice::New;
+        let want = new_uid_preview(&now).unwrap();
+        let saved = save_form(&book, &orig, &now, None, None).unwrap();
+        let back = read_form(&saved.path).unwrap();
+        assert_eq!(back.identifier, want);
+        assert!(
+            back.identifiers.iter().any(|(v, _)| v == "urn:uuid:1"),
+            "old id kept"
+        );
+        // Back to the old one: an existing identifier.
+        let mut again = back.clone();
+        again.uid = UidChoice::Existing("urn:uuid:1".into());
+        let s2 = save_form(&saved.path, &back, &again, None, None).unwrap();
+        assert_eq!(read_form(&s2.path).unwrap().identifier, "urn:uuid:1");
+        // Choosing the current one is no change.
+        let mut same = orig.clone();
+        same.uid = UidChoice::Existing("urn:uuid:1".into());
+        assert_eq!(
+            save_form(&book, &orig, &same, None, None).unwrap_err(),
+            SaveError::Nothing
+        );
         std::fs::remove_dir_all(&d).unwrap();
     }
 

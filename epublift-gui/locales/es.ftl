@@ -178,3 +178,9 @@ profile-on = Perfil: { $name }
 ## Next step
 go-repair = Seguir en Reparar
 missing-fields = Falta: { $fields }
+
+## Unique identifier
+uid-none = Ninguno
+uid-new-isbn = Crear uno nuevo a partir del ISBN
+uid-new-short = Nuevo:
+uid-new-random = Crear uno nuevo al azar (al guardar)

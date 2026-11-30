@@ -162,3 +162,9 @@ profile-on = Profil: { $name }
 ## Next step
 go-repair = Onar'a geç
 missing-fields = Eksik: { $fields }
+
+## Unique identifier
+uid-none = Yok
+uid-new-isbn = ISBN'den yenisini oluştur
+uid-new-short = Yeni:
+uid-new-random = Rastgele yenisini oluştur (kaydederken)

@@ -180,3 +180,9 @@ profile-on = Profile: { $name }
 ## Next step
 go-repair = Continue in Repair
 missing-fields = Missing: { $fields }
+
+## Unique identifier
+uid-none = None
+uid-new-isbn = Make a new one from the ISBN
+uid-new-short = New:
+uid-new-random = Make a new random one (on save)

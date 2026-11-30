@@ -182,7 +182,10 @@ system.
 - Metadata saves to a new book, `<name>_meta.epub` next to it or in the folder
   Settings names (`_meta-2.epub`, … when taken); the original is never
   written. Only changed fields are written, an emptied field is left as it is,
-  and sort-as and the identifier are shown but not edited. The result is
+  and sort-as is shown but not edited. The unique identifier is picked from
+  the book's identifiers or made new (UUID v5 from the ISBN, else v4; the
+  library refuses a change when fonts are obfuscated); a book without one gets
+  an amber lamp. The result is
   validated: if it has more errors than the original, it is removed.
 - Development hooks (environment): `SPIKE_BENCH=<dir>` validates a folder at
   start and prints timings, `SPIKE_EXIT=1` quits after it, `SPIKE_SHOT=<png>`

@@ -160,3 +160,9 @@ profile-on = プロファイル：{ $name }
 ## Next step
 go-repair = 修復に進む
 missing-fields = 未入力：{ $fields }
+
+## Unique identifier
+uid-none = なし
+uid-new-isbn = ISBN から新しく作成
+uid-new-short = 新規：
+uid-new-random = ランダムに新しく作成（保存時）

@@ -160,3 +160,9 @@ profile-on = 配置：{ $name }
 ## Next step
 go-repair = 继续修复
 missing-fields = 缺少：{ $fields }
+
+## Unique identifier
+uid-none = 无
+uid-new-isbn = 根据 ISBN 新建
+uid-new-short = 新：
+uid-new-random = 随机新建（保存时）

@@ -114,6 +114,10 @@ struct App {
     api_key: String,
     i18n: Rc<I18n>,
     lang_open: bool,
+    /// The unique-identifier list is open under its key.
+    uid_open: Option<Rect>,
+    /// SPIKE_UID_OPEN=1: open the identifier list once (measurement).
+    uid_open_pending: bool,
     /// The form as read from the book: a save writes only what differs.
     meta_orig: Option<MetaForm>,
     /// A cover picked with "Replace cover…", not yet saved, and its label.
@@ -196,6 +200,8 @@ impl App {
             api_key: String::new(),
             i18n,
             lang_open: false,
+            uid_open: None,
+            uid_open_pending: std::env::var_os("SPIKE_UID_OPEN").is_some(),
             meta_orig: None,
             new_cover: None,
             meta_msg: None,
@@ -1987,6 +1993,8 @@ impl App {
         let mut yy = inner.top();
         let row = 34.0;
         let missing_isbn = m.isbn.trim().is_empty();
+        let uid_menu_open = self.uid_open.is_some();
+        let mut toggle_uid = false;
         let input =
             |ui: &mut egui::Ui, r: Rect, s: &mut String, id: &str, mono: bool, multi: bool| {
                 let painter = ui.painter().clone();
@@ -2004,7 +2012,7 @@ impl App {
                 };
                 // Sort-as and the identifier are shown, not edited: the
                 // library writes neither.
-                let editable = !matches!(id, "sort" | "id");
+                let editable = id != "sort";
                 let te = te
                     .id_salt(id)
                     .interactive(editable)
@@ -2124,15 +2132,61 @@ impl App {
             false,
             false,
         );
-        lab(ui, x_l2, yy, "f-identifier");
-        input(
+        // The unique identifier: a key listing the book's identifiers and
+        // "make a new one". A book without one gets an amber lamp.
+        let uid_missing = m.identifier.trim().is_empty() && m.uid == engine::UidChoice::Keep;
+        let lx2 = if uid_missing {
+            lamp(&painter, pos2(x_l2 + 4.0, yy + row / 2.0), 8.0, c(p.warn));
+            x_l2 + 14.0
+        } else {
+            x_l2
+        };
+        lab(ui, lx2, yy, "f-identifier");
+        let ur = Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row));
+        let uid_text = match &m.uid {
+            engine::UidChoice::Keep if m.identifier.is_empty() => cx.t("uid-none"),
+            engine::UidChoice::Keep => m.identifier.clone(),
+            engine::UidChoice::Existing(v) => v.clone(),
+            engine::UidChoice::New => engine::new_uid_preview(m)
+                .map(|v| format!("{} {v}", cx.t("uid-new-short")))
+                .unwrap_or_else(|| cx.t("uid-new-random")),
+        };
+        if key(
             ui,
-            Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
-            &mut m.identifier,
-            "id",
+            cx,
+            ur,
+            "uidkey",
+            "",
+            KeyKind::Plain,
+            uid_menu_open,
+            Lead::None,
             true,
-            false,
+        )
+        .clicked()
+        {
+            toggle_uid = true;
+        }
+        let dy = if uid_menu_open { 2.0 } else { 0.0 };
+        draw::text_clip(
+            &painter,
+            pos2(ur.left() + 10.0, ur.center().y + dy),
+            &uid_text,
+            egui::FontId::monospace(11.0 * cx.scale),
+            if m.uid == engine::UidChoice::Keep {
+                c(p.ink)
+            } else {
+                c(p.accent)
+            },
+            ur.width() - 36.0,
         );
+        painter.text(
+            pos2(ur.right() - 14.0, ur.center().y + dy),
+            Align2::CENTER_CENTER,
+            "▾",
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+        );
+        let uid_anchor = ur;
         yy += row + 12.0;
         lab(ui, x_l1, yy, "f-subjects");
         input(
@@ -2262,6 +2316,126 @@ impl App {
         }
         if do_save {
             self.save_meta(cx.i);
+        }
+        if self.uid_open_pending {
+            self.uid_open_pending = false;
+            toggle_uid = true;
+        }
+        if toggle_uid {
+            self.uid_open = if self.uid_open.is_some() {
+                None
+            } else {
+                Some(uid_anchor)
+            };
+        }
+        if let Some(anchor) = self.uid_open {
+            self.uid_menu(ui, cx, anchor);
+        }
+    }
+
+    /// The unique identifier's choices: the book's identifiers, then a new
+    /// one (from the ISBN when the form has a valid one, else random).
+    fn uid_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
+        let p = cx.p;
+        let Some(m) = self.meta.as_ref() else {
+            self.uid_open = None;
+            return;
+        };
+        let mut items: Vec<(engine::UidChoice, String, bool)> = m
+            .identifiers
+            .iter()
+            .map(|(v, scheme)| {
+                let current = match &m.uid {
+                    engine::UidChoice::Keep => *v == m.identifier,
+                    engine::UidChoice::Existing(x) => x == v,
+                    engine::UidChoice::New => false,
+                };
+                let label = match scheme {
+                    Some(s) => format!("{v}  ·  {s}"),
+                    None => v.clone(),
+                };
+                (engine::UidChoice::Existing(v.clone()), label, current)
+            })
+            .collect();
+        let new_label = match engine::new_uid_preview(m) {
+            Some(v) => format!("{}: {v}", cx.t("uid-new-isbn")),
+            None => cx.t("uid-new-random"),
+        };
+        items.push((
+            engine::UidChoice::New,
+            new_label,
+            m.uid == engine::UidChoice::New,
+        ));
+        let row_h = 28.0;
+        let size = vec2(anchor.width().max(480.0), items.len() as f32 * row_h + 12.0);
+        let mut picked = None;
+        let area = egui::Area::new(ui.scope_id().with("uid-menu"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(pos2(anchor.right() - size.x, anchor.bottom() + 8.0))
+            .show(ui.ctx(), |ui| {
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let painter = ui.painter();
+                painter.add(
+                    egui::epaint::Shadow {
+                        offset: [0, 6],
+                        blur: 16,
+                        spread: 0,
+                        color: Color32::from_black_alpha(if p.dark { 140 } else { 50 }),
+                    }
+                    .as_shape(rect, 8),
+                );
+                draw::gradient_rect(painter, rect, 8.0, c(p.body_top), c(p.body_bottom));
+                painter.rect_stroke(rect, 8, Stroke::new(1.0, c(p.line)), StrokeKind::Inside);
+                for (k, (choice, label, on)) in items.iter().enumerate() {
+                    let rr = Rect::from_min_size(
+                        pos2(rect.left() + 6.0, rect.top() + 6.0 + k as f32 * row_h),
+                        vec2(rect.width() - 12.0, row_h),
+                    );
+                    let resp = ui.interact(rr, ui.scope_id().with(("uid", k)), Sense::click());
+                    if resp.hovered() {
+                        painter.rect_filled(
+                            rr,
+                            4,
+                            Color32::from_white_alpha(if p.dark { 10 } else { 60 }),
+                        );
+                    }
+                    lamp(
+                        painter,
+                        pos2(rr.left() + 12.0, rr.center().y),
+                        6.0,
+                        if *on { c(p.accent) } else { c(p.lamp_off) },
+                    );
+                    let new = *choice == engine::UidChoice::New;
+                    draw::text_clip(
+                        painter,
+                        pos2(rr.left() + 26.0, rr.center().y),
+                        label,
+                        if new {
+                            cx.f(12.0, Weight::Medium)
+                        } else {
+                            egui::FontId::monospace(11.0 * cx.scale)
+                        },
+                        c(p.ink),
+                        rr.width() - 34.0,
+                    );
+                    if resp.clicked() {
+                        picked = Some(choice.clone());
+                    }
+                }
+            })
+            .response;
+        if let Some(choice) = picked {
+            if let Some(m) = self.meta.as_mut() {
+                m.uid = choice;
+            }
+            self.meta_msg = None;
+            self.uid_open = None;
+        } else if ui.input(|i| i.pointer.any_pressed())
+            && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && !area.rect.contains(pos)
+            && !anchor.contains(pos)
+        {
+            self.uid_open = None;
         }
     }
 
