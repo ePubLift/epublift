@@ -147,3 +147,14 @@ reveal-finder = Finder'da göster
 reveal-folder = Klasörde göster
 revalidate = Yeniden doğrula
 open-in-metadata = Üst veri'de aç
+
+## Validation profile
+sec-validation = Doğrulama
+s-profile = Profil
+profile-none = Standart
+profile-dict = Sözlük
+profile-edupub = EDUPUB
+profile-idx = Dizin
+profile-preview = Önizleme
+profile-note = Bir EPUB uzantı belirtimine göre yazılmış kitapları da denetler. Çoğu kitap için Standart yeterlidir.
+profile-on = Profil: { $name }

@@ -163,3 +163,14 @@ reveal-finder = Mostrar no Finder
 reveal-folder = Mostrar na pasta
 revalidate = Validar de novo
 open-in-metadata = Abrir em Metadados
+
+## Validation profile
+sec-validation = Validação
+s-profile = Perfil
+profile-none = Padrão
+profile-dict = Dicionário
+profile-edupub = EDUPUB
+profile-idx = Índice
+profile-preview = Pré-visualização
+profile-note = Verifica também livros escritos segundo uma especificação de extensão EPUB. A maioria dos livros precisa de Padrão.
+profile-on = Perfil: { $name }

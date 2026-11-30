@@ -13,7 +13,7 @@ epublift = { path = "..", default-features = false }
 epubveri = "0.51.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 egui = "0.37"
-eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit"] }
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence"] }
 rfd = "0.15"
 egui_system_font_provider = "0.37"
 fluent-bundle = "0.16"
@@ -29,4 +29,4 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 # Linux needs a windowing backend; both load their system libraries at run time.
 [target.'cfg(target_os = "linux")'.dependencies]
-eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "x11", "wayland"] }
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence", "x11", "wayland"] }

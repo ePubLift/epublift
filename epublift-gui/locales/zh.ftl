@@ -145,3 +145,14 @@ reveal-finder = 在访达中显示
 reveal-folder = 在文件夹中显示
 revalidate = 重新校验
 open-in-metadata = 在元数据中打开
+
+## Validation profile
+sec-validation = 校验
+s-profile = 配置
+profile-none = 标准
+profile-dict = 词典
+profile-edupub = EDUPUB
+profile-idx = 索引
+profile-preview = 预览
+profile-note = 同时按 EPUB 扩展规范检查书籍。大多数书籍使用标准即可。
+profile-on = 配置：{ $name }

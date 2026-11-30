@@ -145,3 +145,14 @@ reveal-finder = Finder で表示
 reveal-folder = フォルダで表示
 revalidate = もう一度検証
 open-in-metadata = メタデータで開く
+
+## Validation profile
+sec-validation = 検証
+s-profile = プロファイル
+profile-none = 標準
+profile-dict = 辞書
+profile-edupub = EDUPUB
+profile-idx = 索引
+profile-preview = プレビュー
+profile-note = EPUB 拡張仕様に沿って作られた書籍も検証します。ほとんどの書籍は標準で十分です。
+profile-on = プロファイル：{ $name }

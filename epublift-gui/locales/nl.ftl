@@ -164,3 +164,14 @@ reveal-finder = Toon in Finder
 reveal-folder = Toon in map
 revalidate = Opnieuw valideren
 open-in-metadata = Openen in Metadata
+
+## Validation profile
+sec-validation = Validatie
+s-profile = Profiel
+profile-none = Standaard
+profile-dict = Woordenboek
+profile-edupub = EDUPUB
+profile-idx = Register
+profile-preview = Voorbeeld
+profile-note = Controleert ook boeken die volgens een EPUB-uitbreidingsspecificatie zijn gemaakt. De meeste boeken hebben Standaard nodig.
+profile-on = Profiel: { $name }

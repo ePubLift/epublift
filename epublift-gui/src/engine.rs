@@ -39,6 +39,8 @@ pub struct Finding {
 pub struct BookResult {
     pub index: usize,
     pub title: String,
+    /// The book's creators, `; `-joined (searchable, shown in the detail).
+    pub authors: String,
     pub epub_version: String,
     pub size: u64,
     pub errors: usize,
@@ -79,82 +81,105 @@ pub fn default_workers() -> usize {
         .unwrap_or(1)
 }
 
-pub fn validate_one(index: usize, path: &Path) -> BookResult {
+/// EPUB extension profiles epubveri checks against (`None`: base EPUB only),
+/// in Settings order; the values are the CLI's `--profile` names.
+pub const PROFILES: [Option<&str>; 5] = [
+    None,
+    Some("dict"),
+    Some("edupub"),
+    Some("idx"),
+    Some("preview"),
+];
+
+pub fn validate_one(index: usize, path: &Path, profile: Option<&str>) -> BookResult {
     let t0 = Instant::now();
     let file_name = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    let title = epublift::read_metadata(path)
-        .ok()
+    let md = epublift::read_metadata(path).ok();
+    let title = md
+        .as_ref()
         .and_then(|m| m.titles.first().map(|t| t.value.clone()))
         .unwrap_or_else(|| file_name.trim_end_matches(".epub").to_string());
-    let (status, errors, warnings, findings, epub_version) = match epubveri::validate_path(path) {
-        Ok(r) => {
-            let errors = r.errors() + r.fatals();
-            let warnings = r.warnings();
-            let status = if errors > 0 {
-                Status::Errors
-            } else if warnings > 0 {
-                Status::Warnings
-            } else {
-                Status::Valid
-            };
-            let findings = r
-                .messages
+    let authors = md
+        .as_ref()
+        .map(|m| {
+            m.creators
                 .iter()
-                .filter_map(|m| {
-                    let severity = match m.severity {
-                        epubveri::report::Severity::Fatal => Severity::Fatal,
-                        epubveri::report::Severity::Error => Severity::Error,
-                        epubveri::report::Severity::Warning => Severity::Warning,
-                        _ => return None,
-                    };
-                    let mut location = m.location.clone().unwrap_or_default();
-                    if let Some(p) = &m.position {
-                        location = format!("{location}:{}", p.line);
-                    }
-                    Some(Finding {
-                        severity,
-                        id: m.id.to_string(),
-                        rule: m.rule.map(str::to_string),
-                        location,
-                        text: m.text.clone(),
+                .map(|c| c.name.as_str())
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+        .unwrap_or_default();
+    let (status, errors, warnings, findings, epub_version) =
+        match epubveri::validate_path_with_profile(path, profile) {
+            Ok(r) => {
+                let errors = r.errors() + r.fatals();
+                let warnings = r.warnings();
+                let status = if errors > 0 {
+                    Status::Errors
+                } else if warnings > 0 {
+                    Status::Warnings
+                } else {
+                    Status::Valid
+                };
+                let findings = r
+                    .messages
+                    .iter()
+                    .filter_map(|m| {
+                        let severity = match m.severity {
+                            epubveri::report::Severity::Fatal => Severity::Fatal,
+                            epubveri::report::Severity::Error => Severity::Error,
+                            epubveri::report::Severity::Warning => Severity::Warning,
+                            _ => return None,
+                        };
+                        let mut location = m.location.clone().unwrap_or_default();
+                        if let Some(p) = &m.position {
+                            location = format!("{location}:{}", p.line);
+                        }
+                        Some(Finding {
+                            severity,
+                            id: m.id.to_string(),
+                            rule: m.rule.map(str::to_string),
+                            location,
+                            text: m.text.clone(),
+                        })
                     })
-                })
-                .collect::<Vec<Finding>>();
-            let mut findings = findings;
-            findings.sort_by_key(|f| match f.severity {
-                Severity::Fatal => 0,
-                Severity::Error => 1,
-                Severity::Warning => 2,
-            });
-            (
-                status,
-                errors,
-                warnings,
-                findings,
-                r.epub_version.unwrap_or_default(),
-            )
-        }
-        Err(e) => (
-            Status::Unreadable,
-            1,
-            0,
-            vec![Finding {
-                severity: Severity::Fatal,
-                id: "IO".into(),
-                rule: None,
-                location: String::new(),
-                text: e.to_string(),
-            }],
-            String::new(),
-        ),
-    };
+                    .collect::<Vec<Finding>>();
+                let mut findings = findings;
+                findings.sort_by_key(|f| match f.severity {
+                    Severity::Fatal => 0,
+                    Severity::Error => 1,
+                    Severity::Warning => 2,
+                });
+                (
+                    status,
+                    errors,
+                    warnings,
+                    findings,
+                    r.epub_version.unwrap_or_default(),
+                )
+            }
+            Err(e) => (
+                Status::Unreadable,
+                1,
+                0,
+                vec![Finding {
+                    severity: Severity::Fatal,
+                    id: "IO".into(),
+                    rule: None,
+                    location: String::new(),
+                    text: e.to_string(),
+                }],
+                String::new(),
+            ),
+        };
     BookResult {
         index,
         title,
+        authors,
         epub_version,
         size,
         errors,
@@ -183,6 +208,7 @@ impl Job {
 pub fn validate_all(
     paths: Vec<PathBuf>,
     workers: usize,
+    profile: Option<&'static str>,
     on_result: impl Fn(BookResult) + Send + Sync + 'static,
 ) -> Job {
     let cancel = Arc::new(AtomicBool::new(false));
@@ -203,7 +229,7 @@ pub fn validate_all(
                 }
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(p) = paths.get(i) else { break };
-                on_result(validate_one(i, p));
+                on_result(validate_one(i, p, profile));
             }
         });
     }
@@ -269,13 +295,13 @@ pub fn group(findings: &[Finding]) -> Vec<Group> {
 
 /// Validate `book` again and write its full report to `out`: the family's JSON
 /// envelope (as `epublift check --format json`) for `.json`, else text.
-pub fn write_report(book: &Path, out: &Path) -> Result<(), String> {
+pub fn write_report(book: &Path, out: &Path, profile: Option<&str>) -> Result<(), String> {
     use epubveri::envelope::{Envelope, Input};
     let name = book.display().to_string();
     let json = out
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("json"));
-    let input = match epubveri::validate_path(book) {
+    let input = match epubveri::validate_path_with_profile(book, profile) {
         Ok(r) if !json => {
             let text = format!("{name}\n\n{}", r.render_human());
             return std::fs::write(out, text).map_err(|e| e.to_string());
@@ -788,12 +814,12 @@ mod tests {
     fn report_is_written_as_json_or_text() {
         let d = tmp("report");
         let book = tiny_epub(&d);
-        write_report(&book, &d.join("r.json")).unwrap();
+        write_report(&book, &d.join("r.json"), None).unwrap();
         let j: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(d.join("r.json")).unwrap()).unwrap();
         assert_eq!(j["inputs"].as_array().unwrap().len(), 1);
         assert!(j.to_string().contains("epublift-gui"));
-        write_report(&book, &d.join("r.txt")).unwrap();
+        write_report(&book, &d.join("r.txt"), Some("preview")).unwrap();
         assert!(
             std::fs::read_to_string(d.join("r.txt"))
                 .unwrap()
@@ -896,7 +922,7 @@ mod tests {
 
     #[test]
     fn unreadable_book_is_reported_not_panicked() {
-        let r = validate_one(0, Path::new("/nonexistent/none.epub"));
+        let r = validate_one(0, Path::new("/nonexistent/none.epub"), None);
         assert_eq!(r.status, Status::Unreadable);
         assert_eq!(r.errors, 1);
     }

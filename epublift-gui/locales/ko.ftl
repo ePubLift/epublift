@@ -145,3 +145,14 @@ reveal-finder = Finder에서 보기
 reveal-folder = 폴더에서 보기
 revalidate = 다시 검사
 open-in-metadata = 메타데이터에서 열기
+
+## Validation profile
+sec-validation = 검사
+s-profile = 프로필
+profile-none = 표준
+profile-dict = 사전
+profile-edupub = EDUPUB
+profile-idx = 색인
+profile-preview = 미리 보기
+profile-note = EPUB 확장 규격에 따라 만든 책도 검사합니다. 대부분의 책은 표준이면 됩니다.
+profile-on = 프로필: { $name }

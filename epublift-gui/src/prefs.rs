@@ -25,6 +25,8 @@ pub struct Prefs {
     pub open_library: bool,
     pub google_books: bool,
     pub cores: usize,
+    /// Index into `engine::PROFILES`: 0 base EPUB, then dict, edupub, idx, preview.
+    pub profile: usize,
 }
 
 impl Default for Prefs {
@@ -41,6 +43,7 @@ impl Default for Prefs {
             open_library: true,
             google_books: true,
             cores: crate::engine::default_workers(),
+            profile: 0,
         }
     }
 }
@@ -60,6 +63,9 @@ impl Prefs {
         }
         if self.save_to > 1 {
             self.save_to = d.save_to;
+        }
+        if self.profile >= crate::engine::PROFILES.len() {
+            self.profile = d.profile;
         }
         if self.target > 1 {
             self.target = d.target;

@@ -153,13 +153,19 @@ system.
 - Settings persist as TOML: macOS `~/Library/Application Support/ePubLift/`,
   Linux `$XDG_CONFIG_HOME/epublift/`, Windows `%APPDATA%\ePubLift\`
   (`EPUBLIFT_GUI_SETTINGS` overrides the path). An API key is never written.
+  The window opens at 1280 × 800 (at least 980 × 640) and its last size and
+  place are kept beside them in `window.ron`.
 - Inter (SIL OFL 1.1, `assets/fonts/`) is embedded; scripts it lacks (CJK) come
   from the system's fonts on demand.
 - The palette test holds every text colour to WCAG AA on both themes.
 - Validate's counter tiles filter the table (valid, warnings, errors; Books
-  shows all), a search matches title or file name, and a column header sorts
+  shows all), a search matches title, author or file name, and a column header sorts
   (first click: errors first, A to Z, most first; second click reverses).
   Text sorts with marked letters beside their base letter (Ş with S).
+- Settings › Validation picks an EPUB extension profile (dictionary, EDUPUB,
+  index, preview: the CLI's `--profile`); a non-standard one is named on
+  Validate's status line and applies to batch runs, single re-checks and saved
+  reports. Settings scroll when they outgrow the window.
 - A row's context menu (and the report's keys) shows the book in Finder (a
   folder elsewhere), validates it again in the background, opens its report or
   opens it in Metadata.

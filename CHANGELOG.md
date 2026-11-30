@@ -33,6 +33,10 @@ are tagged with the component they belong to.
   file, and the column headers sort it.
 - Desktop Validate: right-click a book to show it in Finder, validate it again,
   open its report or open it in Metadata; the report has the first two as keys.
+- Desktop Settings › Validation: check against an EPUB extension profile
+  (dictionary, EDUPUB, index, preview), as `epublift check --profile` does.
+- Desktop: the search also finds a book by its author (shown in the detail),
+  the window opens at 1280 × 800 and comes back at its last size and place.
 
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its

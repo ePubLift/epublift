@@ -291,6 +291,7 @@ impl App {
         self.v.job = Some(engine::validate_all(
             self.v.paths.clone(),
             self.s.cores,
+            engine::PROFILES[self.s.profile],
             move |r| {
                 let mut s = shared.lock().unwrap();
                 let i = r.index;
@@ -408,6 +409,10 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn persist_egui_memory(&self) -> bool {
+        false
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
@@ -903,9 +908,9 @@ impl App {
                 };
                 keep && (q.is_empty()
                     || file_of(i).to_lowercase().contains(&q)
-                    || rows[i]
-                        .as_ref()
-                        .is_some_and(|r| r.title.to_lowercase().contains(&q)))
+                    || rows[i].as_ref().is_some_and(|r| {
+                        r.title.to_lowercase().contains(&q) || r.authors.to_lowercase().contains(&q)
+                    }))
             })
             .collect();
         if let Some((col, rev)) = self.v.sort {
@@ -914,6 +919,18 @@ impl App {
                 if rev { o.reverse() } else { o }
             });
         }
+        let ptext = if self.s.profile > 0 {
+            format!(
+                "{} · {}",
+                cx.ta(
+                    "profile-on",
+                    &[("name", Arg::S(&cx.t(PROFILE_KEYS[self.s.profile])))]
+                ),
+                ptext
+            )
+        } else {
+            ptext
+        };
         let ptext = if order.len() != total {
             format!(
                 "{} · {}",
@@ -1247,6 +1264,18 @@ impl App {
                     cx.f(12.0, Weight::Semibold),
                     c(p.ink),
                 );
+                // The author after the title: why a search found this book.
+                let head = if b.authors.is_empty() {
+                    head
+                } else {
+                    painter.text(
+                        pos2(head.right() + 6.0, head.center().y),
+                        Align2::LEFT_CENTER,
+                        format!("· {}", b.authors),
+                        cx.f(12.0, Weight::Regular),
+                        c(p.ink),
+                    )
+                };
                 painter.text(
                     pos2(head.right() + 6.0, head.center().y),
                     Align2::LEFT_CENTER,
@@ -1340,13 +1369,14 @@ impl App {
     /// row shows "checking" until the new result replaces the old one.
     fn revalidate(&mut self, i: usize, ctx: &egui::Context) {
         let path = self.v.paths[i].clone();
+        let profile = engine::PROFILES[self.s.profile];
         let shared = self.v.shared.clone();
         if !shared.lock().unwrap().rechecking.insert(i) {
             return;
         }
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let r = engine::validate_one(i, &path);
+            let r = engine::validate_one(i, &path, profile);
             let mut s = shared.lock().unwrap();
             if let Some(slot) = s.results.get_mut(i) {
                 *slot = Some(r);
@@ -1724,10 +1754,16 @@ impl App {
                     .file_name()
                     .map(|f| f.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                self.v.report_msg = Some(match engine::write_report(&self.v.paths[i], &out) {
-                    Ok(()) => (Lamp::Ok, cx.ta("report-saved", &[("file", Arg::S(&name))])),
-                    Err(e) => (Lamp::Err, cx.ta("save-failed", &[("reason", Arg::S(&e))])),
-                });
+                self.v.report_msg = Some(
+                    match engine::write_report(
+                        &self.v.paths[i],
+                        &out,
+                        engine::PROFILES[self.s.profile],
+                    ) {
+                        Ok(()) => (Lamp::Ok, cx.ta("report-saved", &[("file", Arg::S(&name))])),
+                        Err(e) => (Lamp::Err, cx.ta("save-failed", &[("reason", Arg::S(&e))])),
+                    },
+                );
             }
         }
     }
@@ -2140,7 +2176,29 @@ impl App {
         }
     }
 
+    /// Settings scroll: they outgrow the window as modes add their own.
     fn settings_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(main)
+                .id_salt("settings-scroll"),
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let r = Rect::from_min_size(ui.max_rect().min, main.size());
+                        let bottom = self.settings_body(ui, cx, r);
+                        ui.allocate_rect(
+                            Rect::from_min_max(r.min, pos2(r.right(), bottom)),
+                            Sense::hover(),
+                        );
+                    });
+            },
+        );
+    }
+
+    /// Lays the settings out from `main`'s top; returns the bottom edge.
+    fn settings_body(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) -> f32 {
         let p = cx.p;
         let painter = ui.painter().clone();
         painter.text(
@@ -2196,6 +2254,7 @@ impl App {
             "s-google-books",
             "s-api-key",
             "s-models",
+            "s-profile",
         ]
         .iter()
         .map(|k| caps_w(ui, cx, &cx.t(k)))
@@ -2500,6 +2559,44 @@ impl App {
             c(p.muted),
         );
 
+        // Validation: the extension profile.
+        let prof = PROFILE_KEYS.map(|k| cx.t(k));
+        let prof_lines = seg_lines(ui, cx, ix_l, lseg, &prof);
+        let prof_note = note(cx.t("profile-note"), lmax - ix_l);
+        let vs = section(
+            ui,
+            lx,
+            pr.bottom() + 16.0,
+            1,
+            (prof_lines - 1) as f32 * SEG_LINE + 8.0 + prof_note.size().y,
+            "sec-validation",
+        );
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, row_y(vs, 0) + 15.0),
+            &cx.t("s-profile"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix_l,
+            row_y(vs, 0),
+            lseg,
+            "profile",
+            &prof,
+            &mut self.s.profile,
+        );
+        painter.galley(
+            pos2(
+                ix_l,
+                row_y(vs, 0) + row + 8.0 + (prof_lines - 1) as f32 * SEG_LINE,
+            ),
+            prof_note,
+            c(p.muted),
+        );
+
         // Right column.
         let ix = rx + 16.0 + lab + 16.0;
         let o = section(ui, rx, top, 4, 0.0, "sec-output");
@@ -2697,6 +2794,7 @@ impl App {
         if self.lang_open {
             self.lang_menu(ui, cx, lr);
         }
+        vs.bottom().max(ocr.bottom()) + 8.0
     }
 
     /// The language list under the Language key: System first, then the 13.
@@ -2917,6 +3015,15 @@ fn group_line(
     );
 }
 
+/// Settings' names for `engine::PROFILES`, in the same order.
+const PROFILE_KEYS: [&str; 5] = [
+    "profile-none",
+    "profile-dict",
+    "profile-edupub",
+    "profile-idx",
+    "profile-preview",
+];
+
 /// Vertical step when a row of segment keys wraps.
 const SEG_LINE: f32 = 38.0;
 
@@ -3010,12 +3117,15 @@ fn main() -> eframe::Result {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ePubLift")
-            .with_inner_size([1120.0, 720.0])
+            .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([980.0, 640.0])
             .with_fullsize_content_view(true)
             .with_titlebar_shown(false)
             .with_title_shown(false),
         centered: true,
+        // The window's last size and place, kept beside settings.toml.
+        persist_window: true,
+        persistence_path: prefs::path().and_then(|p| p.parent().map(|d| d.join("window.ron"))),
         ..Default::default()
     };
     eframe::run_native(
@@ -3033,6 +3143,7 @@ mod tests {
         Some(BookResult {
             index: 0,
             title: title.into(),
+            authors: String::new(),
             epub_version: "3.0".into(),
             size,
             errors,
