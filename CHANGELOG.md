@@ -10,6 +10,11 @@ are tagged with the component they belong to.
 
 ## [Unreleased]
 
+### Fixed (web)
+- **Dutch: Repair and Restore no longer share a name.** Both modes read
+  "Herstellen"; Repair is now "Repareren" in its tab, heading and messages, and
+  Restore keeps "Herstellen".
+
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its
   help has said since 5.0. `docs/usage.md` ("Moving from 6.x to 7.0") lists what
