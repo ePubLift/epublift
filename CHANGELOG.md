@@ -29,6 +29,8 @@ are tagged with the component they belong to.
 - Desktop Validate groups a book's findings by kind with a count (×56), and a
   book's full report (filter, every place, save as JSON or text) opens from
   "All findings" or a double-click.
+- Desktop Validate's counters filter the book list, a search finds a title or
+  file, and the column headers sort it.
 
 ### Changed (CLI, breaking: the next CLI release is a major)
 - **The command line now meets all of veripublica conventions v0.7**, as its

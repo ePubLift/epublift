@@ -137,3 +137,7 @@ filter-errors = Hatalar
 filter-warnings = Uyarılar
 report-saved = Rapor { $file } olarak kaydedildi
 more-kinds = + { $n } tür daha
+
+## Table
+search-hint = Başlık ya da dosya ara
+shown = { $total } kitaptan { $shown } tanesi gösteriliyor

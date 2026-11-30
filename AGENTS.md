@@ -156,6 +156,10 @@ system.
 - Inter (SIL OFL 1.1, `assets/fonts/`) is embedded; scripts it lacks (CJK) come
   from the system's fonts on demand.
 - The palette test holds every text colour to WCAG AA on both themes.
+- Validate's counter tiles filter the table (valid, warnings, errors; Books
+  shows all), a search matches title or file name, and a column header sorts
+  (first click: errors first, A to Z, most first; second click reverses).
+  Text sorts with marked letters beside their base letter (Ş with S).
 - Validate shows a book's findings by kind (same id and rule: over 562 books a
   median of 8 findings is 1 kind, the most is 7), three in the detail panel;
   "All findings" or a double-click opens the book's report with a filter and
@@ -169,7 +173,8 @@ system.
   start and prints timings, `SPIKE_EXIT=1` quits after it, `SPIKE_SHOT=<png>`
   saves a screenshot, `SPIKE_MODE`, `SPIKE_THEME`, `SPIKE_SELECT`, `SPIKE_META`,
   `SPIKE_LANG` set the start state, `SPIKE_SAVE_TITLE` saves a title change, `SPIKE_REPORT=<i>` (with
-  `SPIKE_OPEN_ALL=1`) opens a book's report, `SPIKE_FIT=1` reports rows of keys that
+  `SPIKE_OPEN_ALL=1`) opens a book's report, `SPIKE_SHOW`, `SPIKE_SORT`
+  (`<col>` or `<col>r`) and `SPIKE_QUERY` set the table, `SPIKE_FIT=1` reports rows of keys that
   wrap.
 
 ## Limits

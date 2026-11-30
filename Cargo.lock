@@ -1785,6 +1785,7 @@ dependencies = [
  "sys-locale",
  "toml",
  "unic-langid",
+ "unicode-normalization",
  "zip",
 ]
 

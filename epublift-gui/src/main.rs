@@ -73,6 +73,12 @@ struct Validate {
     /// Report groups opened to show every place.
     open: std::collections::HashSet<usize>,
     report_msg: Option<(Lamp, String)>,
+    /// Counter tile used as a filter: 0 all, 1 valid, 2 warnings, 3 errors.
+    show: usize,
+    /// Sorted column and whether its natural order is reversed.
+    sort: Option<(usize, bool)>,
+    /// Title / file search.
+    query: String,
 }
 
 struct Stats {
@@ -158,6 +164,9 @@ impl App {
                 filter: 0,
                 open: Default::default(),
                 report_msg: None,
+                show: 0,
+                sort: None,
+                query: String::new(),
             },
             meta: None,
             meta_path: None,
@@ -214,6 +223,20 @@ impl App {
         app.pending_report = std::env::var("SPIKE_REPORT")
             .ok()
             .and_then(|v| v.parse().ok());
+        // SPIKE_SHOW=<tile>, SPIKE_SORT=<col>[r], SPIKE_QUERY=<text>: table state.
+        if let Ok(v) = std::env::var("SPIKE_SHOW")
+            && let Ok(v) = v.parse()
+        {
+            app.v.show = v;
+        }
+        if let Ok(v) = std::env::var("SPIKE_SORT")
+            && let Ok(c) = v.trim_end_matches('r').parse()
+        {
+            app.v.sort = Some((c, v.ends_with('r')));
+        }
+        if let Ok(v) = std::env::var("SPIKE_QUERY") {
+            app.v.query = v;
+        }
         app.saved = app.s.clone();
         app.mode = match std::env::var("SPIKE_MODE").as_deref() {
             Ok("metadata") => Mode::Metadata,
@@ -769,6 +792,16 @@ impl App {
                 vec2(tw, 90.0),
             );
             panel(&painter, p, r);
+            // A tile is also a key: it shows only those books.
+            let tresp = ui
+                .interact(r, ui.scope_id().with(("tile", i)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if tresp.clicked() {
+                self.v.show = i;
+            }
+            if self.v.show == i && i != 0 {
+                painter.rect_stroke(r, 8, Stroke::new(1.5, c(p.accent)), StrokeKind::Inside);
+            }
             let mut lx = r.left() + 14.0;
             if let Some(col) = col {
                 lamp(&painter, pos2(lx + 4.0, r.top() + 20.0), 8.0, c(*col));
@@ -815,8 +848,78 @@ impl App {
             ),
             _ => cx.t("progress-ready"),
         };
+        // Which books the table shows: the tile filter and the search.
+        let q = self.v.query.trim().to_lowercase();
+        let file_of = |i: usize| {
+            self.v.paths[i]
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        let mut order: Vec<usize> = (0..rows.len())
+            .filter(|&i| {
+                let st = rows[i].as_ref().map(|r| r.status);
+                let keep = match self.v.show {
+                    1 => st == Some(Status::Valid),
+                    2 => st == Some(Status::Warnings),
+                    3 => matches!(st, Some(Status::Errors | Status::Unreadable)),
+                    _ => true,
+                };
+                keep && (q.is_empty()
+                    || file_of(i).to_lowercase().contains(&q)
+                    || rows[i]
+                        .as_ref()
+                        .is_some_and(|r| r.title.to_lowercase().contains(&q)))
+            })
+            .collect();
+        if let Some((col, rev)) = self.v.sort {
+            order.sort_by(|&a, &b| {
+                let o = compare(col, &rows[a], &rows[b], &file_of(a), &file_of(b));
+                if rev { o.reverse() } else { o }
+            });
+        }
+        let ptext = if order.len() != total {
+            format!(
+                "{} · {}",
+                cx.ta(
+                    "shown",
+                    &[
+                        ("shown", Arg::N(order.len() as i64)),
+                        ("total", Arg::N(total as i64))
+                    ]
+                ),
+                ptext
+            )
+        } else {
+            ptext
+        };
+        let sr = Rect::from_min_size(pos2(main.left(), py), vec2(260.0, 30.0));
+        well(&painter, p, sr, 6.0, c(p.field));
+        painter.rect_stroke(sr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_center_size(
+                    sr.center(),
+                    vec2(sr.width() - 20.0, 18.0),
+                ))
+                .id_salt("search")
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.v.query)
+                        .frame(egui::Frame::NONE)
+                        .hint_text(cx.t("search-hint"))
+                        .font(cx.f(12.0, Weight::Regular))
+                        .text_color(c(p.ink))
+                        .desired_width(sr.width() - 20.0),
+                );
+            },
+        );
         let ptw = draw::text_width(ui, &ptext, cx.f(11.0, Weight::Regular));
-        let bar = Rect::from_min_size(pos2(main.left(), py), vec2(main.width() - ptw - 12.0, 6.0));
+        let bar = Rect::from_min_size(
+            pos2(sr.right() + 16.0, py + 12.0),
+            vec2(main.right() - ptw - 12.0 - sr.right() - 16.0, 6.0),
+        );
         well(&painter, p, bar, 3.0, c(p.well));
         if total > 0 {
             let fill =
@@ -835,7 +938,7 @@ impl App {
         let detail_h = 118.0;
         let dr = Rect::from_min_max(pos2(main.left(), main.bottom() - detail_h), main.max);
         let tr = Rect::from_min_max(
-            pos2(main.left(), py + 6.0 + 16.0),
+            pos2(main.left(), py + 30.0 + 16.0),
             pos2(main.right(), dr.top() - 16.0),
         );
         panel(&painter, p, tr);
@@ -881,7 +984,47 @@ impl App {
             } else {
                 (x0, Align2::LEFT_CENTER)
             };
-            caps(ui, cx, pos2(x, hy), name, al);
+            let lr = caps(ui, cx, pos2(x, hy), name, al);
+            // A header is a key: first click sorts in its natural order
+            // (errors first, A to Z, most first), the next reverses it.
+            let hit = Rect::from_x_y_ranges(x0..=x1, tr.top()..=tr.top() + 36.0);
+            if ui
+                .interact(hit, ui.scope_id().with(("sort", i)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
+                self.v.sort = match self.v.sort {
+                    Some((c, rev)) if c == i => Some((i, !rev)),
+                    _ => Some((i, false)),
+                };
+            }
+            if let Some((sc, rev)) = self.v.sort
+                && sc == i
+            {
+                // Up when the column reads ascending (A to Z, small to large).
+                let up = natural_ascending(i) != rev;
+                let tx = if right {
+                    lr.left() - 9.0
+                } else {
+                    lr.right() + 9.0
+                };
+                let ctr = pos2(tx, hy);
+                let pts = if up {
+                    vec![
+                        ctr + vec2(-4.0, 2.5),
+                        ctr + vec2(4.0, 2.5),
+                        ctr + vec2(0.0, -3.5),
+                    ]
+                } else {
+                    vec![
+                        ctr + vec2(-4.0, -2.5),
+                        ctr + vec2(4.0, -2.5),
+                        ctr + vec2(0.0, 3.5),
+                    ]
+                };
+                ui.painter()
+                    .add(egui::Shape::convex_polygon(pts, c(p.accent), Stroke::NONE));
+            }
         }
         let body = Rect::from_min_max(
             pos2(tr.left() + 1.0, tr.top() + 36.0),
@@ -899,8 +1042,9 @@ impl App {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .show_rows(ui, row_h, rows.len(), |ui, range| {
-                        for i in range {
+                    .show_rows(ui, row_h, order.len(), |ui, range| {
+                        for li in range {
+                            let i = order[li];
                             let (rr, resp) =
                                 ui.allocate_exact_size(vec2(body.width(), row_h), Sense::click());
                             if resp.clicked() {
@@ -2500,6 +2644,60 @@ impl App {
     }
 }
 
+/// Whether column `col`'s natural order (its first click) reads ascending:
+/// text A to Z yes; status (errors first) and numbers (most first) no.
+fn natural_ascending(col: usize) -> bool {
+    matches!(col, 1..=3)
+}
+
+/// A key that sorts text the way readers expect across languages: letters
+/// with marks next to their base letter (Ş with S, Ü with U, é with e), not
+/// after z as code points would put them; case ignored; dotless ı as i.
+fn sort_key(s: &str) -> String {
+    use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+    s.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .map(|c| if c == 'ı' { 'i' } else { c })
+        .collect()
+}
+
+/// Natural order of two table rows by column; unchecked books go last.
+fn compare(
+    col: usize,
+    a: &Option<BookResult>,
+    b: &Option<BookResult>,
+    fa: &str,
+    fb: &str,
+) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    if col == 2 {
+        return sort_key(fa).cmp(&sort_key(fb));
+    }
+    let (a, b) = match (a, b) {
+        (Some(a), Some(b)) => (a, b),
+        (Some(_), None) => return Ordering::Less,
+        (None, Some(_)) => return Ordering::Greater,
+        (None, None) => return fa.cmp(fb),
+    };
+    let rank = |s: Status| match s {
+        Status::Unreadable => 0,
+        Status::Errors => 1,
+        Status::Warnings => 2,
+        Status::Valid => 3,
+    };
+    match col {
+        0 => rank(a.status)
+            .cmp(&rank(b.status))
+            .then(b.errors.cmp(&a.errors)),
+        1 => sort_key(&a.title).cmp(&sort_key(&b.title)),
+        3 => a.epub_version.cmp(&b.epub_version),
+        4 => b.errors.cmp(&a.errors),
+        5 => b.warnings.cmp(&a.warnings),
+        _ => b.size.cmp(&a.size),
+    }
+}
+
 /// One kind of problem on one line: severity, id, how many, the first message.
 fn group_line(
     painter: &egui::Painter,
@@ -2660,4 +2858,45 @@ fn main() -> eframe::Result {
         opts,
         Box::new(move |cc| Ok(Box::new(App::new(cc, started)))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn book(status: Status, title: &str, errors: usize, size: u64) -> Option<BookResult> {
+        Some(BookResult {
+            index: 0,
+            title: title.into(),
+            epub_version: "3.0".into(),
+            size,
+            errors,
+            warnings: 0,
+            status,
+            findings: vec![],
+            millis: 0.0,
+        })
+    }
+
+    #[test]
+    fn natural_orders() {
+        use std::cmp::Ordering::*;
+        let a = book(Status::Errors, "b", 5, 10);
+        let b = book(Status::Valid, "A", 0, 20);
+        // Status: errors before valid; numbers: most first; text: A to Z.
+        assert_eq!(compare(0, &a, &b, "", ""), Less);
+        assert_eq!(compare(4, &a, &b, "", ""), Less);
+        assert_eq!(compare(6, &a, &b, "", ""), Greater);
+        assert_eq!(compare(1, &a, &b, "", ""), Greater);
+        // Unchecked books go last.
+        assert_eq!(compare(4, &None, &a, "", ""), Greater);
+        assert!(natural_ascending(1) && !natural_ascending(4));
+        // Marked letters sit with their base letter, not after z.
+        let mut t = ["Zebra", "Şato", "Sahil", "Ölmez", "Orhan", "Ilık", "Işık"];
+        t.sort_by_key(|s| sort_key(s));
+        assert_eq!(
+            t,
+            ["Ilık", "Işık", "Ölmez", "Orhan", "Sahil", "Şato", "Zebra"]
+        );
+    }
 }

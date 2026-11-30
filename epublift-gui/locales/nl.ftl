@@ -154,3 +154,7 @@ more-kinds = { $n ->
     [one] + nog { $n } soort
    *[other] + nog { $n } soorten
 }
+
+## Table
+search-hint = Zoek titel of bestand
+shown = { $shown } van { $total } getoond

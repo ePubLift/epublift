@@ -224,7 +224,7 @@ mod tests {
                 let msg = i.bundle.get_message(id).unwrap();
                 let mut errs = vec![];
                 let mut a = FluentArgs::new();
-                for k in ["n", "done", "total", "errors", "warnings"] {
+                for k in ["n", "done", "total", "errors", "warnings", "shown"] {
                     a.set(k, FluentValue::from(3));
                 }
                 for k in [

@@ -153,3 +153,7 @@ more-kinds = { $n ->
     [one] + { $n } weitere Art
    *[other] + { $n } weitere Arten
 }
+
+## Table
+search-hint = Titel oder Datei suchen
+shown = { $shown } von { $total } angezeigt

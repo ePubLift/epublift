@@ -153,3 +153,7 @@ more-kinds = { $n ->
     [one] + altro { $n } tipo
    *[other] + altri { $n } tipi
 }
+
+## Table
+search-hint = Cerca titolo o file
+shown = { $shown } di { $total } mostrati

@@ -135,3 +135,7 @@ filter-errors = 错误
 filter-warnings = 警告
 report-saved = 报告已保存为 { $file }
 more-kinds = + 另外 { $n } 类
+
+## Table
+search-hint = 搜索标题或文件
+shown = 显示 { $shown } / { $total }

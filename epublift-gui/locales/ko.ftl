@@ -135,3 +135,7 @@ filter-errors = 오류
 filter-warnings = 경고
 report-saved = 보고서를 { $file }(으)로 저장했습니다
 more-kinds = + { $n }종류 더
+
+## Table
+search-hint = 제목이나 파일 검색
+shown = { $total }권 중 { $shown }권 표시

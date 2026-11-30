@@ -135,3 +135,7 @@ filter-errors = エラー
 filter-warnings = 警告
 report-saved = レポートを { $file } として保存しました
 more-kinds = + ほか { $n } 種類
+
+## Table
+search-hint = タイトルやファイル名で検索
+shown = { $total } 冊中 { $shown } 冊を表示
