@@ -5,23 +5,46 @@ All notable changes to **epublift** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The CLI and the web service version independently (`cli-v*` / `web-v*`); entries
-are tagged with the component they belong to.
+The CLI, the web service and the desktop app version independently (`cli-v*` /
+`web-v*` / `gui-v*`); entries are tagged with the component they belong to.
 
 ## [Unreleased]
 
-### Changed (web)
-- **The modes follow the workflow: Validate, Metadata, Repair, Optimize**, then
-  Archive, Restore and **Create EPUB** (was "Import": it makes a new EPUB from a
-  PDF or Markdown) and Smart Import. The intro lists the steps in that order.
+### Changed (CLI, breaking: the next CLI release is a major)
+- **The command line now meets all of veripublica conventions v0.7**, as its
+  help has said since 5.0. `docs/usage.md` ("Moving from 6.x to 7.0") lists what
+  scripts notice.
+- The upgrade's and `meta enrich`'s progress (`[*]`) and warnings go to stderr;
+  stdout carries the result only.
+- `repair` without a terminal, on a book with a fix that needs a decision,
+  stops before writing and exits 2, naming `--yes`. It used to skip the fix and
+  exit 1, which looked like an ordinary result. Books whose fixes are all safe
+  are repaired as before.
+- `repair --dry-run` and `meta enrich --dry-run` exit 1 when the real run would
+  change something, and refuse an existing output without `-f` as the real
+  run does.
+- A value outside its set is refused (exit 2) with the values listed and a
+  pointer to `--help`: `--quality 0` or `101` is no longer corrected to 1 or
+  100, and an unknown `check --profile` is no longer ignored. `--provider` is
+  checked before the lookup starts; `google-books` and `googlebooks` are gone
+  (use `google`).
+- The token after a value-taking option is always its value: `-i -x.epub`
+  names the file `-x.epub`. `--` is ignored instead of ending the options.
+- A second `-i` says how many inputs were expected and given.
+- `--ascii`'s help names `--report`, not the removed `-r`. The crate now
+  includes `AGENTS.md`.
 
-### Fixed (web)
-- **Dutch: Repair and Restore no longer share a name.** Both modes read
-  "Herstellen"; Repair is now "Repareren" in its tab, heading and messages, and
-  Restore keeps "Herstellen".
+## [gui-v0.1.0] - 2026-12-01
 
-### Added (desktop app, unreleased)
-- **`epublift-gui`, the desktop app**, joins the workspace: egui over the same
+A first test build of the desktop app, for **macOS 11 or later** (Apple Silicon
+and Intel in one app). It is not signed with an Apple Developer ID, so macOS
+asks before the first start: right-click `ePubLift.app` and choose **Open**; on
+macOS 15 and later, open **System Settings › Privacy & Security** and choose
+**Open Anyway**. Books are never uploaded and never changed in place: every
+result is written as a new file.
+
+### Added (desktop app, first test pre-release, macOS)
+- **`epublift-gui`, the desktop app**: egui over the same
   library, offline. Validate checks a folder or files on all cores but two,
   Metadata reads and edits a book's metadata, Settings holds theme, text size,
   updates, output and processing choices. Light and dark themes follow the
@@ -53,29 +76,17 @@ are tagged with the component they belong to.
   off, finds books added, changed, renamed or removed (on start and when you
   come back to the window) and checks only those, and says what it found.
 
-### Changed (CLI, breaking: the next CLI release is a major)
-- **The command line now meets all of veripublica conventions v0.7**, as its
-  help has said since 5.0. `docs/usage.md` ("Moving from 6.x to 7.0") lists what
-  scripts notice.
-- The upgrade's and `meta enrich`'s progress (`[*]`) and warnings go to stderr;
-  stdout carries the result only.
-- `repair` without a terminal, on a book with a fix that needs a decision,
-  stops before writing and exits 2, naming `--yes`. It used to skip the fix and
-  exit 1, which looked like an ordinary result. Books whose fixes are all safe
-  are repaired as before.
-- `repair --dry-run` and `meta enrich --dry-run` exit 1 when the real run would
-  change something, and refuse an existing output without `-f` as the real
-  run does.
-- A value outside its set is refused (exit 2) with the values listed and a
-  pointer to `--help`: `--quality 0` or `101` is no longer corrected to 1 or
-  100, and an unknown `check --profile` is no longer ignored. `--provider` is
-  checked before the lookup starts; `google-books` and `googlebooks` are gone
-  (use `google`).
-- The token after a value-taking option is always its value: `-i -x.epub`
-  names the file `-x.epub`. `--` is ignored instead of ending the options.
-- A second `-i` says how many inputs were expected and given.
-- `--ascii`'s help names `--report`, not the removed `-r`. The crate now
-  includes `AGENTS.md`.
+## [web-v1.40.0] - 2026-12-01
+
+### Changed (web)
+- **The modes follow the workflow: Validate, Metadata, Repair, Optimize**, then
+  Archive, Restore and **Create EPUB** (was "Import": it makes a new EPUB from a
+  PDF or Markdown) and Smart Import. The intro lists the steps in that order.
+
+### Fixed (web)
+- **Dutch: Repair and Restore no longer share a name.** Both modes read
+  "Herstellen"; Repair is now "Repareren" in its tab, heading and messages, and
+  Restore keeps "Herstellen".
 
 ## [cli-v6.1.0] - 2026-11-30
 

@@ -11,8 +11,8 @@ workspace holds three components, each with its own version:
 
 - the CLI `epublift` and its library (root crate), tags `cli-vX.Y.Z`;
 - the web service `epublift-web` (Axum, `epublift-web/`), tags `web-vX.Y.Z`;
-- the desktop app `epublift-gui` (egui, `epublift-gui/`), in development: not
-  released, no tag yet.
+- the desktop app `epublift-gui` (egui, `epublift-gui/`), in development: test
+  pre-releases `gui-vX.Y.Z`, macOS only for now.
 
 A hosted instance runs at <https://epublift.itpax.net>. The image is
 `ghcr.io/epublift/epublift-web` (amd64, arm64).
@@ -294,6 +294,9 @@ Released from `main` by annotated tag. `cli-vX.Y.Z` fires `release.yml`: a GitHu
 Release with five targets, `.deb`, `.rpm` and `.sha256` files. `web-vX.Y.Z` fires
 `docker.yml`: the image, and a GitHub Release not marked latest. Both take their
 notes from the `CHANGELOG.md` section whose heading contains the exact tag.
+`gui-vX.Y.Z` fires no workflow yet: the macOS app is built locally (a
+universal `ePubLift.app`, unsigned) and attached to a GitHub pre-release not
+marked latest, with that version's `CHANGELOG.md` section as its notes.
 
 ## Licence
 
