@@ -80,7 +80,6 @@ cal-months = enero febrero marzo abril mayo junio julio agosto septiembre octubr
 cal-weekdays = lu ma mi ju vi sá do
 date-day = { $dd }/{ $mm }/{ $y }
 date-month = { $month } de { $y }
-date-clear = Borrar
 date-none = Sin indicar
 date-year = Solo el año
 f-publisher = Editorial
@@ -88,6 +87,7 @@ f-isbn = ISBN
 f-identifier = Identificador
 f-subjects = Materias
 f-description = Descripción
+desc-rich-note = Se muestra como texto plano: si la editas se quitan cursivas, negritas y enlaces
 fill-gaps = Completar desde Open Library
 missing = { $n ->
     [one] Falta { $n } campo

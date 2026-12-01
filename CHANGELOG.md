@@ -57,10 +57,17 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   tag, searchable by tag, own or English name; a well-formed tag not in the
   list can be typed and used, and a value the book holds is kept until changed.
 - Metadata: Published shows day, month and year in the UI language and opens a
-  calendar (month steps, the year typed, "Year only", "Clear"); a picked day is
-  written `YYYY-MM-DD`.
+  calendar (month steps, the year typed, "Year only"); a picked day is written
+  `YYYY-MM-DD`.
 - Settings: Rose and Gold themes, light aluminium anodised rose gold and
   champagne gold.
+- Metadata: the description is shown and edited as plain text (paragraphs,
+  line breaks; tags dropped, `&amp;` and the like decoded). Unedited, the
+  book's own description stays as it is; edited, it is written the way the
+  book had it: HTML paragraphs (`<p>`) when it was HTML, as Calibre writes it,
+  plain text otherwise. A description with italic, bold or links says that an
+  edit removes them. On our shelf 290 of 357 descriptions are HTML, 30 of them
+  with such formatting.
 
 ### Fixed (desktop app)
 - Text copied in another app can be pasted into every field (the system

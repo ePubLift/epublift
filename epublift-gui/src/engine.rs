@@ -460,7 +460,12 @@ pub struct MetaForm {
     /// What Save does with the unique identifier.
     pub uid: UidChoice,
     pub subjects: String,
+    /// The description as plain text (see `epublift::description`).
     pub description: String,
+    /// The book's own description, as stored: what an edit is written like.
+    pub description_raw: String,
+    /// The stored description has italic, bold, links …: lost if edited.
+    pub description_rich: bool,
     /// Encoded cover (JPEG/PNG) for display, and its label.
     pub cover: Option<Vec<u8>>,
     pub cover_label: String,
@@ -511,7 +516,7 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
         Ok(Some(c)) => {
             let label = format!(
                 "{} · {} · {} KB",
-                c.path.rsplit('/').next().unwrap_or(&c.path),
+                short_name(c.path.rsplit('/').next().unwrap_or(&c.path), 28),
                 match (c.width, c.height) {
                     (Some(w), Some(h)) => format!("{w} × {h}"),
                     _ => "?".into(),
@@ -550,7 +555,11 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
         identifiers,
         uid: UidChoice::Keep,
         subjects: m.subjects.join("; "),
-        description: m.description.clone().unwrap_or_default(),
+        description: epublift::description::to_plain(m.description.as_deref().unwrap_or("")),
+        description_raw: m.description.clone().unwrap_or_default(),
+        description_rich: epublift::description::has_formatting(
+            m.description.as_deref().unwrap_or(""),
+        ),
         cover,
         cover_label,
     })
@@ -625,7 +634,9 @@ pub fn update_from(
         language: changed(&orig.language, &now.language),
         publisher: changed(&orig.publisher, &now.publisher),
         date: changed(&orig.date, &now.date),
-        description: changed(&orig.description, &now.description),
+        // Written the way the book had it: HTML paragraphs or plain text.
+        description: changed(&orig.description, &now.description)
+            .map(|v| epublift::description::for_book(&orig.description_raw, &v)),
         subjects: changed_list(&orig.subjects, &now.subjects),
         unique_identifier: match &now.uid {
             UidChoice::Keep => None,
@@ -746,6 +757,27 @@ fn temp_for(input: &Path) -> PathBuf {
         .map(|n| dir.join(format!(".{name}.epublift-{n}.tmp.epub")))
         .find(|p| !p.exists())
         .expect("a free name")
+}
+
+/// A file name of at most `max` characters for a label: a longer one keeps
+/// its start and its extension around an ellipsis (`a-very-lo…cover.jpg`).
+pub fn short_name(name: &str, max: usize) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= max || max < 8 {
+        return name.to_string();
+    }
+    let ext = name
+        .rfind('.')
+        .map(|i| name[i..].chars().count())
+        .filter(|&n| n <= 5)
+        .unwrap_or(0);
+    // The tail: the extension and a few characters before it.
+    let tail = (ext + 5).min(max / 2);
+    let head = max - 1 - tail;
+    let mut out: String = chars[..head].iter().collect();
+    out.push('…');
+    out.extend(&chars[chars.len() - tail..]);
+    out
 }
 
 /// Decode an encoded image to straight RGBA8 (for frameworks that want pixels).
@@ -1225,6 +1257,46 @@ mod tests {
         );
         assert!(matches!(r, Err(SaveError::BadCover(_))));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn long_file_names_keep_start_and_extension() {
+        assert_eq!(short_name("cover.jpg", 28), "cover.jpg");
+        let s = short_name(
+            "Ahmet Hamdi Tanpınar - Saatleri Ayarlama Enstitüsü (kapak).jpg",
+            28,
+        );
+        assert_eq!(s.chars().count(), 28);
+        assert!(s.starts_with("Ahmet Hamdi") && s.ends_with(".jpg"), "{s}");
+        assert!(s.contains('…'));
+    }
+
+    #[test]
+    fn an_edited_description_is_written_the_way_the_book_had_it() {
+        let html = MetaForm {
+            description: "Old.".into(),
+            description_raw: "<div><p>Old.</p></div>".into(),
+            ..Default::default()
+        };
+        // Unchanged: nothing written, the book's HTML stays.
+        assert_eq!(update_from(&html, &html).unwrap().description, None);
+        let mut now = html.clone();
+        now.description = "New & better.\n\nSecond.".into();
+        assert_eq!(
+            update_from(&html, &now).unwrap().description.as_deref(),
+            Some("<p>New &amp; better.</p><p>Second.</p>")
+        );
+        let plain = MetaForm {
+            description: "Old.".into(),
+            description_raw: "Old.".into(),
+            ..Default::default()
+        };
+        let mut now = plain.clone();
+        now.description = "New & better.".into();
+        assert_eq!(
+            update_from(&plain, &now).unwrap().description.as_deref(),
+            Some("New & better.")
+        );
     }
 
     #[test]

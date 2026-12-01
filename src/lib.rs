@@ -20,6 +20,7 @@
 //! build [`Options`], call [`convert`], and inspect the returned [`Report`].
 
 pub mod cover;
+pub mod description;
 #[cfg(feature = "metadata")]
 pub mod enrich;
 #[cfg(feature = "archival")]

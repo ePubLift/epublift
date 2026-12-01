@@ -84,7 +84,6 @@ cal-months = styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesi
 cal-weekdays = pn wt śr cz pt so nd
 date-day = { $dd }.{ $mm }.{ $y }
 date-month = { $month } { $y }
-date-clear = Wyczyść
 date-none = Nie podano
 date-year = Tylko rok
 f-publisher = Wydawca
@@ -92,6 +91,7 @@ f-isbn = ISBN
 f-identifier = Identyfikator
 f-subjects = Tematy
 f-description = Opis
+desc-rich-note = Pokazany jako zwykły tekst: po edycji kursywa, pogrubienie i linki znikną
 fill-gaps = Uzupełnij z Open Library
 missing = { $n ->
     [one] Brakuje { $n } pola

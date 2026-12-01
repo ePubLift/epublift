@@ -82,7 +82,6 @@ cal-months = January February March April May June July August September October
 cal-weekdays = Mo Tu We Th Fr Sa Su
 date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
-date-clear = Clear
 date-none = Not set
 date-year = Year only
 f-publisher = Publisher
@@ -90,6 +89,7 @@ f-isbn = ISBN
 f-identifier = Identifier
 f-subjects = Subjects
 f-description = Description
+desc-rich-note = Shown as plain text: italic, bold and links are removed if you edit it
 fill-gaps = Fill gaps from Open Library
 missing = { $n ->
     [one] { $n } field missing

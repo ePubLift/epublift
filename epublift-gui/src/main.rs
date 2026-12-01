@@ -647,7 +647,7 @@ impl App {
                 let label = i.ta(
                     "cover-new",
                     &[
-                        ("file", Arg::S(&name)),
+                        ("file", Arg::S(&engine::short_name(&name, 28))),
                         ("kb", Arg::S(&(bytes.len() / 1024).to_string())),
                     ],
                 );
@@ -2380,12 +2380,14 @@ impl App {
                 c(p.muted),
             );
         }
-        painter.text(
+        // Never wider than the cover's column.
+        draw::text_clip(
+            &painter,
             pos2(cr.left(), cr.bottom() + 18.0),
-            Align2::LEFT_CENTER,
             new_cover_label.as_deref().unwrap_or(&m.cover_label),
             cx.f(11.0, Weight::Regular),
             c(p.muted),
+            cr.width(),
         );
         let lrc = cx.t("replace-cover");
         let rw = key_w(ui, cx, &lrc, 14.0, false);
@@ -2736,6 +2738,21 @@ impl App {
             false,
             true,
         );
+        // The book's description has italic, bold, links …: the form shows
+        // it as plain text, and an edit writes it so. Amber once edited.
+        if m.description_rich {
+            let edited = self
+                .meta_orig
+                .as_ref()
+                .is_some_and(|o| o.description.trim() != m.description.trim());
+            let g = painter.layout_job(egui::text::LayoutJob::simple(
+                cx.t("desc-rich-note"),
+                cx.f(10.0, Weight::Regular),
+                if edited { c(p.warn_text) } else { c(p.muted) },
+                x_i1 - x_l1 - gap,
+            ));
+            painter.galley(pos2(x_l1, yy + 36.0), g, c(p.muted));
+        }
 
         // Bottom row.
         let by = main.bottom() - 36.0;
@@ -2900,8 +2917,9 @@ impl App {
     }
 
     /// The Published calendar: month and year (typed) with steps, a month
-    /// grid, then "Year only" and "Clear". A picked day is written
-    /// `YYYY-MM-DD`; nothing changes until something is picked.
+    /// grid, then "Year only" (no "Clear": an emptied field is not a
+    /// change). A picked day is written `YYYY-MM-DD`; nothing changes until
+    /// something is picked.
     fn date_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
         let p = cx.p;
         let Some(m) = self.meta.as_ref() else {
@@ -3121,24 +3139,6 @@ impl App {
                 .clicked()
                 {
                     picked = Some(format!("{:04}", view.0));
-                }
-                let lc = cx.t("date-clear");
-                let cw = key_w(ui, cx, &lc, 12.0, false);
-                let cr = Rect::from_min_size(pos2(x0 + grid_w - cw, y), vec2(cw, 30.0));
-                if key(
-                    ui,
-                    cx,
-                    cr,
-                    "cal-clear",
-                    &lc,
-                    KeyKind::Plain,
-                    false,
-                    Lead::None,
-                    false,
-                )
-                .clicked()
-                {
-                    picked = Some(String::new());
                 }
             })
             .response;

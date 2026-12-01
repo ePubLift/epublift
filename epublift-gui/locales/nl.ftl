@@ -81,7 +81,6 @@ cal-months = januari februari maart april mei juni juli augustus september oktob
 cal-weekdays = ma di wo do vr za zo
 date-day = { $dd }-{ $mm }-{ $y }
 date-month = { $month } { $y }
-date-clear = Wissen
 date-none = Niet opgegeven
 date-year = Alleen jaar
 f-publisher = Uitgever
@@ -89,6 +88,7 @@ f-isbn = ISBN
 f-identifier = Identificatie
 f-subjects = Onderwerpen
 f-description = Beschrijving
+desc-rich-note = Getoond als platte tekst: bij bewerken verdwijnen cursief, vet en links
 fill-gaps = Aanvullen uit Open Library
 missing = { $n ->
     [one] { $n } veld ontbreekt
