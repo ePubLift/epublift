@@ -1,0 +1,88 @@
+//! A result waiting for the user's decision (Repair's and Optimize's preview):
+//! a file in the system's temporary folder, deleted when it is dropped
+//! (Cancel, another book opened, the app closed), or moved into place by
+//! [`TempBook::save`].
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[derive(Debug)]
+pub struct TempBook {
+    path: Option<PathBuf>,
+}
+
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+impl TempBook {
+    /// A fresh path in the temporary folder; nothing is created yet.
+    pub fn new() -> Self {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("epublift-preview-{}-{n}.epub", std::process::id()));
+        TempBook { path: Some(path) }
+    }
+
+    pub fn path(&self) -> &Path {
+        self.path.as_deref().expect("not saved yet")
+    }
+
+    /// Put the preview at `dest` (a new file or the book itself), whole or not
+    /// at all: renamed, or, across disks, copied beside `dest` and renamed.
+    pub fn save(mut self, dest: &Path) -> Result<(), String> {
+        let src = self.path.take().expect("not saved yet");
+        if std::fs::rename(&src, dest).is_ok() {
+            return Ok(());
+        }
+        let name = dest
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let dir = dest.parent().map(Path::to_path_buf).unwrap_or_default();
+        let beside = (1..)
+            .map(|n| dir.join(format!(".{name}.epublift-{n}.tmp.epub")))
+            .find(|p| !p.exists())
+            .expect("a free name");
+        let r = std::fs::copy(&src, &beside)
+            .and_then(|_| std::fs::rename(&beside, dest))
+            .map_err(|e| e.to_string());
+        if r.is_err() {
+            let _ = std::fs::remove_file(&beside);
+        }
+        let _ = std::fs::remove_file(&src);
+        r
+    }
+}
+
+impl Drop for TempBook {
+    fn drop(&mut self) {
+        if let Some(p) = &self.path {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dropped_is_deleted_saved_is_moved() {
+        let t = TempBook::new();
+        let p = t.path().to_path_buf();
+        std::fs::write(&p, b"x").unwrap();
+        drop(t);
+        assert!(!p.exists());
+
+        let d = std::env::temp_dir().join(format!("epublift-gui-temp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let t = TempBook::new();
+        let p = t.path().to_path_buf();
+        std::fs::write(&p, b"book").unwrap();
+        let dest = d.join("out.epub");
+        t.save(&dest).unwrap();
+        assert!(!p.exists());
+        assert_eq!(std::fs::read(&dest).unwrap(), b"book");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+}

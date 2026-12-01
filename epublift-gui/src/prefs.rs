@@ -21,7 +21,12 @@ pub struct Prefs {
     /// The folder "This folder" writes to; empty until one is chosen.
     pub out_dir: String,
     pub target: usize,
-    pub keep_images: bool,
+    /// Optimize's images: 0 as they are, 1 WebP, 2 JPEG XL (3.4 only).
+    pub images: usize,
+    /// Optimize's image quality, when images are converted.
+    pub quality: u8,
+    /// Optimize writes: 0 a copy (the original kept), 1 over the original.
+    pub optimize_save: usize,
     pub open_library: bool,
     pub google_books: bool,
     pub cores: usize,
@@ -45,7 +50,9 @@ impl Default for Prefs {
             save_to: 0,
             out_dir: String::new(),
             target: 0,
-            keep_images: true,
+            images: 0,
+            quality: 80,
+            optimize_save: 0,
             open_library: true,
             google_books: true,
             cores: crate::engine::default_workers(),
@@ -78,6 +85,15 @@ impl Prefs {
         }
         if self.repair_save > 1 {
             self.repair_save = d.repair_save;
+        }
+        if self.optimize_save > 1 {
+            self.optimize_save = d.optimize_save;
+        }
+        if self.images > 2 {
+            self.images = d.images;
+        }
+        if !(1..=100).contains(&self.quality) {
+            self.quality = d.quality;
         }
         if self.profile >= crate::engine::PROFILES.len() {
             self.profile = d.profile;
@@ -160,6 +176,6 @@ mod tests {
     fn missing_keys_take_defaults() {
         let p: Prefs = toml::from_str("size = 2").unwrap();
         assert_eq!(p.size, 2);
-        assert!(p.keep_images);
+        assert_eq!(p.images, 0);
     }
 }

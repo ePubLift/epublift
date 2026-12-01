@@ -520,11 +520,21 @@ fn read_entries<R: io::Read + io::Seek>(zip: &mut ZipArchive<R>) -> Result<cover
     Ok(entries)
 }
 
+/// How every EPUB entry but `mimetype` is written: deflated at the strongest
+/// level. The default level made an upgraded book grow even when nothing in it
+/// changed (fonts and text re-deflated less tightly than Calibre had them);
+/// level 9 makes such files smaller than the original instead.
+pub(crate) fn deflated_options() -> SimpleFileOptions {
+    SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .compression_level(Some(9))
+}
+
 /// Zip `entries` as an EPUB: `mimetype` first and stored, the rest deflated.
 fn zip_entries(entries: &cover::Entries) -> Result<Vec<u8>> {
     let mut writer = ZipWriter::new(io::Cursor::new(Vec::new()));
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let deflated = deflated_options();
     let mimetype = entries
         .iter()
         .find(|(n, _)| n == "mimetype")
@@ -959,7 +969,7 @@ fn repackage_epub(temp_dir: &Path, output: &Path, names: &EntryNames) -> Result<
     let mut zip = ZipWriter::new(file);
 
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let deflated = deflated_options();
 
     // 1. mimetype first, uncompressed.
     let mimetype_path = temp_dir.join("mimetype");
@@ -1061,7 +1071,7 @@ pub fn decode_zstd_epub(input: &Path, output: &Path) -> Result<()> {
     let file = File::create(output)?;
     let mut zip = ZipWriter::new(file);
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let deflated = deflated_options();
 
     for entry in &entries {
         let opts = if entry.name == "mimetype" {

@@ -11,8 +11,10 @@ mod engine;
 mod i18n;
 mod langtags;
 mod library;
+mod optimize;
 mod prefs;
 mod repair;
+mod temp;
 
 use crate::engine::{BookResult, MetaForm, Palette, Status};
 use draw::{Ctx, KeyKind, Lead, Weight, c, caps, caps_w, key, key_w, lamp, lcd, panel, ring, well};
@@ -62,15 +64,53 @@ struct RepState {
     done: Option<repair::Done>,
     /// The counts of the book as opened, kept across "Find more fixes".
     first: Option<repair::Counts>,
-    /// `path` is the copy this session wrote: a further round replaces it.
+    /// `path` is the copy this session saved: a further Save replaces it.
     own_copy: bool,
+    /// The repaired book waiting for Save or Cancel; further rounds of fixes
+    /// work on it.
+    temp: Option<temp::TempBook>,
+    /// Where Save put it, or why it could not.
+    saved: Option<Result<PathBuf, String>>,
     job: Option<std::sync::mpsc::Receiver<RepJob>>,
     err: Option<String>,
 }
 
+impl RepState {
+    /// The book the next plan or round of fixes works on: the unsaved repair
+    /// when there is one, else the book on disk.
+    fn work(&self) -> Option<PathBuf> {
+        self.temp
+            .as_ref()
+            .map(|t| t.path().to_path_buf())
+            .or_else(|| self.path.clone())
+    }
+}
+
+/// Optimize's state for the open book.
+#[derive(Default)]
+struct OptState {
+    path: Option<PathBuf>,
+    /// The book as validated before anything is done to it.
+    check: Option<BookResult>,
+    /// The preview: what the optimized book would be, or why there is none.
+    done: Option<Result<optimize::Preview, optimize::Fail>>,
+    /// The optimized book waiting for Save or Cancel, and the choice it was
+    /// made with (Settings may change meanwhile).
+    temp: Option<temp::TempBook>,
+    choice: Option<optimize::Choice>,
+    /// Where Save put it, or why it could not.
+    saved: Option<Result<PathBuf, String>>,
+    job: Option<std::sync::mpsc::Receiver<OptJob>>,
+}
+
+enum OptJob {
+    Checked(Box<BookResult>),
+    Done(Result<(optimize::Preview, temp::TempBook), optimize::Fail>),
+}
+
 enum RepJob {
     Planned(Result<repair::Plan, String>),
-    Applied(Result<repair::Done, String>),
+    Applied(Result<(repair::Done, Option<temp::TempBook>), String>),
 }
 
 /// A status lamp's colour.
@@ -112,6 +152,7 @@ enum RowAct {
     Report,
     Metadata,
     Repair,
+    Optimize,
 }
 
 struct Validate {
@@ -196,7 +237,14 @@ struct App {
     rep: RepState,
     /// Started with a SPIKE_ switch: settings are never saved.
     measuring: bool,
-    /// The Validate selection Repair and Metadata last took (see the menu).
+    /// Optimize: the open book, its check and the outcome.
+    opt: OptState,
+    optimize_input: Option<PathBuf>,
+    /// SPIKE_OPTIMIZE_RUN=1: optimize a valid book once checked (measurement).
+    opt_auto: bool,
+    opt_run_pending: bool,
+    /// The Validate selection Repair, Metadata and Optimize last took.
+    opt_pick: Option<PathBuf>,
     rep_pick: Option<PathBuf>,
     meta_pick: Option<PathBuf>,
     /// Books another mode just wrote (a repaired copy, a saved one): Validate
@@ -306,6 +354,11 @@ impl App {
             rep: RepState::default(),
             written: Vec::new(),
             rep_pick: None,
+            opt: OptState::default(),
+            optimize_input: None,
+            opt_auto: std::env::var_os("SPIKE_OPTIMIZE_RUN").is_some(),
+            opt_run_pending: false,
+            opt_pick: None,
             meta_pick: None,
             measuring: std::env::vars_os().any(|(k, _)| k.to_string_lossy().starts_with("SPIKE_")),
             rep_auto_apply: std::env::var_os("SPIKE_REPAIR_APPLY").is_some(),
@@ -393,6 +446,10 @@ impl App {
             app.open_library(PathBuf::from(d), &cc.egui_ctx, None);
             app.s.last_folder = keep;
         }
+        // SPIKE_OPTIMIZE=<book>: open Optimize on it (measurement).
+        if let Some(b) = std::env::var_os("SPIKE_OPTIMIZE") {
+            app.optimize_input = Some(PathBuf::from(b));
+        }
         // SPIKE_REPAIR=<book>: open Repair on it (measurement).
         if let Some(b) = std::env::var_os("SPIKE_REPAIR") {
             app.repair_input = Some(PathBuf::from(b));
@@ -401,6 +458,7 @@ impl App {
             Ok("metadata") => Mode::Metadata,
             Ok("settings") => Mode::Settings,
             Ok("repair") => Mode::Repair,
+            Ok("optimize") => Mode::Optimize,
             _ => Mode::Validate,
         };
         app
@@ -837,6 +895,12 @@ impl eframe::App for App {
         false
     }
 
+    /// Unsaved previews (Repair, Optimize) are deleted when the app closes.
+    fn on_exit(&mut self) {
+        self.rep.temp = None;
+        self.opt.temp = None;
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let t0 = Instant::now();
         let ctx = ui.ctx().clone();
@@ -897,6 +961,8 @@ impl eframe::App for App {
             self.open_meta(dropped[0].clone());
         } else if self.mode == Mode::Repair && one_epub {
             self.repair_input = Some(dropped[0].clone());
+        } else if self.mode == Mode::Optimize && one_epub {
+            self.optimize_input = Some(dropped[0].clone());
         } else if let Some(first) = dropped.first() {
             if first.is_dir() {
                 self.load_folder(first.clone(), &ctx);
@@ -967,6 +1033,7 @@ impl eframe::App for App {
             Mode::Validate => self.validate_screen(ui, &cx, main),
             Mode::Metadata => self.meta_screen(ui, &cx, main),
             Mode::Repair => self.repair_screen(ui, &cx, main),
+            Mode::Optimize => self.optimize_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
             _ => {
                 painter.text(
@@ -1044,6 +1111,9 @@ impl eframe::App for App {
                 || self.v.shared.lock().unwrap().finished_at.is_some())
                 && self.rep.job.is_none()
                 && self.repair_input.is_none()
+                && self.opt.job.is_none()
+                && self.optimize_input.is_none()
+                && !self.opt_run_pending
                 && !self.rep_auto_apply
                 && !self.rep_apply_pending
                 && self.v.shared.lock().unwrap().rechecking.is_empty();
@@ -1165,6 +1235,13 @@ impl App {
                     {
                         self.rep_pick = Some(pick.clone());
                         self.repair_input = Some(pick.clone());
+                    }
+                    if *m == Mode::Optimize
+                        && self.opt.job.is_none()
+                        && takes_selection(&pick, self.opt.path.as_ref(), self.opt_pick.as_ref())
+                    {
+                        self.opt_pick = Some(pick.clone());
+                        self.optimize_input = Some(pick.clone());
                     }
                     if *m == Mode::Metadata
                         && !self.meta_dirty()
@@ -1759,6 +1836,7 @@ impl App {
                                 }
                                 item(ui, cx.t("open-in-metadata"), RowAct::Metadata);
                                 item(ui, cx.t("open-in-repair"), RowAct::Repair);
+                                item(ui, cx.t("open-in-optimize"), RowAct::Optimize);
                             });
                             let painter = ui.painter();
                             painter.hline(
@@ -1876,6 +1954,10 @@ impl App {
                     self.go_to(Mode::Repair, i);
                     return;
                 }
+                RowAct::Optimize => {
+                    self.go_to(Mode::Optimize, i);
+                    return;
+                }
             }
         }
 
@@ -1884,9 +1966,10 @@ impl App {
         let sel = self.v.selected.and_then(|i| rows.get(i).cloned().flatten());
         // The next step: Metadata first for a book with errors and gaps in
         // its metadata (repair cannot supply what is missing), else Repair.
-        let next = sel.as_ref().and_then(next_step);
+        let next = sel.as_ref().and_then(next_key);
         let lr = cx.t(match next {
             Some(Mode::Metadata) => "open-in-metadata",
+            Some(Mode::Optimize) => "open-in-optimize",
             _ => "open-in-repair",
         });
         let rw = key_w(ui, cx, &lr, 14.0, false);
@@ -2034,6 +2117,9 @@ impl App {
         if m == Mode::Metadata {
             self.meta_pick = Some(path.clone());
             self.open_meta(path);
+        } else if m == Mode::Optimize {
+            self.opt_pick = Some(path.clone());
+            self.optimize_input = Some(path);
         } else {
             self.rep_pick = Some(path.clone());
             self.repair_input = Some(path);
@@ -2163,9 +2249,10 @@ impl App {
             false,
         )
         .clicked();
-        let next = next_step(&b);
+        let next = next_key(&b);
         let lr = cx.t(match next {
             Some(Mode::Metadata) => "open-in-metadata",
+            Some(Mode::Optimize) => "open-in-optimize",
             _ => "open-in-repair",
         });
         let rw = key_w(ui, cx, &lr, 14.0, false);
@@ -3324,6 +3411,625 @@ impl App {
         }
     }
 
+    /// The choice Settings › Optimize holds.
+    fn opt_choice(&self) -> optimize::Choice {
+        optimize::Choice {
+            v34: self.s.target == 1,
+            images: self.s.images,
+            quality: self.s.quality,
+        }
+    }
+
+    /// Open a book in Optimize: check it first (only a valid book goes in).
+    fn open_optimize(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.opt = OptState {
+            path: Some(path.clone()),
+            ..Default::default()
+        };
+        let profile = engine::PROFILES[self.s.profile];
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let r = engine::validate_one(0, &path, profile);
+            let _ = tx.send(OptJob::Checked(Box::new(r)));
+            ctx.request_repaint();
+        });
+        self.opt.job = Some(rx);
+    }
+
+    fn opt_run(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.opt.path.clone() else {
+            return;
+        };
+        let choice = self.opt_choice();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(OptJob::Done(optimize::preview(&path, &choice)));
+            ctx.request_repaint();
+        });
+        self.opt.job = Some(rx);
+        self.opt.choice = Some(choice);
+        self.opt.done = None;
+        self.opt.temp = None;
+        self.opt.saved = None;
+    }
+
+    /// Where Optimize's Save puts the book, as Settings › Optimize says.
+    fn opt_out(&self) -> optimize::Out {
+        if self.s.optimize_save == 1 {
+            optimize::Out::Replace
+        } else {
+            optimize::Out::Copy(
+                (self.s.save_to == 1 && !self.s.out_dir.is_empty())
+                    .then(|| PathBuf::from(&self.s.out_dir)),
+            )
+        }
+    }
+
+    /// Save the preview where Settings says: a new copy, or over the book.
+    fn opt_save(&mut self) {
+        let (Some(path), Some(choice), Some(t)) =
+            (self.opt.path.clone(), self.opt.choice, self.opt.temp.take())
+        else {
+            return;
+        };
+        let dest = optimize::destination(&path, &choice, &self.opt_out());
+        self.opt.saved = Some(match t.save(&dest) {
+            Ok(()) => {
+                self.written.push(dest.clone());
+                Ok(dest)
+            }
+            Err(e) => Err(e),
+        });
+    }
+
+    /// Drop the preview: nothing was written; the book can be optimized again.
+    fn opt_cancel(&mut self) {
+        self.opt.temp = None;
+        self.opt.done = None;
+        self.opt.saved = None;
+    }
+
+    fn opt_poll(&mut self) {
+        let Some(rx) = &self.opt.job else {
+            return;
+        };
+        let job = match rx.try_recv() {
+            Ok(j) => j,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                OptJob::Done(Err(optimize::Fail::Other("the optimizer stopped".into())))
+            }
+        };
+        self.opt.job = None;
+        match job {
+            OptJob::Checked(b) => {
+                if std::mem::take(&mut self.opt_auto) && b.errors == 0 {
+                    self.opt_run_pending = true;
+                }
+                self.opt.check = Some(*b);
+            }
+            OptJob::Done(r) => {
+                self.opt.done = Some(r.map(|(pv, t)| {
+                    self.opt.temp = Some(t);
+                    pv
+                }));
+            }
+        }
+    }
+
+    /// Optimize: a valid book upgraded as Settings › Optimize says; a book
+    /// with errors is sent to Metadata or Repair first.
+    fn optimize_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        if let Some(path) = self.optimize_input.take() {
+            self.open_optimize(path, ui.ctx());
+        }
+        self.opt_poll();
+        if std::mem::take(&mut self.opt_run_pending) {
+            self.opt_run(ui.ctx());
+        }
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        let y = main.top();
+        let busy = self.opt.job.is_some();
+
+        // The book, and Open book….
+        let lo = cx.t("open-book");
+        let ow = key_w(ui, cx, &lo, 14.0, false);
+        let orr = Rect::from_min_size(pos2(main.right() - ow, y), vec2(ow, 36.0));
+        if key(
+            ui,
+            cx,
+            orr,
+            "opt-open",
+            &lo,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+            && !busy
+            && let Some(f) = rfd::FileDialog::new()
+                .add_filter("EPUB", &["epub"])
+                .pick_file()
+        {
+            self.open_optimize(f, ui.ctx());
+        }
+        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(orr.left() - 12.0, y + 36.0));
+        well(&painter, p, wr, 6.0, c(p.well));
+        draw::file_icon(
+            &painter,
+            Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
+            c(p.ink),
+        );
+        let Some(path) = self.opt.path.clone() else {
+            painter.text(
+                pos2(wr.left() + 36.0, wr.center().y),
+                Align2::LEFT_CENTER,
+                cx.t("meta-empty"),
+                cx.f(12.0, Weight::Regular),
+                c(p.muted),
+            );
+            let area = Rect::from_min_max(pos2(main.left(), y + 52.0), main.max);
+            let (open, to_validate) = start_card(ui, cx, area.center(), &cx.t("opt-start-hint"));
+            if open
+                && let Some(f) = rfd::FileDialog::new()
+                    .add_filter("EPUB", &["epub"])
+                    .pick_file()
+            {
+                self.open_optimize(f, ui.ctx());
+            }
+            if to_validate {
+                self.mode = Mode::Validate;
+            }
+            return;
+        };
+        draw::text_clip(
+            &painter,
+            pos2(wr.left() + 36.0, wr.center().y),
+            &path
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+            wr.width() - 48.0,
+        );
+
+        // Counters: size before, after, the change.
+        let ty = y + 36.0 + 16.0;
+        let tw = (main.width() - 24.0) / 3.0;
+        let check = self.opt.check.clone();
+        let done = self.opt.done.clone();
+        let mb = |b: u64| format!("{} MB", cx.i.dec(b as f64 / 1e6, 2));
+        let before = check.as_ref().map(|b| b.size);
+        let ok = done.as_ref().and_then(|d| d.as_ref().ok());
+        let tiles = [
+            ("tile-size", before.map_or("–".into(), mb)),
+            ("tile-size-after", ok.map_or("–".into(), |d| mb(d.after))),
+            (
+                "tile-change",
+                ok.map_or("–".into(), |d| {
+                    let pct = (d.after as f64 - d.before as f64) / d.before.max(1) as f64 * 100.0;
+                    format!("{}{} %", if pct > 0.0 { "+" } else { "" }, cx.i.dec(pct, 1))
+                }),
+            ),
+        ];
+        for (i, (label, v)) in tiles.iter().enumerate() {
+            let r = Rect::from_min_size(
+                pos2(main.left() + i as f32 * (tw + 12.0), ty),
+                vec2(tw, 90.0),
+            );
+            panel(&painter, p, r);
+            caps(
+                ui,
+                cx,
+                pos2(r.left() + 14.0, r.top() + 20.0),
+                &cx.t(label),
+                Align2::LEFT_CENTER,
+            );
+            lcd(
+                &painter,
+                cx,
+                Rect::from_min_max(
+                    pos2(r.left() + 14.0, r.top() + 36.0),
+                    pos2(r.right() - 14.0, r.bottom() - 12.0),
+                ),
+                v,
+                28.0,
+            );
+        }
+
+        // The middle panel: why the book cannot go in, or what will be done.
+        let by = main.bottom() - 36.0;
+        let pr = Rect::from_min_max(
+            pos2(main.left(), ty + 90.0 + 16.0),
+            pos2(main.right(), by - 16.0),
+        );
+        panel(&painter, p, pr);
+        let mut go: Option<Mode> = None;
+        let mut run = false;
+        let (mut save, mut cancel) = (false, false);
+        let mut to_settings = false;
+        let text_w = (pr.width() - 80.0).min(640.0);
+        let heading = |t: String, y: f32| {
+            painter.text(
+                pos2(pr.center().x, y),
+                Align2::CENTER_CENTER,
+                t,
+                cx.f(14.0, Weight::Semibold),
+                c(p.ink),
+            );
+        };
+        let body = |t: String, y: f32| -> f32 {
+            let g = painter.layout_job(egui::text::LayoutJob::simple(
+                t,
+                cx.f(12.0, Weight::Regular),
+                c(p.muted),
+                text_w,
+            ));
+            let h = g.size().y;
+            painter.galley(pos2(pr.center().x - g.size().x / 2.0, y), g, c(p.muted));
+            h
+        };
+        let cy = pr.center().y - 60.0;
+        match &check {
+            None => {}
+            Some(b) if b.errors > 0 => {
+                // Not upgraded: converting a broken book can break it more.
+                let first = if b.missing.is_empty() {
+                    Mode::Repair
+                } else {
+                    Mode::Metadata
+                };
+                heading(cx.t("opt-blocked-h"), cy);
+                let h = body(
+                    cx.ta(
+                        if first == Mode::Metadata {
+                            "opt-blocked-meta"
+                        } else {
+                            "opt-blocked-repair"
+                        },
+                        &[("n", Arg::N(b.errors as i64))],
+                    ),
+                    cy + 24.0,
+                );
+                let l = cx.t(if first == Mode::Metadata {
+                    "go-metadata"
+                } else {
+                    "go-repair"
+                });
+                let kw = key_w(ui, cx, &l, 20.0, true);
+                let kr = Rect::from_min_size(
+                    pos2(pr.center().x - kw / 2.0, cy + 40.0 + h),
+                    vec2(kw, 36.0),
+                );
+                if key(
+                    ui,
+                    cx,
+                    kr,
+                    "opt-go",
+                    &l,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    go = Some(first);
+                }
+            }
+            // Done: where the size change came from, largest first.
+            Some(_) if ok.is_some_and(|d| !d.why.is_empty()) => {
+                let d = ok.expect("checked");
+                heading(cx.t("why-h"), cy);
+                // KB, or MB from a megabyte on (images can change by many).
+                let kb = |b: i64| {
+                    let sign = if b > 0 { "+" } else { "−" };
+                    let a = b.unsigned_abs() as f64;
+                    if a >= 1024.0 * 1024.0 {
+                        format!("{sign}{} MB", cx.i.dec(a / 1024.0 / 1024.0, 2))
+                    } else {
+                        format!("{sign}{} KB", cx.i.dec(a / 1024.0, 1))
+                    }
+                };
+                let mut yy = cy + 30.0;
+                // A part under 0.1 KB shows as nothing: left out.
+                for (w, delta) in d.why.iter().filter(|(_, d)| d.abs() >= 52) {
+                    let names = |v: &Vec<String>| {
+                        let mut s = v.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                        if v.len() > 3 {
+                            s.push_str(", …");
+                        }
+                        s
+                    };
+                    let label = match w {
+                        optimize::Why::Images => cx.ta(
+                            if self.s.images == 0 {
+                                "why-images-kept"
+                            } else {
+                                "why-images"
+                            },
+                            &[
+                                ("n", Arg::N(d.converted as i64)),
+                                ("total", Arg::N(d.images as i64)),
+                            ],
+                        ),
+                        optimize::Why::Added(v) => {
+                            cx.ta("why-added", &[("files", Arg::S(&names(v)))])
+                        }
+                        optimize::Why::Removed(v) => {
+                            cx.ta("why-removed", &[("files", Arg::S(&names(v)))])
+                        }
+                        optimize::Why::Changed => cx.t("why-changed"),
+                        optimize::Why::Packaging => cx.t("why-packaging"),
+                    };
+                    let x0 = pr.center().x - 260.0;
+                    painter.text(
+                        pos2(x0 + 90.0, yy),
+                        Align2::RIGHT_CENTER,
+                        kb(*delta),
+                        egui::FontId::monospace(12.0 * cx.scale),
+                        if *delta > 0 { c(p.warn_text) } else { c(p.ok) },
+                    );
+                    draw::text_clip(
+                        &painter,
+                        pos2(x0 + 106.0, yy),
+                        &label,
+                        cx.f(12.0, Weight::Regular),
+                        c(p.ink),
+                        520.0 - 106.0,
+                    );
+                    yy += 26.0;
+                }
+            }
+            Some(b) => {
+                let c0 = self.opt_choice();
+                let images = match (c0.images, c0.v34) {
+                    (0, _) => cx.t("img-keep"),
+                    (2, true) => format!("JPEG XL · {} %", c0.quality),
+                    _ => format!("WebP · {} %", c0.quality),
+                };
+                heading(
+                    format!(
+                        "{} · {}: {}",
+                        if c0.v34 { "EPUB 3.4" } else { "EPUB 3.3" },
+                        cx.t("s-image-format"),
+                        images
+                    ),
+                    cy,
+                );
+                let mut lines = vec![cx.t(if self.s.optimize_save == 1 {
+                    "opt-over-note"
+                } else {
+                    "opt-copy-note"
+                })];
+                if b.warnings > 0 {
+                    lines.push(cx.ta("opt-warnings", &[("n", Arg::N(b.warnings as i64))]));
+                }
+                if !b.missing.is_empty() {
+                    let f = b
+                        .missing
+                        .iter()
+                        .map(|k| cx.t(k))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    lines.push(cx.ta("opt-missing", &[("fields", Arg::S(&f))]));
+                }
+                let h = body(lines.join("\n"), cy + 24.0);
+                let ls = cx.t("opt-settings");
+                let sw = key_w(ui, cx, &ls, 14.0, false);
+                let kr = Rect::from_min_size(
+                    pos2(pr.center().x - sw / 2.0, cy + 40.0 + h),
+                    vec2(sw, 32.0),
+                );
+                if key(
+                    ui,
+                    cx,
+                    kr,
+                    "opt-to-settings",
+                    &ls,
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    to_settings = true;
+                }
+            }
+        }
+
+        // Bottom row.
+        let mut right = main.right();
+        let (line, lamp_col) = if busy {
+            (
+                cx.t(if check.is_none() {
+                    "opt-checking"
+                } else {
+                    "opt-working"
+                }),
+                Some(p.warn),
+            )
+        } else {
+            match (&done, &self.opt.saved) {
+                (Some(Ok(_)), Some(Ok(w))) => {
+                    let file = w
+                        .file_name()
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    (cx.ta("save-done", &[("file", Arg::S(&file))]), Some(p.ok))
+                }
+                (Some(Ok(_)), Some(Err(e))) => {
+                    (cx.ta("save-failed", &[("reason", Arg::S(e))]), Some(p.err))
+                }
+                // A preview: what it is, and that nothing is written yet.
+                (Some(Ok(d)), None) => {
+                    let mut t = cx.t("preview-ready");
+                    if d.converted > 0 {
+                        t = format!(
+                            "{t} · {}",
+                            cx.ta(
+                                "opt-images",
+                                &[
+                                    ("n", Arg::N(d.converted as i64)),
+                                    ("total", Arg::N(d.images as i64))
+                                ]
+                            )
+                        );
+                    }
+                    if d.warnings_after > 0 {
+                        t = format!(
+                            "{t} · {}",
+                            cx.ta(
+                                "opt-warnings-after",
+                                &[("n", Arg::N(d.warnings_after as i64))]
+                            )
+                        );
+                    }
+                    (t, Some(p.warn))
+                }
+                (Some(Err(optimize::Fail::Worse(n))), _) => {
+                    (cx.ta("opt-worse", &[("n", Arg::N(*n as i64))]), Some(p.err))
+                }
+                (Some(Err(optimize::Fail::Other(e))), _) => {
+                    (cx.ta("save-failed", &[("reason", Arg::S(e))]), Some(p.err))
+                }
+                (None, _) => (String::new(), None),
+            }
+        };
+        if !busy {
+            let valid = check.as_ref().is_some_and(|b| b.errors == 0);
+            if valid && done.is_none() {
+                let l = cx.t("mode-optimize");
+                let w = key_w(ui, cx, &l, 24.0, true);
+                let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "opt-run",
+                    &l,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    run = true;
+                }
+                right = r.left() - 12.0;
+            }
+            // The preview: Save (as Settings says) or Cancel.
+            if self.opt.temp.is_some() {
+                let l = cx.t(if self.s.optimize_save == 1 {
+                    "msave-over"
+                } else {
+                    "save-copy"
+                });
+                let w = key_w(ui, cx, &l, 20.0, true);
+                let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "opt-save",
+                    &l,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    save = true;
+                }
+                right = r.left() - 12.0;
+                let l = cx.t("cancel");
+                let w = key_w(ui, cx, &l, 14.0, false);
+                let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "opt-cancel",
+                    &l,
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    cancel = true;
+                }
+                right = r.left() - 12.0;
+            }
+            if let Some(Ok(w)) = &self.opt.saved {
+                let l = cx.t(reveal_label());
+                let kw = key_w(ui, cx, &l, 14.0, false);
+                let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "opt-reveal",
+                    &l,
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    reveal(w);
+                }
+                right = r.left() - 12.0;
+            }
+        }
+        let mut tx = main.left();
+        if let Some(col) = lamp_col {
+            lamp(&painter, pos2(tx + 4.0, by + 18.0), 8.0, c(col));
+            tx += 14.0;
+        }
+        draw::text_clip(
+            &painter,
+            pos2(tx, by + 18.0),
+            &line,
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+            (right - tx - 12.0).max(1.0),
+        );
+
+        if run {
+            self.opt_run(ui.ctx());
+        }
+        if save {
+            self.opt_save();
+        }
+        if cancel {
+            self.opt_cancel();
+        }
+        if to_settings {
+            self.mode = Mode::Settings;
+        }
+        if let Some(m) = go {
+            if m == Mode::Metadata {
+                self.meta_pick = Some(path.clone());
+                self.open_meta(path);
+            } else {
+                self.rep_pick = Some(path.clone());
+                self.repair_input = Some(path);
+            }
+            self.mode = m;
+        }
+    }
+
     /// Open a book in Repair and list its fixes.
     fn open_repair(&mut self, path: PathBuf, ctx: &egui::Context) {
         self.rep = RepState {
@@ -3335,7 +4041,7 @@ impl App {
 
     /// List the open book's fixes on a worker thread.
     fn rep_plan(&mut self, ctx: &egui::Context) {
-        let Some(path) = self.rep.path.clone() else {
+        let Some(path) = self.rep.work() else {
             return;
         };
         let (tx, rx) = std::sync::mpsc::channel();
@@ -3348,30 +4054,56 @@ impl App {
         self.rep.err = None;
     }
 
-    /// Apply the ticked fixes on a worker thread. The first round writes a
-    /// new `_repaired` book (beside the book, or in Settings' folder); later
-    /// rounds update that copy.
+    /// Apply the ticked fixes on a worker thread, into a preview the user
+    /// then saves or cancels.
     fn rep_apply(&mut self, ctx: &egui::Context) {
-        let (Some(path), Some(plan)) = (self.rep.path.clone(), self.rep.plan.clone()) else {
+        let (Some(path), Some(plan)) = (self.rep.work(), self.rep.plan.clone()) else {
             return;
         };
         let chosen = self.rep.chosen.clone();
-        let out = if self.rep.own_copy || self.s.repair_save == 1 {
-            repair::Out::Replace
-        } else {
-            repair::Out::Copy(
-                (self.s.save_to == 1 && !self.s.out_dir.is_empty())
-                    .then(|| PathBuf::from(&self.s.out_dir)),
-            )
-        };
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(RepJob::Applied(repair::apply(&path, &plan, &chosen, out)));
+            let _ = tx.send(RepJob::Applied(repair::apply(&path, &plan, &chosen)));
             ctx.request_repaint();
         });
         self.rep.job = Some(rx);
         self.rep.err = None;
+    }
+
+    /// Save the repaired book where Settings says: a new `_repaired` copy, or
+    /// over the book (and over the copy this session saved, once there is one).
+    fn rep_save(&mut self) {
+        let (Some(path), Some(t)) = (self.rep.path.clone(), self.rep.temp.take()) else {
+            return;
+        };
+        let over = self.rep.own_copy || self.s.repair_save == 1;
+        let dest = if over {
+            path
+        } else {
+            repair::output_for(
+                &path,
+                (self.s.save_to == 1 && !self.s.out_dir.is_empty())
+                    .then(|| std::path::Path::new(&self.s.out_dir)),
+            )
+        };
+        self.rep.saved = Some(match t.save(&dest) {
+            Ok(()) => {
+                self.rep.own_copy |= !over;
+                self.rep.path = Some(dest.clone());
+                self.written.push(dest.clone());
+                Ok(dest)
+            }
+            Err(e) => Err(e),
+        });
+    }
+
+    /// Drop the repair: back to the book's fixes, nothing written.
+    fn rep_cancel(&mut self, ctx: &egui::Context) {
+        self.rep.temp = None;
+        self.rep.saved = None;
+        self.rep.done = None;
+        self.rep_plan(ctx);
     }
 
     fn rep_poll(&mut self) {
@@ -3398,17 +4130,18 @@ impl App {
                     self.rep_apply_pending = true;
                 }
             }
-            RepJob::Applied(Ok(done)) => {
-                if let Some(w) = &done.written {
-                    self.rep.path = Some(w.clone());
-                    self.rep.own_copy = true;
-                    self.written.push(w.clone());
+            RepJob::Applied(Ok((done, temp))) => {
+                // A new round replaces the previous preview (dropped here).
+                if temp.is_some() {
+                    self.rep.temp = temp;
                 }
-                // SPIKE_REPAIR_THEN=validate: go on to Validate (measurement).
+                self.rep.saved = None;
+                self.rep.done = Some(done);
+                // SPIKE_REPAIR_THEN=validate: save, go on to Validate (measurement).
                 if std::env::var("SPIKE_REPAIR_THEN").as_deref() == Ok("validate") {
+                    self.rep_save();
                     self.mode = Mode::Validate;
                 }
-                self.rep.done = Some(done);
             }
             RepJob::Planned(Err(e)) | RepJob::Applied(Err(e)) => self.rep.err = Some(e),
         }
@@ -3620,37 +4353,36 @@ impl App {
         } else if let Some(e) = &self.rep.err {
             (e.clone(), Some(p.err))
         } else if let Some(d) = &done {
-            let mut t = match &d.written {
-                Some(w) => {
+            let verdict = cx.t(if d.valid {
+                "rep-valid"
+            } else {
+                "rep-not-valid"
+            });
+            let (mut t, col) = match (&self.rep.saved, self.rep.temp.is_some()) {
+                (Some(Ok(w)), _) => {
                     let file = w
                         .file_name()
                         .map(|f| f.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    format!(
-                        "{} · {}",
-                        cx.ta("save-done", &[("file", Arg::S(&file))]),
-                        cx.t(if d.valid {
-                            "rep-valid"
-                        } else {
-                            "rep-not-valid"
-                        })
+                    (
+                        format!(
+                            "{} · {verdict}",
+                            cx.ta("save-done", &[("file", Arg::S(&file))])
+                        ),
+                        if d.valid { p.ok } else { p.warn },
                     )
                 }
-                None => cx.t("rep-none-applied"),
+                (Some(Err(e)), _) => (cx.ta("save-failed", &[("reason", Arg::S(e))]), p.err),
+                // The preview: what the repair did; nothing is written yet.
+                (None, true) => (format!("{verdict} · {}", cx.t("preview-ready")), p.warn),
+                (None, false) => (cx.t("rep-none-applied"), p.warn),
             };
-            if d.revealed > 0 && d.written.is_some() {
+            if d.revealed > 0 && d.changed {
                 t = format!(
                     "{t} {}",
                     cx.ta("rep-revealed", &[("n", Arg::N(d.revealed as i64))])
                 );
             }
-            let col = if d.written.is_none() {
-                p.warn
-            } else if d.valid {
-                p.ok
-            } else {
-                p.warn
-            };
             (t, Some(col))
         } else if let Some(pl) = &plan {
             if pl.fixes.is_empty() {
@@ -3682,7 +4414,7 @@ impl App {
                     tx += w + 12.0;
                 }
                 let safe = pl.fixes.iter().filter(|f| f.safe).count();
-                let mut t = cx.ta(
+                let t = cx.ta(
                     "rep-plan",
                     &[
                         ("n", Arg::N(pl.fixes.len() as i64)),
@@ -3690,10 +4422,6 @@ impl App {
                         ("d", Arg::N((pl.fixes.len() - safe) as i64)),
                     ],
                 );
-                // Where Apply writes: over the book, or a new copy.
-                if self.s.repair_save == 1 || self.rep.own_copy {
-                    t = format!("{t} · {}", cx.t("rep-over-note"));
-                }
                 (t, None)
             }
         } else {
@@ -3724,49 +4452,67 @@ impl App {
                 }
                 right = r.left() - 12.0;
             }
-            if let Some(d) = &done
-                && let Some(w) = &d.written
-            {
-                if d.revealed > 0 {
-                    let l = cx.t("rep-again");
-                    let kw = key_w(ui, cx, &l, 20.0, true);
-                    let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
-                    if key(
+            if let Some(d) = &done {
+                let unsaved = self.rep.temp.is_some();
+                let saved_to = match &self.rep.saved {
+                    Some(Ok(w)) => Some(w.clone()),
+                    _ => None,
+                };
+                let mut keys: Vec<(&str, String, KeyKind)> = vec![];
+                if unsaved {
+                    let over = self.rep.own_copy || self.s.repair_save == 1;
+                    keys.push((
+                        "rep-save",
+                        cx.t(if over { "msave-over" } else { "save-copy" }),
+                        KeyKind::Primary,
+                    ));
+                }
+                if d.revealed > 0 && d.changed && self.rep.saved.as_ref().is_none_or(|r| r.is_ok())
+                {
+                    keys.push(("rep-again", cx.t("rep-again"), KeyKind::Plain));
+                }
+                if saved_to.is_some() && d.valid && d.revealed == 0 {
+                    keys.push(("rep-go-opt", cx.t("go-optimize"), KeyKind::Primary));
+                }
+                if saved_to.is_some() {
+                    keys.push(("rep-reveal", cx.t(reveal_label()), KeyKind::Plain));
+                }
+                if self.rep.saved.is_none() {
+                    keys.push(("rep-cancel", cx.t("cancel"), KeyKind::Plain));
+                }
+                let mut act = None;
+                for (id, l, kind) in keys {
+                    let kw = key_w(
                         ui,
                         cx,
-                        r,
-                        "rep-again",
                         &l,
-                        KeyKind::Primary,
-                        false,
-                        Lead::None,
-                        false,
-                    )
-                    .clicked()
-                    {
-                        self.rep_plan(ui.ctx());
+                        if kind == KeyKind::Primary { 20.0 } else { 14.0 },
+                        kind == KeyKind::Primary,
+                    );
+                    let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
+                    if key(ui, cx, r, id, &l, kind, false, Lead::None, false).clicked() {
+                        act = Some(id);
                     }
                     right = r.left() - 12.0;
                 }
-                let l = cx.t(reveal_label());
-                let kw = key_w(ui, cx, &l, 14.0, false);
-                let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
-                if key(
-                    ui,
-                    cx,
-                    r,
-                    "rep-reveal",
-                    &l,
-                    KeyKind::Plain,
-                    false,
-                    Lead::None,
-                    false,
-                )
-                .clicked()
-                {
-                    reveal(w);
+                match act {
+                    Some("rep-save") => self.rep_save(),
+                    Some("rep-again") => self.rep_plan(ui.ctx()),
+                    Some("rep-cancel") => self.rep_cancel(ui.ctx()),
+                    Some("rep-reveal") => {
+                        if let Some(w) = &saved_to {
+                            reveal(w);
+                        }
+                    }
+                    Some("rep-go-opt") => {
+                        if let Some(w) = saved_to {
+                            self.opt_pick = Some(w.clone());
+                            self.optimize_input = Some(w);
+                            self.mode = Mode::Optimize;
+                        }
+                    }
+                    _ => {}
                 }
-                right = r.left() - 12.0;
             }
         }
         if let Some(col) = lamp_col {
@@ -4858,7 +5604,7 @@ impl App {
 
         // Right column.
         let ix = rx + 16.0 + lab + 16.0;
-        let o = section(ui, rx, top, 4, 0.0, "sec-output");
+        let o = section(ui, rx, top, 2, 0.0, "sec-output");
         caps(
             ui,
             cx,
@@ -4922,39 +5668,6 @@ impl App {
             self.s.out_dir = dir.display().to_string();
             self.s.save_to = 1;
         }
-        caps(
-            ui,
-            cx,
-            pos2(rx + 16.0, row_y(o, 2) + 15.0),
-            &cx.t("s-target"),
-            Align2::LEFT_CENTER,
-        );
-        seg(
-            ui,
-            cx,
-            ix,
-            row_y(o, 2),
-            rseg,
-            "target",
-            &["EPUB 3.3".to_string(), "EPUB 3.4".to_string()],
-            &mut self.s.target,
-        );
-        caps(
-            ui,
-            cx,
-            pos2(rx + 16.0, row_y(o, 3) + 15.0),
-            &cx.t("s-images"),
-            Align2::LEFT_CENTER,
-        );
-        switch(
-            ui,
-            cx,
-            ix,
-            row_y(o, 3),
-            "keep",
-            &cx.t("keep-images"),
-            &mut self.s.keep_images,
-        );
 
         let msave = ["msave-keep", "msave-over"].map(|k| cx.t(k));
         // Rows under a wrapped row move down by the extra lines.
@@ -5061,7 +5774,106 @@ impl App {
             &mut self.s.repair_save,
         );
 
-        let ocr = section(ui, rx, rpr.bottom() + 16.0, 1, 0.0, "sec-ocr");
+        // Optimize: the target, the images, their quality (only when they are
+        // converted) and how it writes.
+        let v34 = self.s.target == 1;
+        let mut img_opts = vec![cx.t("img-keep"), "WebP".to_string()];
+        if v34 {
+            img_opts.push("JPEG XL".to_string());
+        } else if self.s.images == 2 {
+            self.s.images = 1; // JPEG XL is EPUB 3.4's
+        }
+        let converting = self.s.images != 0;
+        let qualities = [70u8, 80, 90, 100];
+        let q_opts = qualities.map(|q| q.to_string());
+        let note_34 = v34.then(|| note(cx.t("opt-34-note"), rx + colw - 16.0 - ix));
+        let opt_rows = if converting { 4 } else { 3 };
+        let opt_extra = mdy + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0);
+        let opt = section(
+            ui,
+            rx,
+            rpr.bottom() + 16.0,
+            opt_rows,
+            opt_extra,
+            "mode-optimize",
+        );
+        let mut oy = row_y(opt, 0);
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, oy + 15.0),
+            &cx.t("s-target"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            oy,
+            rseg,
+            "target",
+            &["EPUB 3.3".to_string(), "EPUB 3.4".to_string()],
+            &mut self.s.target,
+        );
+        if let Some(g) = note_34 {
+            let h = g.size().y;
+            painter.galley(pos2(ix, oy + row + 6.0), g, c(p.muted));
+            oy += h + 8.0;
+        }
+        oy += row + 12.0;
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, oy + 15.0),
+            &cx.t("s-image-format"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            oy,
+            rseg,
+            "imgfmt",
+            &img_opts,
+            &mut self.s.images,
+        );
+        oy += row + 12.0;
+        if converting {
+            caps(
+                ui,
+                cx,
+                pos2(rx + 16.0, oy + 15.0),
+                &cx.t("s-quality"),
+                Align2::LEFT_CENTER,
+            );
+            let mut qi = qualities
+                .iter()
+                .position(|q| *q >= self.s.quality)
+                .unwrap_or(1);
+            seg(ui, cx, ix, oy, rseg, "quality", &q_opts, &mut qi);
+            self.s.quality = qualities[qi];
+            oy += row + 12.0;
+        }
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, oy + 15.0),
+            &cx.t("s-on-save"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            oy,
+            rseg,
+            "osave",
+            &msave,
+            &mut self.s.optimize_save,
+        );
+
+        let ocr = section(ui, rx, opt.bottom() + 16.0, 1, 0.0, "sec-ocr");
         caps(
             ui,
             cx,
@@ -5209,6 +6021,12 @@ fn reveal(path: &std::path::Path) {
 /// The step after Validate for a book: Metadata when it has errors and gaps
 /// in its core metadata, Repair when it has errors or warnings, none when
 /// it is valid.
+/// The step Validate offers for a book: [`next_step`], else Optimize for a
+/// valid book.
+fn next_key(b: &BookResult) -> Option<Mode> {
+    next_step(b).or((b.status == Status::Valid).then_some(Mode::Optimize))
+}
+
 fn next_step(b: &BookResult) -> Option<Mode> {
     if b.errors > 0 && !b.missing.is_empty() {
         Some(Mode::Metadata)

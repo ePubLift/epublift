@@ -44,6 +44,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   field is edited. `meta set --unique-identifier` with an ISBN names the
   identifier holding that ISBN however it is written.
 
+### Changed (CLI, web and desktop)
+- Every book the library writes (the upgrade, a metadata or cover save, an
+  import) is deflated at the strongest level. At the default level an
+  upgraded book grew even where nothing in it changed: fonts and text were
+  compressed less tightly than Calibre had them. On our 567-book shelf, images
+  kept: output +0.02% → −0.67% of the input in all, 484 → 316 books larger
+  than their input, 555 books smaller than before; time the same; every
+  validation result identical.
+
 ### Fixed (CLI and web)
 - A translator listed as a creator is no longer lost when `meta set --author`
   or the web form gives an author list without them: it is written back as a
@@ -105,6 +114,34 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   checked again. Before, Validate found it only at its next rescan.
 - Validate cuts a long folder path to its field instead of running under the
   keys beside it.
+- **Optimize**, with the library's `convert` as `epublift -i` and the web page
+  run it, behind two guards. Only a valid book goes in: a book with fatal
+  errors or errors is not upgraded, since converting it can make it worse;
+  the screen says so and sends it to Metadata (when core metadata is missing)
+  or Repair first. Only a valid book comes out: the result is written beside
+  its destination, validated, and put in place only when it has no fatal
+  error and no error, otherwise nothing is written. Counters show the size
+  before and after and the change; the result line, the images converted and
+  any warnings left. `<name>_v3.3.epub` beside the book (or in Settings'
+  folder), or over the book when Settings › Optimize › On save says so. A
+  valid book opens in Optimize from Validate (its detail, report and row
+  menu), and a repaired valid book from Repair's Continue in Optimize.
+- Optimize's result says why the size changed, largest part first: images
+  (converted, or kept and packed again), files EPUB 3 requires (by name,
+  e.g. `nav.xhtml`), files no longer needed, text, style and package files
+  brought up to EPUB 3, and unchanged files compressed again. The parts add up
+  to the change shown.
+- Repair's Apply and Optimize's Optimize no longer write anything: they make
+  a preview in the temporary folder and show it (each fix's outcome and the
+  counts; the size and why it changed). **Save** then writes it as Settings
+  says (Save as a copy, or Overwrite original); **Cancel** drops it and leaves
+  no file anywhere. An unsaved preview is also dropped when another book is
+  opened or the app closes. Find more fixes works on the unsaved repair.
+- Settings › Optimize holds the target (EPUB 3.3, or 3.4 with a note that it
+  is experimental), the image format (keep as they are, WebP, or JPEG XL under
+  3.4), the image quality when images are converted, and On save. Target and
+  images left Output, which now holds only where copies go. Kobo `.kepub`
+  output is not in Optimize; it gets its own tab later.
 - Settings: Rose and Gold themes, light aluminium anodised rose gold and
   champagne gold.
 - Metadata: the description is shown and edited as plain text (paragraphs,

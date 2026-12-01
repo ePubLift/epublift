@@ -152,7 +152,7 @@ pub(crate) fn package_epub(
         .with_context(|| format!("failed to create {}", out.display()))?;
     let mut zip = ZipWriter::new(file);
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let deflated = crate::deflated_options();
 
     // mimetype: first entry, stored uncompressed (OCF requirement).
     zip.start_file("mimetype", stored)?;

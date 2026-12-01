@@ -1,12 +1,13 @@
 //! Repair, the desktop's way: epubsana's `repair()`, the function the CLI
 //! and the web page run, in two steps. `plan` lists the fixes without
 //! applying any (a dry run); `apply` runs the same plan again with the fixes
-//! the user ticked approved, writes the result and reports each fix's
-//! outcome. Plans are deterministic, and `apply` checks that the plan it
+//! the user ticked approved into a temporary file and reports each fix's
+//! outcome; the user then saves it or drops it. Plans are deterministic, and `apply` checks that the plan it
 //! approves is the one that was shown.
 //!
 //! Everything here runs on a worker thread and hands back plain data.
 
+use crate::temp::TempBook;
 use std::path::{Path, PathBuf};
 
 /// One proposed fix, as the list shows it. Title, rationale and changes are
@@ -53,19 +54,8 @@ pub struct Done {
     pub revealed: usize,
     /// No fatal error and no error remains.
     pub valid: bool,
-    /// The repaired book, when a fix was applied; nothing is written otherwise.
-    pub written: Option<PathBuf>,
-}
-
-/// Where the repaired book goes.
-#[derive(Debug, Clone)]
-pub enum Out {
-    /// `<name>_repaired.epub` beside the book (or in this folder); `-2`, `-3`
-    /// … when the name is taken.
-    Copy(Option<PathBuf>),
-    /// Over the open book: used for the copy this session wrote, when a further
-    /// round of fixes is applied to it.
-    Replace,
+    /// A fix was applied: there is a repaired book to save.
+    pub changed: bool,
 }
 
 fn load(path: &Path) -> Result<epubsana::Workspace, String> {
@@ -112,7 +102,11 @@ pub fn plan(path: &Path) -> Result<Plan, String> {
 /// Apply the fixes of `plan` whose `chosen` is true to the book at `path`,
 /// and write the result per `out` when one was applied. A fix that makes the
 /// book worse is undone by epubsana and reported as such.
-pub fn apply(path: &Path, plan: &Plan, chosen: &[bool], out: Out) -> Result<Done, String> {
+pub fn apply(
+    path: &Path,
+    plan: &Plan,
+    chosen: &[bool],
+) -> Result<(Done, Option<TempBook>), String> {
     /// Approves the ticked fixes, matching each one asked about with the
     /// plan the user saw, in order.
     struct Pick<'a> {
@@ -158,13 +152,16 @@ pub fn apply(path: &Path, plan: &Plan, chosen: &[bool], out: Out) -> Result<Done
     if pick.differs || pick.next != plan.fixes.len() {
         return Err("the book changed since its fixes were listed; find fixes again".into());
     }
-    let written = if r.changed() {
+    // The repaired book waits in a temporary file for the user's Save.
+    let temp = if r.changed() {
         let bytes = ws.serialize().map_err(|e| e.to_string())?;
-        Some(write(path, &bytes, out)?)
+        let t = TempBook::new();
+        std::fs::write(t.path(), bytes).map_err(|e| e.to_string())?;
+        Some(t)
     } else {
         None
     };
-    Ok(Done {
+    let done = Done {
         outcomes: r
             .fixes
             .iter()
@@ -185,8 +182,9 @@ pub fn apply(path: &Path, plan: &Plan, chosen: &[bool], out: Out) -> Result<Done
         },
         revealed: r.revealed,
         valid: r.fatals_after == 0 && r.errors_after == 0,
-        written,
-    })
+        changed: temp.is_some(),
+    };
+    Ok((done, temp))
 }
 
 /// The name a repaired copy of `input` gets: `<stem>_repaired.epub`, then
@@ -206,34 +204,6 @@ pub fn output_for(input: &Path, dir: Option<&Path>) -> PathBuf {
         })
         .find(|p| !p.exists() && p != input)
         .expect("a free name")
-}
-
-fn write(input: &Path, bytes: &[u8], out: Out) -> Result<PathBuf, String> {
-    match out {
-        Out::Copy(dir) => {
-            let to = output_for(input, dir.as_deref());
-            std::fs::write(&to, bytes).map_err(|e| e.to_string())?;
-            Ok(to)
-        }
-        Out::Replace => {
-            // Beside the book, then renamed over it: changed whole or not at all.
-            let name = input
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let dir = input.parent().map(Path::to_path_buf).unwrap_or_default();
-            let tmp = (1..)
-                .map(|n| dir.join(format!(".{name}.epublift-{n}.tmp.epub")))
-                .find(|p| !p.exists())
-                .expect("a free name");
-            std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
-            if let Err(e) = std::fs::rename(&tmp, input) {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(e.to_string());
-            }
-            Ok(input.to_path_buf())
-        }
-    }
 }
 
 #[cfg(test)]
@@ -289,28 +259,27 @@ mod tests {
         assert!(p.before.fatals + p.before.errors > 0);
         assert!(p.fixes.iter().any(|f| f.safe));
         assert!(p.fixes.iter().any(|f| !f.safe), "{:?}", p.fixes);
-        // Safe only: the decision is skipped, the book is written.
+        // Safe only: the decision is skipped; nothing is written until saved.
         let chosen: Vec<bool> = p.fixes.iter().map(|f| f.safe).collect();
-        let done = apply(&book, &p, &chosen, Out::Copy(None)).unwrap();
-        let out = done.written.clone().unwrap();
-        assert_eq!(out, d.join("broken_repaired.epub"));
+        let (done, temp) = apply(&book, &p, &chosen).unwrap();
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
         assert!(done.outcomes.contains(&FixOutcome::Skipped));
         assert!(done.outcomes.contains(&FixOutcome::Applied));
-        // Every fix on the copy: valid, written over the copy itself.
+        let out = output_for(&book, None);
+        assert_eq!(out, d.join("broken_repaired.epub"));
+        temp.unwrap().save(&out).unwrap();
+        // Every fix on the copy, saved over the copy itself: valid.
         let p2 = plan(&out).unwrap();
         let all = vec![true; p2.fixes.len()];
-        let done2 = apply(&out, &p2, &all, Out::Replace).unwrap();
-        assert_eq!(done2.written.as_deref(), Some(out.as_path()));
+        let (done2, temp2) = apply(&out, &p2, &all).unwrap();
         assert!(done2.valid, "{:?}", done2.after);
-        // Nothing ticked: nothing written.
+        temp2.unwrap().save(&out).unwrap();
+        assert_eq!(plan(&out).unwrap().before.errors, 0);
+        // Nothing ticked: nothing to save.
         let p3 = plan(&book).unwrap();
         let none = vec![false; p3.fixes.len()];
-        assert!(
-            apply(&book, &p3, &none, Out::Copy(None))
-                .unwrap()
-                .written
-                .is_none()
-        );
+        let (done3, temp3) = apply(&book, &p3, &none).unwrap();
+        assert!(!done3.changed && temp3.is_none());
         assert!(!d.join("broken_repaired-2.epub").exists());
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -322,7 +291,7 @@ mod tests {
         let mut p = plan(&book).unwrap();
         p.fixes[0].title = "something else".into();
         let all = vec![true; p.fixes.len()];
-        assert!(apply(&book, &p, &all, Out::Copy(None)).is_err());
+        assert!(apply(&book, &p, &all).is_err());
         assert!(!d.join("broken_repaired.epub").exists());
         std::fs::remove_dir_all(&d).unwrap();
     }
