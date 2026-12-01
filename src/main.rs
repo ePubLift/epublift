@@ -1252,6 +1252,9 @@ fn run_meta_set(s: &MetaSetArgs) -> Result<()> {
         subjects: (!s.subjects.is_empty()).then(|| s.subjects.clone()),
         series: s.series.as_deref().map(epublift::meta::Series::parse),
         isbn: s.isbn.clone(),
+        // Not in this form yet: the book's own are kept.
+        translators: None,
+        author_sort: None,
         unique_identifier: match (&s.unique_identifier, s.new_unique_identifier) {
             (Some(value), _) => Some(UniqueIdentifier::Existing(value.clone())),
             (None, true) => Some(UniqueIdentifier::New),

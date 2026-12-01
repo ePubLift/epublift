@@ -139,6 +139,8 @@ struct App {
     lang_open: bool,
     /// The unique-identifier list is open under its key.
     uid_open: Option<Rect>,
+    /// The sort name was typed in: it no longer follows the first author.
+    sort_edited: bool,
     /// "Fill gaps" is waiting for the catalogues (a worker thread).
     enrich_rx: Option<std::sync::mpsc::Receiver<engine::Filled>>,
     /// The book-language list is open under its key, and its filter text.
@@ -249,6 +251,7 @@ impl App {
             uid_open: None,
             blang_open: None,
             enrich_rx: None,
+            sort_edited: false,
             blang_filter: String::new(),
             date_open: None,
             cal_view: (2000, 1),
@@ -563,6 +566,7 @@ impl App {
         self.date_open = None;
         // A lookup still running was for the book that was open.
         self.enrich_rx = None;
+        self.sort_edited = false;
         match engine::read_form(&path) {
             Ok(f) => {
                 self.meta_orig = Some(f.clone());
@@ -625,6 +629,7 @@ impl App {
             }
             Err(engine::SaveError::Nothing) => (Lamp::Warn, i.t("save-nothing")),
             Err(engine::SaveError::BadIsbn) => (Lamp::Err, i.t("save-bad-isbn")),
+            Err(engine::SaveError::BadSeries) => (Lamp::Err, i.t("save-bad-series")),
             Err(engine::SaveError::BadCover(_)) => (Lamp::Err, i.t("save-bad-cover")),
             Err(engine::SaveError::Worse { .. }) => (Lamp::Err, i.t("save-worse")),
             Err(engine::SaveError::Failed(e)) => {
@@ -739,7 +744,7 @@ impl App {
                 let label = i.ta(
                     "cover-new",
                     &[
-                        ("file", Arg::S(&engine::short_name(&name, 28))),
+                        ("file", Arg::S(&engine::short_name(&name, 18))),
                         ("kb", Arg::S(&(bytes.len() / 1024).to_string())),
                     ],
                 );
@@ -2509,13 +2514,14 @@ impl App {
         let lw1 = lab_w(&[
             "f-title",
             "f-author",
+            "f-translator",
             "f-language",
             "f-publisher",
             "f-subjects",
             "f-description",
         ])
         .max(caps_w(ui, cx, &cx.t("f-isbn")) + 14.0);
-        let lw2 = lab_w(&["f-sort-as", "f-published", "f-identifier"]);
+        let lw2 = lab_w(&["f-sort-as", "f-published", "f-identifier", "f-series"]);
         let gap = 16.0;
         let inner = frm.shrink(20.0);
         let half = (inner.width() - lw1 - lw2 - 3.0 * gap) / 2.0;
@@ -2547,9 +2553,7 @@ impl App {
                 } else {
                     egui::TextEdit::singleline(s)
                 };
-                // Sort-as and the identifier are shown, not edited: the
-                // library writes neither.
-                let editable = id != "sort";
+                let editable = true;
                 let te = te
                     .id_salt(id)
                     .interactive(editable)
@@ -2615,12 +2619,39 @@ impl App {
             false,
             false,
         );
+        // Until the sort name is edited, it follows the first author: the
+        // book's own for its own first author, else "Surname, Name".
+        if !self.sort_edited
+            && let Some(orig) = &self.meta_orig
+        {
+            let first = |a: &str| a.split(';').next().unwrap_or("").trim().to_string();
+            let now_first = first(&m.author);
+            m.sort_as = if now_first == first(&orig.author) {
+                orig.sort_as.clone()
+            } else {
+                engine::sort_name_for(&now_first)
+            };
+        }
         lab(ui, x_l2, yy, "f-sort-as");
+        let sort_before = m.sort_as.clone();
         input(
             ui,
             Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
             &mut m.sort_as,
             "sort",
+            false,
+            false,
+        );
+        if m.sort_as != sort_before {
+            self.sort_edited = true;
+        }
+        yy += row + 12.0;
+        lab(ui, x_l1, yy, "f-translator");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(inner.right() - x_i1, row)),
+            &mut m.translators,
+            "translators",
             false,
             false,
         );
@@ -2727,9 +2758,38 @@ impl App {
         lab(ui, x_l1, yy, "f-publisher");
         input(
             ui,
-            Rect::from_min_size(pos2(x_i1, yy), vec2(inner.right() - x_i1, row)),
+            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
             &mut m.publisher,
             "pub",
+            false,
+            false,
+        );
+        // Series and the book's number in it ("#" before the number).
+        lab(ui, x_l2, yy, "f-series");
+        let pos_w = 56.0;
+        input(
+            ui,
+            Rect::from_min_size(
+                pos2(x_i2, yy),
+                vec2(inner.right() - x_i2 - pos_w - 22.0, row),
+            ),
+            &mut m.series,
+            "series",
+            false,
+            false,
+        );
+        painter.text(
+            pos2(inner.right() - pos_w - 11.0, yy + row / 2.0),
+            Align2::CENTER_CENTER,
+            "#",
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+        );
+        input(
+            ui,
+            Rect::from_min_size(pos2(inner.right() - pos_w, yy), vec2(pos_w, row)),
+            &mut m.series_pos,
+            "seriespos",
             false,
             false,
         );

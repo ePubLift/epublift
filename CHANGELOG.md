@@ -45,6 +45,9 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   identifier holding that ISBN however it is written.
 
 ### Fixed (CLI and web)
+- A translator listed as a creator is no longer lost when `meta set --author`
+  or the web form gives an author list without them: it is written back as a
+  translator.
 - `meta enrich` and the web's metadata lookup wrote Open Library's free-text
   date ("October 1, 1988") into `dc:date`, which takes a W3C date. The date is
   now written `1988-10-01` (or `1988-10`, `1988`), as `docs/metadata.md`
@@ -72,6 +75,12 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   the form has none) under the same language rule as `meta enrich`, and says
   what it filled. Nothing is written until Save. The lookup runs in the
   background.
+- Metadata: **Translator** (several separated by `;`), **Series** with its
+  number, and an editable **Sort as** (the first author's sort name; until it
+  is edited it follows the first author, "Surname, Name" for a new one).
+  Translators are written as `dc:contributor` with role `trl` and replace the
+  ones the book lists, including those written as `Çeviren`. Writing all three
+  to a copy of each of our 563 shelf books added no error to any.
 - Settings: Rose and Gold themes, light aluminium anodised rose gold and
   champagne gold.
 - Metadata: the description is shown and edited as plain text (paragraphs,

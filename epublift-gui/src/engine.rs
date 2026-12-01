@@ -447,10 +447,16 @@ pub struct MetaForm {
     pub size: u64,
     pub title: String,
     pub author: String,
+    /// The first author's sort name (`file-as`): "Surname, Name".
     pub sort_as: String,
+    /// The translators, "; "-separated like the authors.
+    pub translators: String,
     pub language: String,
     pub date: String,
     pub publisher: String,
+    /// The series' name and the book's place in it ("4", "2.5", "1-6").
+    pub series: String,
+    pub series_pos: String,
     pub isbn: String,
     /// The package's unique identifier; empty when the book names none.
     pub identifier: String,
@@ -488,7 +494,13 @@ impl MetaForm {
 
 pub fn read_form(path: &Path) -> Result<MetaForm, String> {
     let m = epublift::read_metadata(path).map_err(|e| e.to_string())?;
-    let author = m.creators.first();
+    // Translators have their own field; the author field holds the others.
+    let is_trl = |c: &&epublift::meta::Contributor| {
+        c.role
+            .as_deref()
+            .is_some_and(epublift::meta::is_translator_role)
+    };
+    let author = m.creators.iter().find(|c| !is_trl(c));
     let isbn = m
         .identifiers
         .iter()
@@ -516,7 +528,7 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
         Ok(Some(c)) => {
             let label = format!(
                 "{} · {} · {} KB",
-                short_name(c.path.rsplit('/').next().unwrap_or(&c.path), 28),
+                short_name(c.path.rsplit('/').next().unwrap_or(&c.path), 18),
                 match (c.width, c.height) {
                     (Some(w), Some(h)) => format!("{w} × {h}"),
                     _ => "?".into(),
@@ -543,13 +555,27 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
         author: m
             .creators
             .iter()
+            .filter(|c| !is_trl(c))
             .map(|c| c.name.as_str())
             .collect::<Vec<_>>()
             .join("; "),
         sort_as: author.and_then(|a| a.file_as.clone()).unwrap_or_default(),
+        translators: m.translators().join("; "),
         language: m.languages.first().cloned().unwrap_or_default(),
         date: m.date.clone().unwrap_or_default(),
         publisher: m.publisher.clone().unwrap_or_default(),
+        series: m
+            .series
+            .as_ref()
+            .map(|s| s.name.clone())
+            .unwrap_or_default(),
+        // Calibre writes whole numbers as "4.0": shown "4" (unchanged, not written).
+        series_pos: m
+            .series
+            .as_ref()
+            .and_then(|s| s.position.as_deref())
+            .map(|p| p.trim().strip_suffix(".0").unwrap_or(p.trim()).to_string())
+            .unwrap_or_default(),
         isbn,
         identifier,
         identifiers,
@@ -585,6 +611,9 @@ pub enum SaveError {
     Nothing,
     /// The ISBN field holds something that is not an ISBN-10 or ISBN-13.
     BadIsbn,
+    /// A series number that is not a number (`4`, `2.5`, `1-6`), or a number
+    /// with no series name.
+    BadSeries,
     /// The new cover was refused (format, size or decode limits).
     BadCover(String),
     /// The written book had more errors than the original: it was removed.
@@ -628,9 +657,31 @@ pub fn update_from(
         Some(v) if epublift::unique_id::isbn13(&v).is_none() => return Err(SaveError::BadIsbn),
         other => other,
     };
+    // The series is written whole: its name, and the number when given.
+    let (name, pos) = (now.series.trim(), now.series_pos.trim());
+    let series_changed = name != orig.series.trim() || pos != orig.series_pos.trim();
+    let number_ok = |p: &str| {
+        p.starts_with(|c: char| c.is_ascii_digit())
+            && p.chars()
+                .all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+    };
+    let series = if !series_changed {
+        None
+    } else if !pos.is_empty() && (name.is_empty() || !number_ok(pos)) {
+        return Err(SaveError::BadSeries);
+    } else if name.is_empty() {
+        None // emptied: left as it is in the book
+    } else {
+        Some(epublift::meta::Series {
+            name: name.to_string(),
+            position: (!pos.is_empty()).then(|| pos.to_string()),
+        })
+    };
     Ok(epublift::meta::MetadataUpdate {
         title: changed(&orig.title, &now.title),
         authors: changed_list(&orig.author, &now.author),
+        translators: changed_list(&orig.translators, &now.translators),
+        author_sort: changed(&orig.sort_as, &now.sort_as),
         language: changed(&orig.language, &now.language),
         publisher: changed(&orig.publisher, &now.publisher),
         date: changed(&orig.date, &now.date),
@@ -647,6 +698,7 @@ pub fn update_from(
             UidChoice::New => Some(epublift::unique_id::UniqueIdentifier::New),
         },
         isbn,
+        series,
         ..Default::default()
     })
 }
@@ -933,6 +985,16 @@ pub fn fill_gaps(form: &MetaForm, providers: &[&'static str], google_key: Option
         out.error = None;
     }
     out
+}
+
+/// The sort name a new author gets until it is edited: "Surname, Given
+/// names" (the last word first); a one-word name stays as it is.
+pub fn sort_name_for(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    match words.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{last}, {}", rest.join(" ")),
+        _ => name.trim().to_string(),
+    }
 }
 
 /// Decode an encoded image to straight RGBA8 (for frameworks that want pixels).
@@ -1514,6 +1576,57 @@ mod tests {
                 .iter()
                 .any(|(k, v)| *k == "f-description" && v == "English blurb.")
         );
+    }
+
+    #[test]
+    fn series_is_written_whole_and_its_number_checked() {
+        let orig = MetaForm {
+            series: "Klasikler".into(),
+            series_pos: "4".into(),
+            ..Default::default()
+        };
+        assert!(update_from(&orig, &orig).unwrap().series.is_none());
+        let mut now = orig.clone();
+        now.series_pos = "5".into();
+        let s = update_from(&orig, &now).unwrap().series.unwrap();
+        assert_eq!(
+            (s.name.as_str(), s.position.as_deref()),
+            ("Klasikler", Some("5"))
+        );
+        now.series_pos = "beş".into();
+        assert_eq!(update_from(&orig, &now).unwrap_err(), SaveError::BadSeries);
+        let none = MetaForm {
+            series_pos: "2".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            update_from(&MetaForm::default(), &none).unwrap_err(),
+            SaveError::BadSeries
+        );
+        // Emptied: not a change.
+        let mut emptied = orig.clone();
+        emptied.series.clear();
+        emptied.series_pos.clear();
+        assert!(update_from(&orig, &emptied).unwrap().series.is_none());
+    }
+
+    #[test]
+    fn translators_and_sort_name_reach_the_update() {
+        assert_eq!(sort_name_for("Reşat Nuri Güntekin"), "Güntekin, Reşat Nuri");
+        assert_eq!(sort_name_for(" Dante "), "Dante");
+        let orig = MetaForm {
+            author: "Dante".into(),
+            sort_as: "Dante".into(),
+            translators: String::new(),
+            ..Default::default()
+        };
+        let mut now = orig.clone();
+        now.translators = "Rekin Teksoy".into();
+        now.sort_as = "Alighieri, Dante".into();
+        let u = update_from(&orig, &now).unwrap();
+        assert_eq!(u.translators, Some(vec!["Rekin Teksoy".to_string()]));
+        assert_eq!(u.author_sort.as_deref(), Some("Alighieri, Dante"));
+        assert!(u.authors.is_none());
     }
 
     #[test]

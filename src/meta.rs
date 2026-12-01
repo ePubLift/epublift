@@ -73,6 +73,13 @@ impl Series {
     }
 }
 
+/// Whether a creator/contributor role names a translator: MARC `trl`, or the
+/// words some tools write instead (`Translator`, Turkish `Çeviren`/`Çevirmen`).
+pub fn is_translator_role(role: &str) -> bool {
+    let r = role.trim().to_lowercase();
+    matches!(r.as_str(), "trl" | "translator" | "çeviren" | "çevirmen")
+}
+
 /// Everything we read out of the OPF `<metadata>` element.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Metadata {
@@ -93,6 +100,22 @@ pub struct Metadata {
     pub rights: Option<String>,
     /// `dcterms:modified`.
     pub modified: Option<String>,
+}
+
+impl Metadata {
+    /// The book's translators, in order: contributors and creators whose role
+    /// names a translator ([`is_translator_role`]), each name once.
+    pub fn translators(&self) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for c in self.creators.iter().chain(&self.contributors) {
+            if c.role.as_deref().is_some_and(is_translator_role)
+                && !out.iter().any(|n| n.trim() == c.name.trim())
+            {
+                out.push(c.name.trim().to_string());
+            }
+        }
+        out
+    }
 }
 
 /// Concatenated, trimmed text content of a node. `None` if empty.
@@ -517,6 +540,13 @@ pub struct MetadataUpdate {
     pub description: Option<String>,
     pub subjects: Option<Vec<String>>,
     pub series: Option<Series>,
+    /// The translators, replacing every translator the book lists (as
+    /// `dc:contributor` or `dc:creator`, MARC `trl` or a word like `Çeviren`).
+    /// Written as `dc:contributor` with role `trl`.
+    pub translators: Option<Vec<String>>,
+    /// The first author's sort name (`file-as`, "Surname, Name"). Rewrites the
+    /// authors (the book's own when `authors` is `None`) with it.
+    pub author_sort: Option<String>,
     /// Written as a `dc:identifier` `urn:isbn:<value>` (id `epublift-isbn`) — the
     /// form Calibre / Apple Books recognize as the book's ISBN. An additional
     /// identifier, not the package `unique-identifier`. A valid ISBN is written
@@ -540,6 +570,8 @@ impl MetadataUpdate {
             && self.description.is_none()
             && self.subjects.is_none()
             && self.series.is_none()
+            && self.translators.is_none()
+            && self.author_sort.is_none()
             && self.isbn.is_none()
             && self.unique_identifier.is_none()
     }
@@ -562,6 +594,13 @@ struct DropPlan {
     drop_ids: HashSet<String>,
     /// Drop `belongs-to-collection` metas and legacy `calibre:series*` (series set).
     drop_series_metas: bool,
+    /// Indices (among `dc:creator` / `dc:contributor` elements) of translators
+    /// to drop: the update sets the translators.
+    creator_drop_idx: HashSet<usize>,
+    contributor_drop_idx: HashSet<usize>,
+    /// Translators listed as creators that a new author list leaves out: they
+    /// are written back as contributors rather than lost.
+    rescued_translators: Vec<String>,
     /// How the injected elements are spelled in this package.
     syntax: Syntax,
     /// The book's authors before the edit: an author who stays keeps their
@@ -664,8 +703,17 @@ fn build_drop_plan(xml: &str, update: &MetadataUpdate) -> Result<DropPlan> {
              book to EPUB 3 first (Optimize, or `epublift -i <book>`)"
         );
     }
-    if update.authors.is_some() {
+    if let Some(authors) = &update.authors {
         plan.prior_creators = parse_metadata(xml)?.creators;
+        if update.translators.is_none() {
+            plan.rescued_translators = plan
+                .prior_creators
+                .iter()
+                .filter(|c| c.role.as_deref().is_some_and(is_translator_role))
+                .filter(|c| !authors.iter().any(|a| a.trim() == c.name.trim()))
+                .map(|c| c.name.trim().to_string())
+                .collect();
+        }
     }
     let children = |name: &'static str| {
         metadata
@@ -706,6 +754,36 @@ fn build_drop_plan(xml: &str, update: &MetadataUpdate) -> Result<DropPlan> {
             }
         }
     }
+    if update.translators.is_some() {
+        // id -> role from EPUB 3 refinements; else the element's own attribute.
+        let mut refined_role: HashMap<String, String> = HashMap::new();
+        for n in children("meta") {
+            if let (Some(r), Some("role")) = (n.attribute("refines"), n.attribute("property"))
+                && let Some(v) = text_of(n)
+            {
+                refined_role.insert(r.trim_start_matches('#').to_string(), v);
+            }
+        }
+        let is_trl = |n: &roxmltree::Node| {
+            n.attribute("id")
+                .and_then(|id| refined_role.get(id).cloned())
+                .or_else(|| attr_local(*n, "role"))
+                .is_some_and(|r| is_translator_role(&r))
+        };
+        for (name, set) in [
+            ("creator", &mut plan.creator_drop_idx),
+            ("contributor", &mut plan.contributor_drop_idx),
+        ] {
+            for (i, n) in children(name).enumerate() {
+                if is_trl(&n) {
+                    set.insert(i);
+                    if let Some(id) = n.attribute("id") {
+                        plan.drop_ids.insert(id.to_string());
+                    }
+                }
+            }
+        }
+    }
     if update.isbn.is_some() {
         for (i, idel) in children("identifier").enumerate() {
             if idel.attribute("id") == Some("epublift-isbn") {
@@ -743,12 +821,32 @@ fn get_attr(e: &BytesStart, key: &str) -> Option<String> {
         .map(|a| a.value.into_owned())
 }
 
-fn should_drop_dc(
-    name: &str,
-    title_counter: &mut usize,
-    ident_counter: &mut usize,
-    plan: &DropPlan,
-) -> bool {
+/// Running positions among the repeated Dublin Core elements, in document
+/// order, matched against the plan's index sets.
+#[derive(Default)]
+struct Counters {
+    title: usize,
+    identifier: usize,
+    creator: usize,
+    contributor: usize,
+}
+
+fn should_drop_dc(name: &str, n: &mut Counters, plan: &DropPlan) -> bool {
+    let (title_counter, ident_counter) = (&mut n.title, &mut n.identifier);
+    if name == "creator" {
+        let i = n.creator;
+        n.creator += 1;
+        if plan.creator_drop_idx.contains(&i) {
+            return true;
+        }
+    }
+    if name == "contributor" {
+        let i = n.contributor;
+        n.contributor += 1;
+        if plan.contributor_drop_idx.contains(&i) {
+            return true;
+        }
+    }
     if name == "title" {
         let i = *title_counter;
         *title_counter += 1;
@@ -853,7 +951,11 @@ fn build_injected(update: &MetadataUpdate, modified_ts: &str, plan: &DropPlan) -
                     c
                 });
             let role = prior.and_then(|c| c.role.as_deref()).unwrap_or("aut");
-            let file_as = prior.and_then(|c| c.file_as.as_deref());
+            // The first author's sort name, when the update sets it.
+            let file_as = match &update.author_sort {
+                Some(f) if i == 0 && !f.trim().is_empty() => Some(f.trim()),
+                _ => prior.and_then(|c| c.file_as.as_deref()),
+            };
             if s.epub3 {
                 let id = format!("epublift-creator-{i}");
                 push_el(
@@ -876,6 +978,25 @@ fn build_injected(update: &MetadataUpdate, modified_ts: &str, plan: &DropPlan) -
                 attrs.push_str(&s.opf_decl);
                 push_el(&mut b, &dc("creator"), &attrs, a);
             }
+        }
+    }
+    let translators = update
+        .translators
+        .clone()
+        .unwrap_or_else(|| plan.rescued_translators.clone());
+    for (i, t) in translators.iter().enumerate() {
+        if s.epub3 {
+            let id = format!("epublift-translator-{i}");
+            push_el(
+                &mut b,
+                &dc("contributor"),
+                &format!("id=\"{id}\"{}", s.dc_decl),
+                t,
+            );
+            refine(&mut b, &id, "role", " scheme=\"marc:relators\"", "trl");
+        } else {
+            let attrs = format!("{}role=\"trl\"{}{}", s.opf_attr, s.dc_decl, s.opf_decl);
+            push_el(&mut b, &dc("contributor"), &attrs, t);
         }
     }
     for (name, value) in [
@@ -1021,6 +1142,10 @@ fn without_unchanged(update: &MetadataUpdate, md: &Metadata) -> MetadataUpdate {
                     && s.position.as_deref().map(str::trim) == v.position.as_deref().map(str::trim)
             })
         }),
+        translators: keep(&update.translators, |v| names(v) == md.translators()),
+        author_sort: keep(&update.author_sort, |v| {
+            eq(v, md.creators.first().and_then(|c| c.file_as.as_deref()))
+        }),
         isbn: keep(&update.isbn, has_isbn),
         unique_identifier: None,
     }
@@ -1033,15 +1158,20 @@ fn without_unchanged(update: &MetadataUpdate, md: &Metadata) -> MetadataUpdate {
 /// `</metadata>`. Everything else is preserved as-is. `modified_ts` is the new
 /// `dcterms:modified` value (always refreshed in EPUB 3; EPUB 2 has none).
 pub fn apply_update(xml: &str, update: &MetadataUpdate, modified_ts: &str) -> Result<String> {
-    let update = &without_unchanged(update, &parse_metadata(xml)?);
+    let md = parse_metadata(xml)?;
+    let mut update = without_unchanged(update, &md);
+    // A new sort name is written on the first author: rewrite the book's own.
+    if update.author_sort.is_some() && update.authors.is_none() {
+        update.authors = Some(md.creators.iter().map(|c| c.name.clone()).collect());
+    }
+    let update = &update;
     let plan = build_drop_plan(xml, update)?;
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Vec::new());
     let mut in_metadata = false;
     let mut metadata_seen = false;
     let mut skip_depth: u32 = 0;
-    let mut title_counter: usize = 0;
-    let mut ident_counter: usize = 0;
+    let mut counters = Counters::default();
 
     loop {
         match reader
@@ -1064,7 +1194,7 @@ pub fn apply_update(xml: &str, update: &MetadataUpdate, modified_ts: &str) -> Re
                     let drop = if name == "meta" {
                         should_drop_meta(&e, &plan)
                     } else {
-                        should_drop_dc(&name, &mut title_counter, &mut ident_counter, &plan)
+                        should_drop_dc(&name, &mut counters, &plan)
                     };
                     if drop {
                         skip_depth = 1;
@@ -1082,7 +1212,7 @@ pub fn apply_update(xml: &str, update: &MetadataUpdate, modified_ts: &str) -> Re
                     let drop = if name == "meta" {
                         should_drop_meta(&e, &plan)
                     } else {
-                        should_drop_dc(&name, &mut title_counter, &mut ident_counter, &plan)
+                        should_drop_dc(&name, &mut counters, &plan)
                     };
                     if drop {
                         continue;
@@ -1383,6 +1513,82 @@ mod tests {
         let before = isbns(SAMPLE).len();
         let out = apply_update(SAMPLE, &with("0-14-032872-6"), ts).unwrap();
         assert_eq!(isbns(&out).len(), before);
+    }
+
+    #[test]
+    fn translators_replace_every_translator_and_are_contributors() {
+        let ts = "2026-12-01T00:00:00Z";
+        let with = |t: &[&str]| MetadataUpdate {
+            translators: Some(t.iter().map(|s| s.to_string()).collect()),
+            ..MetadataUpdate::default()
+        };
+        // EPUB 2: the translator listed as a creator goes; the new one is a
+        // contributor with opf:role="trl"; the author stays as written.
+        let out = apply_update(EPUB2, &with(&["Yeni Çevirmen"]), ts).unwrap();
+        let md = parse_metadata(&out).unwrap();
+        assert_eq!(md.translators(), ["Yeni Çevirmen"]);
+        assert_eq!(md.creators.len(), 1);
+        assert!(
+            out.contains(r#"<dc:contributor opf:role="trl">Yeni Çevirmen</dc:contributor>"#),
+            "{out}"
+        );
+        assert!(out.contains(r#"opf:file-as="Güntekin, Reşat Nuri""#));
+        // EPUB 3: a refined role; other contributors (the illustrator) stay.
+        let out = apply_update(SAMPLE, &with(&["Ayşe Ak", "Can Kara"]), ts).unwrap();
+        let md = parse_metadata(&out).unwrap();
+        assert_eq!(md.translators(), ["Ayşe Ak", "Can Kara"]);
+        assert!(
+            md.contributors
+                .iter()
+                .any(|c| c.role.as_deref() == Some("ill"))
+        );
+        assert!(out.contains(r##"<meta refines="#epublift-translator-0" property="role" scheme="marc:relators">trl</meta>"##), "{out}");
+        // A role written as a word counts, and is replaced.
+        let worded = EPUB2.replace(r#"opf:role="trl""#, r#"opf:role="Çeviren""#);
+        assert_eq!(
+            parse_metadata(&worded).unwrap().translators(),
+            ["Ayşe Çevirmen"]
+        );
+        let out = apply_update(&worded, &with(&["Yeni Çevirmen"]), ts).unwrap();
+        assert_eq!(
+            parse_metadata(&out).unwrap().translators(),
+            ["Yeni Çevirmen"]
+        );
+        // The same translators: nothing to write, no second copy.
+        let out = apply_update(EPUB2, &with(&["Ayşe Çevirmen"]), ts).unwrap();
+        assert_eq!(out.matches("Ayşe Çevirmen").count(), 1);
+    }
+
+    #[test]
+    fn a_translator_left_out_of_the_authors_is_kept_as_one() {
+        let update = MetadataUpdate {
+            authors: Some(vec!["Reşat Nuri Güntekin".into()]),
+            title: Some("Acımak (yeni)".into()),
+            ..MetadataUpdate::default()
+        };
+        let out = apply_update(EPUB2, &update, "2026-12-01T00:00:00Z").unwrap();
+        let md = parse_metadata(&out).unwrap();
+        assert_eq!(md.creators.len(), 1);
+        assert_eq!(md.translators(), ["Ayşe Çevirmen"]);
+    }
+
+    #[test]
+    fn author_sort_sets_the_first_authors_file_as() {
+        let update = MetadataUpdate {
+            author_sort: Some("Dahl, R.".into()),
+            ..MetadataUpdate::default()
+        };
+        let out = apply_update(SAMPLE, &update, "2026-12-01T00:00:00Z").unwrap();
+        let md = parse_metadata(&out).unwrap();
+        assert_eq!(md.creators.len(), 1);
+        assert_eq!(md.creators[0].name, "Roald Dahl");
+        assert_eq!(md.creators[0].role.as_deref(), Some("aut"));
+        assert_eq!(md.creators[0].file_as.as_deref(), Some("Dahl, R."));
+        let out = apply_update(EPUB2, &update, "2026-12-01T00:00:00Z").unwrap();
+        let md = parse_metadata(&out).unwrap();
+        assert_eq!(md.creators[0].file_as.as_deref(), Some("Dahl, R."));
+        // The translator listed as a creator keeps its place and role.
+        assert_eq!(md.creators[1].role.as_deref(), Some("trl"));
     }
 
     #[test]

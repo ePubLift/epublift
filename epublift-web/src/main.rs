@@ -1635,6 +1635,9 @@ async fn meta_write(
         subjects: parse_lines(&fields, "subjects"),
         series: nonempty(&fields, "series").map(|s| epublift::meta::Series::parse(&s)),
         isbn: nonempty(&fields, "isbn"),
+        // Not in this form yet: the book's own are kept.
+        translators: None,
+        author_sort: None,
         unique_identifier: match (
             nonempty(&fields, "unique_identifier"),
             field_on(&fields, "new_unique_identifier"),
