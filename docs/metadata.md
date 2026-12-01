@@ -79,7 +79,7 @@ auto path fetches `/isbn/<isbn>.json` (edition) and then follows `works[0].key`.
 | | Language | `dc:language` (BCP-47) | `languages[]` (`/languages/eng` → `en`) |
 | | Identifier (unique) | `dc:identifier` (UUID/URN, the `unique-identifier`) | preserved / generated |
 | **B. Publication** | Publisher | `dc:publisher` | `publishers[].name` |
-| | Publication date | `dc:date` (normalised to ISO 8601) | `publish_date` |
+| | Publication date | `dc:date` (normalised to ISO 8601: "October 1, 1988" → `1988-10-01`; a date that cannot be read is left out) | `publish_date` |
 | | Description | `dc:description` | **work**.`description` |
 | | Subjects / tags | `dc:subject` (+ `authority`/`term`) | `subjects`, `subject_{people,places,times}` |
 | | Cover image | manifest `properties="cover-image"` | `cover.large` / `covers[]` |

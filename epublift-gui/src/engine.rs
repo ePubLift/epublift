@@ -780,6 +780,161 @@ pub fn short_name(name: &str, max: usize) -> String {
     out
 }
 
+/// What "Fill gaps" found: each empty form field it filled (by its label
+/// key, `f-title` …) with the value, the catalogues asked, whether a field was
+/// left out because the catalogue's edition is in another language, and the
+/// last lookup error (when nothing was found).
+#[derive(Debug, Default, Clone)]
+pub struct Filled {
+    pub fields: Vec<(&'static str, String)>,
+    pub providers: Vec<&'static str>,
+    pub other_language: bool,
+    pub error: Option<String>,
+}
+
+/// The catalogues' display names.
+pub fn provider_name(p: &str) -> &'static str {
+    if p == "google" {
+        "Google Books"
+    } else {
+        "Open Library"
+    }
+}
+
+/// The form as the library's metadata, for the gap check: an empty field is
+/// a gap.
+fn form_as_metadata(f: &MetaForm) -> epublift::meta::Metadata {
+    use epublift::meta::{Contributor, Metadata, Title};
+    let some = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_string());
+    Metadata {
+        epub_version: some(&f.epub_version),
+        titles: some(&f.title)
+            .map(|value| Title {
+                value,
+                title_type: None,
+            })
+            .into_iter()
+            .collect(),
+        creators: some(&f.author)
+            .map(|name| Contributor {
+                name,
+                ..Default::default()
+            })
+            .into_iter()
+            .collect(),
+        languages: some(&f.language).into_iter().collect(),
+        publisher: some(&f.publisher),
+        date: some(&f.date),
+        description: some(&f.description),
+        ..Default::default()
+    }
+}
+
+/// The empty fields of `form` that `fetched` fills, under the library's
+/// language policy (`enrich::plan_enrich`: gaps only; an edition in another
+/// language fills no title, author or publisher; a description only for an
+/// English book). The book's language, when the form has none, comes from
+/// the edition.
+pub fn fill_from(form: &MetaForm, fetched: &epublift::enrich::Fetched) -> Filled {
+    use epublift::enrich::{EnrichOptions, SkipReason, plan_enrich};
+    let mut out = Filled::default();
+    let lang_gap = form.language.trim().is_empty();
+    let lang_override = if lang_gap {
+        fetched.edition_language.clone()
+    } else {
+        None
+    };
+    let opts = EnrichOptions {
+        lang_override: lang_override.clone(),
+        include_description: true,
+        ..Default::default()
+    };
+    let Ok(plan) = plan_enrich(&form_as_metadata(form), fetched, &opts) else {
+        return out; // no language at all: the policy cannot be applied
+    };
+    if let Some(l) = lang_override {
+        out.fields.push(("f-language", l));
+    }
+    let u = plan.update;
+    let mut put = |key: &'static str, v: Option<String>| {
+        if let Some(v) = v.filter(|v| !v.trim().is_empty()) {
+            out.fields.push((key, v));
+        }
+    };
+    put("f-title", u.title);
+    put("f-author", u.authors.map(|a| a.join("; ")));
+    put("f-publisher", u.publisher);
+    put("f-published", u.date);
+    put(
+        "f-description",
+        u.description.map(|d| epublift::description::to_plain(&d)),
+    );
+    out.other_language = plan
+        .skipped
+        .iter()
+        .any(|s| s.reason == SkipReason::LanguageMismatch);
+    out
+}
+
+/// Put what was found into the form, each field only if it is still empty
+/// (the user may have typed while the lookup ran). Returns how many changed.
+pub fn apply_filled(form: &mut MetaForm, filled: &Filled) -> usize {
+    let mut n = 0;
+    for (key, v) in &filled.fields {
+        let slot = match *key {
+            "f-title" => &mut form.title,
+            "f-author" => &mut form.author,
+            "f-language" => &mut form.language,
+            "f-publisher" => &mut form.publisher,
+            "f-published" => &mut form.date,
+            "f-description" => &mut form.description,
+            _ => continue,
+        };
+        if slot.trim().is_empty() {
+            *slot = v.clone();
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Look the form's ISBN up in each catalogue in turn (`openlibrary`,
+/// `google`), the next one only for what is still empty. Runs on a worker
+/// thread: it waits on the network.
+pub fn fill_gaps(form: &MetaForm, providers: &[&'static str], google_key: Option<&str>) -> Filled {
+    let mut out = Filled::default();
+    let Some(isbn) = epublift::unique_id::isbn13(&form.isbn) else {
+        return out;
+    };
+    let http = match epublift::http::RustlsHttp::new() {
+        Ok(h) => h,
+        Err(e) => {
+            out.error = Some(e.to_string());
+            return out;
+        }
+    };
+    let mut form = form.clone();
+    for &p in providers {
+        out.providers.push(p);
+        match epublift::enrich::fetch_isbn_keyed(p, &isbn, &http, true, google_key) {
+            Ok(fetched) => {
+                let f = fill_from(&form, &fetched);
+                out.other_language |= f.other_language;
+                apply_filled(&mut form, &f);
+                out.fields.extend(f.fields);
+            }
+            Err(e) => out.error = Some(format!("{}: {e:#}", provider_name(p))),
+        }
+        if form.missing() == 0 && !form.description.trim().is_empty() {
+            break;
+        }
+    }
+    if !out.fields.is_empty() {
+        out.error = None;
+    }
+    out
+}
+
 /// Decode an encoded image to straight RGBA8 (for frameworks that want pixels).
 pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
@@ -1296,6 +1451,68 @@ mod tests {
         assert_eq!(
             update_from(&plain, &now).unwrap().description.as_deref(),
             Some("New & better.")
+        );
+    }
+
+    #[test]
+    fn fill_gaps_fills_only_empty_fields_in_the_books_language() {
+        use epublift::enrich::Fetched;
+        let form = MetaForm {
+            title: "Kendi başlığım".into(),
+            language: "tr".into(),
+            ..Default::default()
+        };
+        let turkish = Fetched {
+            title: Some("Katalog başlığı".into()),
+            authors: vec!["Ahmet Hamdi Tanpınar".into()],
+            publisher: Some("Dergâh".into()),
+            date: Some("2019".into()),
+            description: Some("<p>English blurb.</p>".into()),
+            edition_language: Some("tr".into()),
+            ..Default::default()
+        };
+        let f = fill_from(&form, &turkish);
+        let keys: Vec<_> = f.fields.iter().map(|(k, _)| *k).collect();
+        // The title was there; a description is filled for English books only.
+        assert_eq!(keys, ["f-author", "f-publisher", "f-published"]);
+        let mut now = form.clone();
+        now.publisher = "Typed meanwhile".into();
+        assert_eq!(apply_filled(&mut now, &f), 2);
+        assert_eq!(now.title, "Kendi başlığım");
+        assert_eq!(now.publisher, "Typed meanwhile");
+        assert_eq!(now.author, "Ahmet Hamdi Tanpınar");
+
+        // An English edition for a Turkish book: no title, author or publisher.
+        let english = Fetched {
+            edition_language: Some("en".into()),
+            ..turkish.clone()
+        };
+        let f = fill_from(&form, &english);
+        assert!(f.other_language);
+        assert_eq!(
+            f.fields.iter().map(|(k, _)| *k).collect::<Vec<_>>(),
+            ["f-published"]
+        );
+
+        // No language in the form: the edition's fills it and decides.
+        let bare = MetaForm::default();
+        let f = fill_from(&bare, &english);
+        let keys: Vec<_> = f.fields.iter().map(|(k, _)| *k).collect();
+        assert_eq!(
+            keys,
+            [
+                "f-language",
+                "f-title",
+                "f-author",
+                "f-publisher",
+                "f-published",
+                "f-description"
+            ]
+        );
+        assert!(
+            f.fields
+                .iter()
+                .any(|(k, v)| *k == "f-description" && v == "English blurb.")
         );
     }
 

@@ -89,6 +89,14 @@ f-subjects = Soggetti
 f-description = Descrizione
 desc-rich-note = Mostrata come testo semplice: modificandola si perdono corsivo, grassetto e link
 fill-gaps = Completa da Open Library
+fill-gaps-google = Completa da Google Books
+enrich-busy = Ricerca dell’ISBN { $isbn }…
+enrich-no-isbn = Inserisci prima un ISBN valido: la ricerca avviene per ISBN
+enrich-off = Open Library e Google Books sono disattivati nelle Impostazioni
+enrich-done = Completato da { $provider }: { $fields }. Controlla, poi salva.
+enrich-nothing = { $provider }: niente per i campi vuoti
+enrich-lang = alcuni campi esclusi: l’edizione trovata è in un’altra lingua
+enrich-failed = Ricerca non riuscita: { $reason }
 missing = { $n ->
     [one] Manca { $n } campo
    *[other] Mancano { $n } campi

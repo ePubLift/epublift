@@ -93,6 +93,14 @@ f-subjects = Темы
 f-description = Описание
 desc-rich-note = Показано как обычный текст: при правке курсив, жирный шрифт и ссылки удаляются
 fill-gaps = Дополнить из Open Library
+fill-gaps-google = Заполнить из Google Books
+enrich-busy = Поиск ISBN { $isbn }…
+enrich-no-isbn = Сначала введите правильный ISBN: поиск идёт по ISBN
+enrich-off = Open Library и Google Books выключены в настройках
+enrich-done = Заполнено из { $provider }: { $fields }. Проверьте и сохраните.
+enrich-nothing = { $provider }: нет данных для пустых полей
+enrich-lang = некоторые поля пропущены: найденное издание на другом языке
+enrich-failed = Поиск не удался: { $reason }
 missing = { $n ->
     [one] Не заполнено { $n } поле
     [few] Не заполнено { $n } поля

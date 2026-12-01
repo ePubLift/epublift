@@ -229,11 +229,25 @@ impl GoogleBooks {
     /// Anonymous Google Books requests share a small daily quota (HTTP 429 when
     /// exhausted). Set `GOOGLE_BOOKS_API_KEY` to use your own key and raise it.
     pub fn fetch(&self, isbn: &str, http: &dyn Http, want_description: bool) -> Result<Fetched> {
+        self.fetch_keyed(isbn, http, want_description, None)
+    }
+
+    /// [`GoogleBooks::fetch`] with an API key from the caller (a desktop
+    /// setting); without one, `GOOGLE_BOOKS_API_KEY` as before.
+    pub fn fetch_keyed(
+        &self,
+        isbn: &str,
+        http: &dyn Http,
+        want_description: bool,
+        key: Option<&str>,
+    ) -> Result<Fetched> {
         let isbn = normalize_isbn(isbn);
         let mut url = format!("https://www.googleapis.com/books/v1/volumes?q=isbn:{isbn}");
-        if let Ok(key) = std::env::var("GOOGLE_BOOKS_API_KEY")
-            && !key.trim().is_empty()
-        {
+        let key = key
+            .map(str::to_string)
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| std::env::var("GOOGLE_BOOKS_API_KEY").ok());
+        if let Some(key) = key.filter(|k| !k.trim().is_empty()) {
             url.push_str("&key=");
             url.push_str(key.trim());
         }
@@ -298,10 +312,21 @@ pub fn fetch_isbn(
     http: &dyn Http,
     want_description: bool,
 ) -> Result<Fetched> {
+    fetch_isbn_keyed(provider, isbn, http, want_description, None)
+}
+
+/// [`fetch_isbn`] with a Google Books API key from the caller.
+pub fn fetch_isbn_keyed(
+    provider: &str,
+    isbn: &str,
+    http: &dyn Http,
+    want_description: bool,
+    google_key: Option<&str>,
+) -> Result<Fetched> {
     let mut f = match provider {
         "openlibrary" | "ol" => OpenLibrary.fetch(isbn, http, want_description)?,
         "google" | "googlebooks" | "google-books" => {
-            GoogleBooks.fetch(isbn, http, want_description)?
+            GoogleBooks.fetch_keyed(isbn, http, want_description, google_key)?
         }
         other => anyhow::bail!("unknown provider '{other}'. Supported: openlibrary, google."),
     };
@@ -322,7 +347,70 @@ pub fn fetch_isbn(
         *a = decode_entities(a);
     }
     f.subjects = clean_subjects(&f.subjects);
+    // `dc:date` takes a W3C date: Open Library's "October 1, 1988" becomes
+    // 1988-10-01; a date we cannot read is left out rather than written.
+    f.date = f.date.as_deref().and_then(w3c_date);
     Ok(f)
+}
+
+/// A catalogue's publication date as a W3C date (`YYYY`, `YYYY-MM` or
+/// `YYYY-MM-DD`): ISO forms pass through, English month names ("October 1,
+/// 1988", "1 Oct 1988", "Mar 2003") and a bare year ("c1988", "[1988]") are
+/// read; anything else is `None`.
+pub fn w3c_date(s: &str) -> Option<String> {
+    let s = s.trim();
+    // ISO, possibly with a time: keep the date part when it is well-formed.
+    let head = s.split(['T', ' ']).next().unwrap_or("");
+    let iso: Vec<&str> = head.split('-').collect();
+    let digits = |p: &str, n: usize| p.len() == n && p.bytes().all(|b| b.is_ascii_digit());
+    match iso.as_slice() {
+        [y] if digits(y, 4) && s.len() == 4 => return Some(y.to_string()),
+        [y, m] if digits(y, 4) && digits(m, 2) && (1..=12).contains(&m.parse::<u32>().ok()?) => {
+            return Some(format!("{y}-{m}"));
+        }
+        [y, m, d]
+            if digits(y, 4)
+                && digits(m, 2)
+                && digits(d, 2)
+                && (1..=12).contains(&m.parse::<u32>().ok()?)
+                && (1..=31).contains(&d.parse::<u32>().ok()?) =>
+        {
+            return Some(format!("{y}-{m}-{d}"));
+        }
+        _ => {}
+    }
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let words: Vec<String> = s
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let year = words.iter().find_map(|w| {
+        let w = w.trim_start_matches('c');
+        (w.len() == 4 && w.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| w.parse::<u32>().ok())
+            .flatten()
+            .filter(|y| (1000..=2999).contains(y))
+    })?;
+    let month = words.iter().find_map(|w| {
+        (w.len() >= 3 && w.chars().all(|c| c.is_ascii_alphabetic()))
+            .then(|| MONTHS.iter().position(|m| w.starts_with(m)))
+            .flatten()
+            .map(|i| i as u32 + 1)
+    });
+    let day = words.iter().find_map(|w| {
+        (w.len() <= 2 && w.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| w.parse::<u32>().ok())
+            .flatten()
+            .filter(|d| (1..=31).contains(d))
+    });
+    Some(match (month, day) {
+        (Some(m), Some(d)) => format!("{year:04}-{m:02}-{d:02}"),
+        (Some(m), None) => format!("{year:04}-{m:02}"),
+        _ => format!("{year:04}"),
+    })
 }
 
 /// Decode the HTML character references a catalogue leaves in its text:
@@ -1040,6 +1128,38 @@ mod tests {
         assert_eq!(f.isbn13.as_deref(), Some("9780140328721"));
         assert_eq!(f.subjects, vec!["Juvenile Fiction"]);
         assert!(f.description.is_none());
+    }
+
+    #[test]
+    fn catalogue_dates_become_w3c_dates() {
+        for (raw, want) in [
+            ("October 1, 1988", Some("1988-10-01")),
+            ("1 Oct 1988", Some("1988-10-01")),
+            ("Mar 2003", Some("2003-03")),
+            ("1988", Some("1988")),
+            ("c1988", Some("1988")),
+            ("[1988?]", Some("1988")),
+            ("2007-05-01", Some("2007-05-01")),
+            ("2007-05", Some("2007-05")),
+            ("2007-05-01T00:00:00Z", Some("2007-05-01")),
+            ("unknown", None),
+            ("", None),
+        ] {
+            assert_eq!(w3c_date(raw).as_deref(), want, "{raw}");
+        }
+    }
+
+    #[test]
+    fn google_books_takes_the_callers_key() {
+        let mut m = HashMap::new();
+        m.insert(
+            "https://www.googleapis.com/books/v1/volumes?q=isbn:9780140328721&key=k-123"
+                .to_string(),
+            r#"{"items":[{"volumeInfo":{"title":"X","language":"en"}}]}"#.to_string(),
+        );
+        let f =
+            fetch_isbn_keyed("google", "9780140328721", &Mock(m), false, Some(" k-123 ")).unwrap();
+        assert_eq!(f.title.as_deref(), Some("X"));
     }
 
     #[test]

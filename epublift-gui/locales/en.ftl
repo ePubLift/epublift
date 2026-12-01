@@ -91,6 +91,14 @@ f-subjects = Subjects
 f-description = Description
 desc-rich-note = Shown as plain text: italic, bold and links are removed if you edit it
 fill-gaps = Fill gaps from Open Library
+fill-gaps-google = Fill gaps from Google Books
+enrich-busy = Looking up ISBN { $isbn }…
+enrich-no-isbn = Enter a valid ISBN first: the lookup goes by ISBN
+enrich-off = Open Library and Google Books are both off in Settings
+enrich-done = Filled from { $provider }: { $fields }. Check them, then Save.
+enrich-nothing = { $provider }: nothing for the empty fields
+enrich-lang = some fields left out: the edition found is in another language
+enrich-failed = Lookup failed: { $reason }
 missing = { $n ->
     [one] { $n } field missing
    *[other] { $n } fields missing

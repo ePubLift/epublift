@@ -139,6 +139,8 @@ struct App {
     lang_open: bool,
     /// The unique-identifier list is open under its key.
     uid_open: Option<Rect>,
+    /// "Fill gaps" is waiting for the catalogues (a worker thread).
+    enrich_rx: Option<std::sync::mpsc::Receiver<engine::Filled>>,
     /// The book-language list is open under its key, and its filter text.
     blang_open: Option<Rect>,
     blang_filter: String,
@@ -246,6 +248,7 @@ impl App {
             lang_open: false,
             uid_open: None,
             blang_open: None,
+            enrich_rx: None,
             blang_filter: String::new(),
             date_open: None,
             cal_view: (2000, 1),
@@ -558,6 +561,8 @@ impl App {
         self.blang_open = None;
         self.uid_open = None;
         self.date_open = None;
+        // A lookup still running was for the book that was open.
+        self.enrich_rx = None;
         match engine::read_form(&path) {
             Ok(f) => {
                 self.meta_orig = Some(f.clone());
@@ -626,6 +631,93 @@ impl App {
                 (Lamp::Err, i.ta("save-failed", &[("reason", Arg::S(&e))]))
             }
         };
+        self.meta_msg = Some(msg);
+    }
+
+    /// "Fill gaps": look the form's ISBN up in the catalogues Settings turns
+    /// on (Open Library first), on a worker thread; the result fills empty
+    /// fields only and is saved with Save, never on its own.
+    fn start_fill(&mut self, ctx: &egui::Context, i: &I18n) {
+        let Some(form) = self.meta.clone() else {
+            return;
+        };
+        let mut providers = vec![];
+        if self.s.open_library {
+            providers.push("openlibrary");
+        }
+        if self.s.google_books {
+            providers.push("google");
+        }
+        if providers.is_empty() {
+            self.meta_msg = Some((Lamp::Warn, i.t("enrich-off")));
+            return;
+        }
+        let Some(isbn) = epublift::unique_id::isbn13(&form.isbn) else {
+            self.meta_msg = Some((Lamp::Warn, i.t("enrich-no-isbn")));
+            return;
+        };
+        let key = Some(self.api_key.trim().to_string()).filter(|k| !k.is_empty());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let filled = engine::fill_gaps(&form, &providers, key.as_deref());
+            let _ = tx.send(filled);
+            ctx.request_repaint();
+        });
+        self.enrich_rx = Some(rx);
+        self.meta_msg = Some((Lamp::Warn, i.ta("enrich-busy", &[("isbn", Arg::S(&isbn))])));
+    }
+
+    /// Take a finished lookup into the form and say what it did.
+    fn poll_fill(&mut self, i: &I18n) {
+        let Some(rx) = &self.enrich_rx else {
+            return;
+        };
+        let filled = match rx.try_recv() {
+            Ok(f) => f,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => engine::Filled {
+                error: Some("the lookup stopped".into()),
+                ..Default::default()
+            },
+        };
+        self.enrich_rx = None;
+        let Some(m) = self.meta.as_mut() else {
+            return;
+        };
+        let n = engine::apply_filled(m, &filled);
+        let names = filled
+            .providers
+            .iter()
+            .map(|p| engine::provider_name(p))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut msg = match (&filled.error, n) {
+            (Some(e), 0) => (Lamp::Err, i.ta("enrich-failed", &[("reason", Arg::S(e))])),
+            (_, 0) => (
+                Lamp::Warn,
+                i.ta("enrich-nothing", &[("provider", Arg::S(&names))]),
+            ),
+            _ => {
+                let mut seen = vec![];
+                for (k, _) in &filled.fields {
+                    if !seen.contains(k) {
+                        seen.push(*k);
+                    }
+                }
+                let fields = seen.iter().map(|k| i.t(k)).collect::<Vec<_>>().join(", ");
+                (
+                    Lamp::Ok,
+                    i.ta(
+                        "enrich-done",
+                        &[("provider", Arg::S(&names)), ("fields", Arg::S(&fields))],
+                    ),
+                )
+            }
+        };
+        if filled.other_language {
+            msg.1 = format!("{} · {}", msg.1, i.t("enrich-lang"));
+        }
         self.meta_msg = Some(msg);
     }
 
@@ -2320,6 +2412,7 @@ impl App {
                 egui::TextureOptions::LINEAR,
             ));
         }
+        self.poll_fill(cx.i);
         let cover = self.cover_tex.clone();
         let new_cover_label = self.new_cover.as_ref().map(|(_, l)| l.clone());
         let msg = self.meta_msg.clone();
@@ -2757,19 +2850,27 @@ impl App {
         // Bottom row.
         let by = main.bottom() - 36.0;
         let missing = m.missing();
-        let lf = cx.t("fill-gaps");
+        // Named after the catalogue asked first.
+        let lf = if !self.s.open_library && self.s.google_books {
+            cx.t("fill-gaps-google")
+        } else {
+            cx.t("fill-gaps")
+        };
         let fw = key_w(ui, cx, &lf, 14.0, false);
-        key(
+        let filling = self.enrich_rx.is_some();
+        let do_fill = key(
             ui,
             cx,
             Rect::from_min_size(pos2(main.left(), by), vec2(fw, 36.0)),
             "fill",
             &lf,
             KeyKind::Plain,
-            false,
+            filling,
             Lead::None,
             false,
-        );
+        )
+        .clicked()
+            && !filling;
         // The last save's outcome, else how many fields are empty.
         let mut tx = main.left() + fw + 12.0;
         let line = match &msg {
@@ -2860,6 +2961,9 @@ impl App {
         }
         if do_save {
             self.save_meta(cx.i);
+        }
+        if do_fill {
+            self.start_fill(ui.ctx(), cx.i);
         }
         if self.uid_open_pending {
             self.uid_open_pending = false;

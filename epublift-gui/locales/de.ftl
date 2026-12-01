@@ -89,6 +89,14 @@ f-subjects = Schlagwörter
 f-description = Beschreibung
 desc-rich-note = Als reiner Text gezeigt: beim Bearbeiten fallen Kursiv, Fett und Links weg
 fill-gaps = Lücken aus Open Library füllen
+fill-gaps-google = Lücken aus Google Books füllen
+enrich-busy = ISBN { $isbn } wird gesucht…
+enrich-no-isbn = Zuerst eine gültige ISBN eingeben: gesucht wird per ISBN
+enrich-off = Open Library und Google Books sind in den Einstellungen aus
+enrich-done = Aus { $provider } gefüllt: { $fields }. Prüfen, dann speichern.
+enrich-nothing = { $provider }: nichts für die leeren Felder
+enrich-lang = einige Felder ausgelassen: die gefundene Ausgabe ist in einer anderen Sprache
+enrich-failed = Suche fehlgeschlagen: { $reason }
 missing = { $n ->
     [one] { $n } Feld fehlt
    *[other] { $n } Felder fehlen

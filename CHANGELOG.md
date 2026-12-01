@@ -44,6 +44,12 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   field is edited. `meta set --unique-identifier` with an ISBN names the
   identifier holding that ISBN however it is written.
 
+### Fixed (CLI and web)
+- `meta enrich` and the web's metadata lookup wrote Open Library's free-text
+  date ("October 1, 1988") into `dc:date`, which takes a W3C date. The date is
+  now written `1988-10-01` (or `1988-10`, `1988`), as `docs/metadata.md`
+  already said; one that cannot be read is left out.
+
 ### Added (desktop app)
 - Settings › Metadata › On save: **Keep original** (the default) or
   **Overwrite original**. Keeping it, the first save writes `<name>_meta.epub`
@@ -59,6 +65,13 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - Metadata: Published shows day, month and year in the UI language and opens a
   calendar (month steps, the year typed, "Year only"); a picked day is written
   `YYYY-MM-DD`.
+- Metadata: "Fill gaps from Open Library" works. It looks the form's ISBN up
+  in the catalogues Settings turns on (Open Library first, then Google Books
+  for what is still empty, with the API key from Settings), fills empty
+  fields only (title, author, publisher, date, description; the language when
+  the form has none) under the same language rule as `meta enrich`, and says
+  what it filled. Nothing is written until Save. The lookup runs in the
+  background.
 - Settings: Rose and Gold themes, light aluminium anodised rose gold and
   champagne gold.
 - Metadata: the description is shown and edited as plain text (paragraphs,

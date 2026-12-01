@@ -90,6 +90,14 @@ f-subjects = Onderwerpen
 f-description = Beschrijving
 desc-rich-note = Getoond als platte tekst: bij bewerken verdwijnen cursief, vet en links
 fill-gaps = Aanvullen uit Open Library
+fill-gaps-google = Lege velden vullen uit Google Books
+enrich-busy = ISBN { $isbn } wordt opgezocht…
+enrich-no-isbn = Voer eerst een geldig ISBN in: er wordt op ISBN gezocht
+enrich-off = Open Library en Google Books staan uit in Instellingen
+enrich-done = Gevuld uit { $provider }: { $fields }. Controleer en sla op.
+enrich-nothing = { $provider }: niets voor de lege velden
+enrich-lang = enkele velden overgeslagen: de gevonden editie is in een andere taal
+enrich-failed = Opzoeken mislukt: { $reason }
 missing = { $n ->
     [one] { $n } veld ontbreekt
    *[other] { $n } velden ontbreken
