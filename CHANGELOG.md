@@ -34,6 +34,40 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - `--ascii`'s help names `--report`, not the removed `-r`. The crate now
   includes `AGENTS.md`.
 
+### Changed (CLI, web and desktop)
+- An ISBN is written as ISBN-13 digits, the form ONIX and retailers use:
+  `978-975-10-2656-9` and the ISBN-10 `975-10-2656-3` are both stored as
+  `urn:isbn:9789751026569` (EPUB 2: `9789751026569` with `opf:scheme="ISBN"`).
+  It may still be typed or pasted with hyphens, spaces or as ISBN-10; a value
+  that is not an ISBN is written as given. A book's ISBN written another way is
+  no change, and an ISBN the book already holds is never rewritten unless the
+  field is edited. `meta set --unique-identifier` with an ISBN names the
+  identifier holding that ISBN however it is written.
+
+### Added (desktop app)
+- Settings › Metadata › On save: **Keep original** (the default) or
+  **Overwrite original**. Keeping it, the first save writes `<name>_meta.epub`
+  and later saves update that copy instead of adding `_meta-2`, `_meta-3`.
+  Overwriting writes beside the book, checks the result and only then puts it
+  in the book's place, so the book is changed whole or not at all; a result
+  with more errors is still not kept.
+- Metadata: the language is picked from a list of about 120 languages and
+  regional variants (English (United States) `en-US`, English (United Kingdom)
+  `en-GB`, Português (Brasil) `pt-BR` …), each in its own language with its
+  tag, searchable by tag, own or English name; a well-formed tag not in the
+  list can be typed and used, and a value the book holds is kept until changed.
+- Metadata: Published shows day, month and year in the UI language and opens a
+  calendar (month steps, the year typed, "Year only", "Clear"); a picked day is
+  written `YYYY-MM-DD`.
+- Settings: Rose and Gold themes, light aluminium anodised rose gold and
+  champagne gold.
+
+### Fixed (desktop app)
+- Text copied in another app can be pasted into every field (the system
+  clipboard was not connected).
+- Validate's search box is as wide as the Books counter above it; its hint is
+  just "Search".
+
 ## [gui-v0.1.0] - 2026-12-01
 
 A first test build of the desktop app, for **macOS 11 or later** (Apple Silicon

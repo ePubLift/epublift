@@ -352,3 +352,22 @@ pub fn file_icon(painter: &Painter, r: Rect, col: Color32) {
     ];
     painter.add(egui::Shape::line(pts, st));
 }
+
+/// A small calendar: a frame with two rings on top and a header bar.
+pub fn calendar_glyph(painter: &Painter, center: egui::Pos2, col: Color32) {
+    let r = Rect::from_center_size(center + egui::vec2(0.0, 1.0), egui::vec2(12.0, 11.0));
+    painter.rect_stroke(r, 2, Stroke::new(1.2, col), egui::StrokeKind::Inside);
+    painter.line_segment(
+        [
+            egui::pos2(r.left(), r.top() + 3.5),
+            egui::pos2(r.right(), r.top() + 3.5),
+        ],
+        Stroke::new(1.2, col),
+    );
+    for x in [r.left() + 3.5, r.right() - 3.5] {
+        painter.line_segment(
+            [egui::pos2(x, r.top() - 2.0), egui::pos2(x, r.top() + 1.5)],
+            Stroke::new(1.2, col),
+        );
+    }
+}

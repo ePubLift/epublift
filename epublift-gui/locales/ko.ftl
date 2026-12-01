@@ -60,7 +60,17 @@ f-title = 제목
 f-author = 저자
 f-sort-as = 정렬 이름
 f-language = 언어
+blang-none = 지정 안 됨
+blang-use = “{ $tag }” 사용
 f-published = 출간일
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = 1월 2월 3월 4월 5월 6월 7월 8월 9월 10월 11월 12월
+cal-weekdays = 월 화 수 목 금 토 일
+date-day = { $y }. { $m }. { $d }.
+date-month = { $y }년 { $m }월
+date-clear = 지우기
+date-none = 지정 안 됨
+date-year = 연도만
 f-publisher = 출판사
 f-isbn = ISBN
 f-identifier = 식별자
@@ -80,6 +90,8 @@ s-theme = 테마
 theme-system = 시스템
 theme-light = 밝게
 theme-dark = 어둡게
+theme-rosegold = 로즈
+theme-gold = 골드
 s-text-size = 글자 크기
 size-small = 작게
 size-normal = 보통
@@ -106,6 +118,9 @@ s-target = 대상 형식
 s-images = 이미지
 keep-images = 원본 이미지 유지
 sec-metadata = 메타데이터
+s-on-save = 저장할 때
+msave-keep = 원본 유지
+msave-over = 원본에 덮어쓰기
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = 빠진 항목 찾기
@@ -118,6 +133,8 @@ delete-models = 모델 삭제
 
 ## Save
 save-done = { $file }(으)로 저장했습니다
+save-updated = { $file } 업데이트됨
+save-over-note = 저장하면 원본에 덮어씁니다
 save-nothing = 저장할 내용이 없습니다: 바뀐 항목이 없습니다
 save-bad-isbn = 저장하지 않음: ISBN이 올바르지 않습니다
 save-bad-cover = 저장하지 않음: 표지는 10MB 이하의 JPEG 또는 PNG여야 합니다
@@ -137,7 +154,7 @@ report-saved = 보고서를 { $file }(으)로 저장했습니다
 more-kinds = + { $n }종류 더
 
 ## Table
-search-hint = 제목이나 파일 검색
+search-hint = 검색
 shown = { $total }권 중 { $shown }권 표시
 
 ## Book actions

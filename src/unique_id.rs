@@ -133,8 +133,14 @@ pub(crate) fn resolve(
     match choice {
         UniqueIdentifier::Existing(value) => {
             let value = value.trim();
+            // An ISBN names the identifier holding the same ISBN however
+            // written (the edit's `--isbn` is stored as ISBN-13 digits).
+            let same_isbn =
+                |v: &str| isbn13(value).is_some_and(|a| isbn13(v).is_some_and(|b| a == b));
             if md.identifiers.iter().any(|i| i.value.trim() == value) {
                 Ok(value.to_string())
+            } else if let Some(i) = md.identifiers.iter().find(|i| same_isbn(&i.value)) {
+                Ok(i.value.trim().to_string())
             } else {
                 bail!(
                     "'{value}' is not one of this book's identifiers: {}",

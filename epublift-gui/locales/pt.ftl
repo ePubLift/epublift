@@ -72,7 +72,17 @@ f-title = Título
 f-author = Autor
 f-sort-as = Ordenar como
 f-language = Idioma
+blang-none = Não indicada
+blang-use = Usar «{ $tag }»
 f-published = Publicado
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro
+cal-weekdays = seg ter qua qui sex sáb dom
+date-day = { $dd }/{ $mm }/{ $y }
+date-month = { $month } de { $y }
+date-clear = Limpar
+date-none = Não indicada
+date-year = Só o ano
 f-publisher = Editora
 f-isbn = ISBN
 f-identifier = Identificador
@@ -95,6 +105,8 @@ s-theme = Tema
 theme-system = Sistema
 theme-light = Claro
 theme-dark = Escuro
+theme-rosegold = Rosa
+theme-gold = Dourado
 s-text-size = Tamanho do texto
 size-small = Pequeno
 size-normal = Normal
@@ -121,6 +133,9 @@ s-target = Destino
 s-images = Imagens
 keep-images = Manter as imagens originais
 sec-metadata = Metadados
+s-on-save = Ao guardar
+msave-keep = Manter o original
+msave-over = Substituir o original
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = Procurar campos em falta
@@ -133,6 +148,8 @@ delete-models = Apagar modelos
 
 ## Save
 save-done = Guardado como { $file }
+save-updated = { $file } atualizado
+save-over-note = Guardar substitui o original
 save-nothing = Nada para guardar: nenhum campo mudou
 save-bad-isbn = Não guardado: o ISBN não é válido
 save-bad-cover = Não guardado: a capa tem de ser JPEG ou PNG até 10 MB
@@ -155,7 +172,7 @@ more-kinds = { $n ->
 }
 
 ## Table
-search-hint = Procurar título ou ficheiro
+search-hint = Procurar
 shown = { $shown } de { $total } visíveis
 
 ## Book actions

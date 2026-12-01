@@ -9,7 +9,7 @@ use std::path::PathBuf;
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
-    /// 0 system, 1 light, 2 dark.
+    /// 0 system, 1 light, 2 dark, 3 rose gold, 4 gold.
     pub theme: usize,
     /// 0 small, 1 normal, 2 large.
     pub size: usize,
@@ -27,6 +27,8 @@ pub struct Prefs {
     pub cores: usize,
     /// The library folder Validate opens with; empty until one is chosen.
     pub last_folder: String,
+    /// Metadata Save: 0 keeps the original (writes a copy), 1 writes over it.
+    pub meta_save: usize,
     /// Index into `engine::PROFILES`: 0 base EPUB, then dict, edupub, idx, preview.
     pub profile: usize,
 }
@@ -46,6 +48,7 @@ impl Default for Prefs {
             google_books: true,
             cores: crate::engine::default_workers(),
             profile: 0,
+            meta_save: 0,
             last_folder: String::new(),
         }
     }
@@ -55,7 +58,7 @@ impl Prefs {
     /// Clamp what a hand-edited or older file may hold.
     fn sane(mut self) -> Self {
         let d = Prefs::default();
-        if self.theme > 2 {
+        if self.theme > 4 {
             self.theme = d.theme;
         }
         if self.size > 2 {
@@ -66,6 +69,9 @@ impl Prefs {
         }
         if self.save_to > 1 {
             self.save_to = d.save_to;
+        }
+        if self.meta_save > 1 {
+            self.meta_save = d.meta_save;
         }
         if self.profile >= crate::engine::PROFILES.len() {
             self.profile = d.profile;

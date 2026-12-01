@@ -74,7 +74,17 @@ f-title = Title
 f-author = Author
 f-sort-as = Sort as
 f-language = Language
+blang-none = Not set
+blang-use = Use “{ $tag }”
 f-published = Published
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = January February March April May June July August September October November December
+cal-weekdays = Mo Tu We Th Fr Sa Su
+date-day = { $d } { $month } { $y }
+date-month = { $month } { $y }
+date-clear = Clear
+date-none = Not set
+date-year = Year only
 f-publisher = Publisher
 f-isbn = ISBN
 f-identifier = Identifier
@@ -97,6 +107,8 @@ s-theme = Theme
 theme-system = System
 theme-light = Light
 theme-dark = Dark
+theme-rosegold = Rose
+theme-gold = Gold
 s-text-size = Text size
 size-small = Small
 size-normal = Normal
@@ -123,6 +135,9 @@ s-target = Target
 s-images = Images
 keep-images = Keep original images
 sec-metadata = Metadata
+s-on-save = On save
+msave-keep = Keep original
+msave-over = Overwrite original
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = Look up missing fields
@@ -135,6 +150,8 @@ delete-models = Delete models
 
 ## Save
 save-done = Saved as { $file }
+save-updated = Updated { $file }
+save-over-note = Save writes over the original
 save-nothing = Nothing to save: no field has changed
 save-bad-isbn = Not saved: the ISBN is not valid
 save-bad-cover = Not saved: the cover must be a JPEG or PNG up to 10 MB
@@ -157,7 +174,7 @@ more-kinds = { $n ->
 }
 
 ## Table
-search-hint = Search title or file
+search-hint = Search
 shown = { $shown } of { $total } shown
 
 ## Book actions

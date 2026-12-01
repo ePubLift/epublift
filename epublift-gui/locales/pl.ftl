@@ -76,7 +76,17 @@ f-title = Tytuł
 f-author = Autor
 f-sort-as = Sortuj jako
 f-language = Język
+blang-none = Nie podano
+blang-use = Użyj „{ $tag }”
 f-published = Wydano
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień
+cal-weekdays = pn wt śr cz pt so nd
+date-day = { $dd }.{ $mm }.{ $y }
+date-month = { $month } { $y }
+date-clear = Wyczyść
+date-none = Nie podano
+date-year = Tylko rok
 f-publisher = Wydawca
 f-isbn = ISBN
 f-identifier = Identyfikator
@@ -100,6 +110,8 @@ s-theme = Motyw
 theme-system = Systemowy
 theme-light = Jasny
 theme-dark = Ciemny
+theme-rosegold = Różowy
+theme-gold = Złoty
 s-text-size = Rozmiar tekstu
 size-small = Mały
 size-normal = Normalny
@@ -126,6 +138,9 @@ s-target = Cel
 s-images = Obrazy
 keep-images = Zachowaj oryginalne obrazy
 sec-metadata = Metadane
+s-on-save = Przy zapisie
+msave-keep = Zachowaj oryginał
+msave-over = Nadpisz oryginał
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = Wyszukaj brakujące pola
@@ -138,6 +153,8 @@ delete-models = Usuń modele
 
 ## Save
 save-done = Zapisano jako { $file }
+save-updated = Zaktualizowano { $file }
+save-over-note = Zapis nadpisuje oryginał
 save-nothing = Nie ma czego zapisać: żadne pole się nie zmieniło
 save-bad-isbn = Nie zapisano: ISBN jest nieprawidłowy
 save-bad-cover = Nie zapisano: okładka musi być plikiem JPEG lub PNG do 10 MB
@@ -161,7 +178,7 @@ more-kinds = { $n ->
 }
 
 ## Table
-search-hint = Szukaj tytułu lub pliku
+search-hint = Szukaj
 shown = Widoczne: { $shown } z { $total }
 
 ## Book actions

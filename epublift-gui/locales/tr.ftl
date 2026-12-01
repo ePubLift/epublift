@@ -62,7 +62,17 @@ f-title = Başlık
 f-author = Yazar
 f-sort-as = Sıralama adı
 f-language = Dil
+blang-none = Belirtilmemiş
+blang-use = “{ $tag }” kullan
 f-published = Yayın tarihi
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık
+cal-weekdays = Pt Sa Ça Pe Cu Ct Pz
+date-day = { $dd }.{ $mm }.{ $y }
+date-month = { $month } { $y }
+date-clear = Temizle
+date-none = Belirtilmemiş
+date-year = Yalnızca yıl
 f-publisher = Yayınevi
 f-isbn = ISBN
 f-identifier = Kimlik
@@ -82,6 +92,8 @@ s-theme = Tema
 theme-system = Sistem
 theme-light = Açık
 theme-dark = Koyu
+theme-rosegold = Roze
+theme-gold = Altın
 s-text-size = Yazı boyutu
 size-small = Küçük
 size-normal = Normal
@@ -108,6 +120,9 @@ s-target = Hedef
 s-images = Görseller
 keep-images = Özgün görselleri koru
 sec-metadata = Üst veri
+s-on-save = Kaydederken
+msave-keep = Orijinali koru
+msave-over = Orijinalin üzerine yaz
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = Eksik alanları ara
@@ -120,6 +135,8 @@ delete-models = Modelleri sil
 
 ## Save
 save-done = { $file } olarak kaydedildi
+save-updated = { $file } güncellendi
+save-over-note = Kaydet orijinalin üzerine yazar
 save-nothing = Kaydedilecek bir şey yok: hiçbir alan değişmedi
 save-bad-isbn = Kaydedilmedi: ISBN geçerli değil
 save-bad-cover = Kaydedilmedi: kapak en fazla 10 MB'lık bir JPEG ya da PNG olmalı
@@ -139,7 +156,7 @@ report-saved = Rapor { $file } olarak kaydedildi
 more-kinds = + { $n } tür daha
 
 ## Table
-search-hint = Başlık ya da dosya ara
+search-hint = Ara
 shown = { $total } kitaptan { $shown } tanesi gösteriliyor
 
 ## Book actions

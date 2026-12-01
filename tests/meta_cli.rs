@@ -214,6 +214,39 @@ fn new_unique_identifier_comes_from_the_isbn_and_is_stable() {
 }
 
 #[test]
+fn isbn_is_stored_as_digits_and_still_names_the_unique_identifier() {
+    let dir = tempfile::tempdir().unwrap();
+    let book = calibre_shape(dir.path(), false);
+    let out = dir.path().join("out.epub");
+    let (code, err) = set(
+        &[
+            "--isbn",
+            "978-0-306-40615-7",
+            "--unique-identifier",
+            "978-0-306-40615-7",
+        ],
+        &book,
+        &out,
+    );
+    assert_eq!(code, Some(0), "{err}");
+    let opf = entry(&out, "OEBPS/content.opf");
+    assert!(opf.contains(">9780306406157<"), "{opf}");
+    assert!(!opf.contains("978-0-306-40615-7"), "{opf}");
+    assert!(
+        entry(&out, "OEBPS/toc.ncx").contains("content=\"9780306406157\""),
+        "the NCX follows the unique identifier"
+    );
+    // The book's own ISBN given as ISBN-10: no second identifier, the
+    // book's hyphenated one left as it was.
+    let again = dir.path().join("again.epub");
+    let (code, err) = set(&["--isbn", "0140328726", "--title", "U"], &book, &again);
+    assert_eq!(code, Some(0), "{err}");
+    let opf = entry(&again, "OEBPS/content.opf");
+    assert_eq!(opf.matches("ISBN").count(), 1, "{opf}");
+    assert!(opf.contains("978-0-14-032872-1"), "{opf}");
+}
+
+#[test]
 fn obfuscated_fonts_refuse_a_change_and_name_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let book = calibre_shape(dir.path(), true);

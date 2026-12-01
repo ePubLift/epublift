@@ -119,7 +119,7 @@ them is an error there (RSC-005). An EPUB 2 book is written the OPF 2 way:
 | Title | `dc:title` + `title-type` main | `dc:title` |
 | Subtitle | `dc:title` + `title-type` subtitle | **refused** — EPUB 2 has no subtitle field; put it in the title, or upgrade the book first |
 | Author | `dc:creator` + `role` / `file-as` / `display-seq` refinements | `dc:creator opf:role opf:file-as` |
-| ISBN | `dc:identifier` `urn:isbn:…` | `dc:identifier opf:scheme="ISBN"` |
+| ISBN | `dc:identifier` `urn:isbn:` + ISBN-13 digits | `dc:identifier opf:scheme="ISBN"`, ISBN-13 digits |
 | Series | `belongs-to-collection` + `group-position` | `calibre:series` / `calibre:series_index` metas |
 | Modified | `dcterms:modified` refreshed | — |
 
@@ -128,6 +128,10 @@ Two rules hold for both versions:
 - **A field whose value the book already has is not touched.** The web form
   sends every field it shows; re-writing an unchanged one would lose what the
   form does not carry (a second `dc:language`, the markup of an existing ISBN).
+- **An ISBN is written as ISBN-13 digits** (`9789751026569`), the form ONIX
+  and retailers use: hyphens and spaces are dropped and an ISBN-10 is
+  converted, so it can be typed or pasted either way. A value that is not an
+  ISBN is written as given. The same ISBN written another way is no change.
 - **An author who stays keeps their role and sort name** (`file-as`), matched by
   name in order, so a translator listed as a creator is not turned into an
   author.

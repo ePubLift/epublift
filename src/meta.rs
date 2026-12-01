@@ -519,7 +519,9 @@ pub struct MetadataUpdate {
     pub series: Option<Series>,
     /// Written as a `dc:identifier` `urn:isbn:<value>` (id `epublift-isbn`) — the
     /// form Calibre / Apple Books recognize as the book's ISBN. An additional
-    /// identifier, not the package `unique-identifier`.
+    /// identifier, not the package `unique-identifier`. A valid ISBN is written
+    /// as ISBN-13 digits (hyphens and spaces dropped, ISBN-10 converted), the
+    /// form ONIX and retailers use; anything else as given.
     pub isbn: Option<String>,
     /// Which `dc:identifier` the package's `unique-identifier` names. Applied by
     /// [`crate::write_metadata_and_cover`], which also holds the NCX.
@@ -892,6 +894,7 @@ fn build_injected(update: &MetadataUpdate, modified_ts: &str, plan: &DropPlan) -
         }
     }
     if let Some(isbn) = &update.isbn {
+        let isbn = &crate::unique_id::isbn13(isbn).unwrap_or_else(|| isbn.trim().to_string());
         // A `dc:identifier` — the form Calibre, Apple Books and other readers
         // recognize as the book's ISBN (a `dc:source` is not surfaced by them).
         // An additional identifier, not the package `unique-identifier`.
@@ -982,7 +985,15 @@ fn without_unchanged(update: &MetadataUpdate, md: &Metadata) -> MetadataUpdate {
                 .as_deref()
                 .is_some_and(|s| s.eq_ignore_ascii_case("isbn"))
                 || i.value.starts_with("urn:isbn:");
-            marked && isbn_digits(&i.value) == isbn_digits(isbn)
+            // The same ISBN however written: hyphens, ISBN-10 or -13.
+            let same = match (
+                crate::unique_id::isbn13(&i.value),
+                crate::unique_id::isbn13(isbn),
+            ) {
+                (Some(a), Some(b)) => a == b,
+                _ => isbn_digits(&i.value) == isbn_digits(isbn),
+            };
+            marked && same
         })
     };
     MetadataUpdate {
@@ -1335,6 +1346,43 @@ mod tests {
             .unwrap();
         assert_eq!(isbn.value, "9789751000000");
         assert!(md.identifiers.iter().any(|i| i.unique && i.value == "1234"));
+    }
+
+    #[test]
+    fn isbn_is_written_as_isbn13_digits() {
+        // Every identifier marked as an ISBN, in order.
+        let isbns = |opf: &str| -> Vec<String> {
+            parse_metadata(opf)
+                .unwrap()
+                .identifiers
+                .into_iter()
+                .filter(|i| i.scheme.as_deref() == Some("ISBN") || i.value.starts_with("urn:isbn:"))
+                .map(|i| i.value)
+                .collect()
+        };
+        let with = |isbn: &str| MetadataUpdate {
+            isbn: Some(isbn.into()),
+            ..MetadataUpdate::default()
+        };
+        let ts = "2026-12-01T00:00:00Z";
+        // Hyphenated ISBN-13, and an ISBN-10: the same ISBN-13 digits.
+        let out = apply_update(EPUB2, &with("978-975-10-2656-9"), ts).unwrap();
+        assert_eq!(
+            isbns(&out).last().map(String::as_str),
+            Some("9789751026569")
+        );
+        let out = apply_update(EPUB2, &with("975 10 2656 3"), ts).unwrap();
+        assert_eq!(
+            isbns(&out).last().map(String::as_str),
+            Some("9789751026569")
+        );
+        // Not an ISBN: written as given.
+        let out = apply_update(EPUB2, &with(" abc "), ts).unwrap();
+        assert_eq!(isbns(&out).last().map(String::as_str), Some("abc"));
+        // The book's ISBN written another way is no change: no second one.
+        let before = isbns(SAMPLE).len();
+        let out = apply_update(SAMPLE, &with("0-14-032872-6"), ts).unwrap();
+        assert_eq!(isbns(&out).len(), before);
     }
 
     #[test]

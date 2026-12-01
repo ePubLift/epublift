@@ -673,15 +673,26 @@ fn error_count(p: &Path) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-/// Write the edited metadata (and an optional new cover) to a new book; the
-/// input is never touched. The result is validated: if it has more errors
-/// than the input, it is removed and nothing is saved.
+/// Where Save writes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SaveTo<'a> {
+    /// A new book beside the input (or in the folder): `<stem>_meta.epub`.
+    Copy(Option<&'a Path>),
+    /// Over the input itself: the original, or the copy this session made.
+    Replace,
+}
+
+/// Write the edited metadata (and an optional new cover). The result is
+/// validated: if it has more errors than the input it is deleted and
+/// `Worse` returned. `Replace` writes a temporary file beside the input and
+/// renames it over the input only once it passed, so the input is changed
+/// whole or not at all.
 pub fn save_form(
     input: &Path,
     orig: &MetaForm,
     now: &MetaForm,
     new_cover: Option<&[u8]>,
-    out_dir: Option<&Path>,
+    to: SaveTo,
 ) -> Result<Saved, SaveError> {
     let update = update_from(orig, now)?;
     let cover = new_cover
@@ -691,19 +702,50 @@ pub fn save_form(
     if update.is_empty() && cover.is_none() {
         return Err(SaveError::Nothing);
     }
-    let out = output_for(input, out_dir);
+    let out = match to {
+        SaveTo::Copy(dir) => output_for(input, dir),
+        SaveTo::Replace => temp_for(input),
+    };
     let before = error_count(input);
-    epublift::write_metadata_and_cover(input, &update, cover.as_ref(), &out)
-        .map_err(|e| SaveError::Failed(e.to_string()))?;
+    let written = epublift::write_metadata_and_cover(input, &update, cover.as_ref(), &out)
+        .map_err(|e| SaveError::Failed(e.to_string()));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&out);
+        return Err(e);
+    }
     let after = error_count(&out);
     if after > before {
         let _ = std::fs::remove_file(&out);
         return Err(SaveError::Worse { before, after });
     }
+    let path = match to {
+        SaveTo::Copy(_) => out,
+        SaveTo::Replace => {
+            if let Err(e) = std::fs::rename(&out, input) {
+                let _ = std::fs::remove_file(&out);
+                return Err(SaveError::Failed(e.to_string()));
+            }
+            input.to_path_buf()
+        }
+    };
     Ok(Saved {
-        path: out,
+        path,
         errors_after: after,
     })
+}
+
+/// A free hidden name beside `input` for a write that replaces it (same
+/// folder, so the rename cannot cross file systems).
+fn temp_for(input: &Path) -> PathBuf {
+    let dir = input.parent().map(Path::to_path_buf).unwrap_or_default();
+    let name = input
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    (1..)
+        .map(|n| dir.join(format!(".{name}.epublift-{n}.tmp.epub")))
+        .find(|p| !p.exists())
+        .expect("a free name")
 }
 
 /// Decode an encoded image to straight RGBA8 (for frameworks that want pixels).
@@ -843,8 +885,65 @@ impl Palette {
         }
     }
 
-    pub fn for_dark(dark: bool) -> Self {
-        if dark { Self::dark() } else { Self::light() }
+    /// Light aluminium anodised rose gold: warm pink neutrals, same keys and lamps.
+    pub fn rose_gold() -> Self {
+        Palette {
+            body_top: hex(0xF0DFD8),
+            body_bottom: hex(0xDDC2B8),
+            well: hex(0xDAC3BA),
+            field: hex(0xFBF6F4),
+            ink: hex(0x261D1C),
+            muted: hex(0x58443F),
+            line: hex(0xD0B5AB),
+            key_top: hex(0xF8EEEA),
+            key_bottom: hex(0xE4CFC7),
+            keydown_top: hex(0xD6BDB3),
+            keydown_bottom: hex(0xDFC8BF),
+            key_edge: hex(0xB39388),
+            skirt1: hex(0xA5857A),
+            skirt2: hex(0xC2A398),
+            dot: hex(0xCDB2A8),
+            lamp_off: hex(0xBFA196),
+            sel: hex(0xF5DCD2),
+            ..Self::light()
+        }
+    }
+
+    /// Light aluminium anodised champagne gold.
+    pub fn gold() -> Self {
+        Palette {
+            body_top: hex(0xEDE3CC),
+            body_bottom: hex(0xD9C9A3),
+            well: hex(0xD6C7A4),
+            field: hex(0xFAF6EC),
+            ink: hex(0x221E16),
+            muted: hex(0x524834),
+            line: hex(0xCBBB95),
+            key_top: hex(0xF6EFDD),
+            key_bottom: hex(0xE0D2AF),
+            keydown_top: hex(0xD2C29C),
+            keydown_bottom: hex(0xDCCDA9),
+            key_edge: hex(0xAE9C72),
+            skirt1: hex(0xA08E64),
+            skirt2: hex(0xBFAE85),
+            dot: hex(0xC9BA94),
+            lamp_off: hex(0xBBAA82),
+            sel: hex(0xF2DFC4),
+            ..Self::light()
+        }
+    }
+
+    /// The Settings theme: 0 system, 1 light, 2 dark, 3 rose gold, 4 gold.
+    /// `system_dark` is what the system asks for (used by 0 only).
+    pub fn for_theme(theme: usize, system_dark: bool) -> Self {
+        match theme {
+            1 => Self::light(),
+            2 => Self::dark(),
+            3 => Self::rose_gold(),
+            4 => Self::gold(),
+            _ if system_dark => Self::dark(),
+            _ => Self::light(),
+        }
     }
 }
 
@@ -1007,7 +1106,7 @@ mod tests {
         let mut now = orig.clone();
         now.title = "Tiny Book, Revised".into();
         now.isbn = "978-0-306-40615-7".into();
-        let saved = save_form(&book, &orig, &now, None, None).unwrap();
+        let saved = save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap();
         assert_eq!(saved.path, d.join("tiny_meta.epub"));
         assert_eq!(std::fs::read(&book).unwrap(), orig_bytes, "input untouched");
         let back = read_form(&saved.path).unwrap();
@@ -1016,12 +1115,13 @@ mod tests {
             back.author, "Ada Lovelace; Charles Babbage",
             "co-author kept"
         );
-        assert_eq!(back.isbn, "978-0-306-40615-7");
+        // Stored as ISBN-13 digits, whatever was typed.
+        assert_eq!(back.isbn, "9780306406157");
         // The tiny book lacked only an ISBN; the saved one lacks nothing.
         assert_eq!(validate_one(0, &book, None).missing, ["f-isbn"]);
         assert!(validate_one(0, &saved.path, None).missing.is_empty());
         // A second save does not overwrite the first.
-        let again = save_form(&book, &orig, &now, None, None).unwrap();
+        let again = save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap();
         assert_eq!(again.path, d.join("tiny_meta-2.epub"));
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -1037,7 +1137,7 @@ mod tests {
         now.isbn = "978-0-306-40615-7".into();
         now.uid = UidChoice::New;
         let want = new_uid_preview(&now).unwrap();
-        let saved = save_form(&book, &orig, &now, None, None).unwrap();
+        let saved = save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap();
         let back = read_form(&saved.path).unwrap();
         assert_eq!(back.identifier, want);
         assert!(
@@ -1047,13 +1147,13 @@ mod tests {
         // Back to the old one: an existing identifier.
         let mut again = back.clone();
         again.uid = UidChoice::Existing("urn:uuid:1".into());
-        let s2 = save_form(&saved.path, &back, &again, None, None).unwrap();
+        let s2 = save_form(&saved.path, &back, &again, None, SaveTo::Copy(None)).unwrap();
         assert_eq!(read_form(&s2.path).unwrap().identifier, "urn:uuid:1");
         // Choosing the current one is no change.
         let mut same = orig.clone();
         same.uid = UidChoice::Existing("urn:uuid:1".into());
         assert_eq!(
-            save_form(&book, &orig, &same, None, None).unwrap_err(),
+            save_form(&book, &orig, &same, None, SaveTo::Copy(None)).unwrap_err(),
             SaveError::Nothing
         );
         std::fs::remove_dir_all(&d).unwrap();
@@ -1065,21 +1165,49 @@ mod tests {
         let book = tiny_epub(&d);
         let orig = read_form(&book).unwrap();
         assert_eq!(
-            save_form(&book, &orig, &orig, None, None).unwrap_err(),
+            save_form(&book, &orig, &orig, None, SaveTo::Copy(None)).unwrap_err(),
             SaveError::Nothing
         );
         let mut now = orig.clone();
         now.title = String::new(); // emptied: not a change
         assert_eq!(
-            save_form(&book, &orig, &now, None, None).unwrap_err(),
+            save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap_err(),
             SaveError::Nothing
         );
         now.isbn = "12345".into();
         assert_eq!(
-            save_form(&book, &orig, &now, None, None).unwrap_err(),
+            save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap_err(),
             SaveError::BadIsbn
         );
         assert!(!d.join("tiny_meta.epub").exists());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn replace_writes_over_the_input_and_leaves_no_temp() {
+        let d = tmp("replace");
+        let book = tiny_epub(&d);
+        let orig = read_form(&book).unwrap();
+        let mut now = orig.clone();
+        now.language = "en-GB".into();
+        let saved = save_form(&book, &orig, &now, None, SaveTo::Replace).unwrap();
+        assert_eq!(saved.path, book);
+        assert_eq!(read_form(&book).unwrap().language, "en-GB");
+        // Only the book itself: no copy, no temporary file.
+        let names: Vec<_> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, [book.file_name().unwrap()]);
+        // A refused save leaves the input as it was.
+        let again = read_form(&book).unwrap();
+        let mut bad = again.clone();
+        bad.isbn = "12345".into();
+        assert_eq!(
+            save_form(&book, &again, &bad, None, SaveTo::Replace).unwrap_err(),
+            SaveError::BadIsbn
+        );
+        assert_eq!(read_form(&book).unwrap().language, "en-GB");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -1088,7 +1216,13 @@ mod tests {
         let d = tmp("cover");
         let book = tiny_epub(&d);
         let orig = read_form(&book).unwrap();
-        let r = save_form(&book, &orig, &orig, Some(b"not an image"), None);
+        let r = save_form(
+            &book,
+            &orig,
+            &orig,
+            Some(b"not an image"),
+            SaveTo::Copy(None),
+        );
         assert!(matches!(r, Err(SaveError::BadCover(_))));
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -1134,7 +1268,7 @@ mod tests {
 
     #[test]
     fn palettes_keep_text_readable() {
-        // WCAG contrast of ink and muted text on the body, both themes.
+        // WCAG contrast of ink and muted text on the body, every theme.
         fn lum(c: Rgba) -> f64 {
             let f = |v: u8| {
                 let v = v as f64 / 255.0;
@@ -1150,7 +1284,12 @@ mod tests {
             let (x, y) = (lum(a), lum(b));
             (x.max(y) + 0.05) / (x.min(y) + 0.05)
         }
-        for p in [Palette::light(), Palette::dark()] {
+        for p in [
+            Palette::light(),
+            Palette::dark(),
+            Palette::rose_gold(),
+            Palette::gold(),
+        ] {
             for bg in [p.body_top, p.body_bottom] {
                 assert!(ratio(p.ink, bg) >= 7.0, "ink");
                 assert!(ratio(p.muted, bg) >= 4.5, "muted");

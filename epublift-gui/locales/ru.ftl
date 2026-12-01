@@ -76,7 +76,17 @@ f-title = Название
 f-author = Автор
 f-sort-as = Для сортировки
 f-language = Язык
+blang-none = Не указан
+blang-use = Использовать «{ $tag }»
 f-published = Издано
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь
+cal-weekdays = пн вт ср чт пт сб вс
+date-day = { $dd }.{ $mm }.{ $y }
+date-month = { $month } { $y }
+date-clear = Очистить
+date-none = Не указана
+date-year = Только год
 f-publisher = Издательство
 f-isbn = ISBN
 f-identifier = Идентификатор
@@ -100,6 +110,8 @@ s-theme = Тема
 theme-system = Системная
 theme-light = Светлая
 theme-dark = Тёмная
+theme-rosegold = Розовая
+theme-gold = Золотая
 s-text-size = Размер текста
 size-small = Мелкий
 size-normal = Обычный
@@ -126,6 +138,9 @@ s-target = Формат
 s-images = Изображения
 keep-images = Сохранять исходные изображения
 sec-metadata = Метаданные
+s-on-save = При сохранении
+msave-keep = Сохранять оригинал
+msave-over = Перезаписывать оригинал
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = Искать недостающие поля
@@ -138,6 +153,8 @@ delete-models = Удалить модели
 
 ## Save
 save-done = Сохранено как { $file }
+save-updated = { $file } обновлён
+save-over-note = Сохранение перезаписывает оригинал
 save-nothing = Нечего сохранять: ни одно поле не изменено
 save-bad-isbn = Не сохранено: ISBN недействителен
 save-bad-cover = Не сохранено: обложка должна быть JPEG или PNG до 10 МБ
@@ -161,7 +178,7 @@ more-kinds = { $n ->
 }
 
 ## Table
-search-hint = Поиск по названию или файлу
+search-hint = Поиск
 shown = Показано { $shown } из { $total }
 
 ## Book actions

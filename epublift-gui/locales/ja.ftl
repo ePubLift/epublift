@@ -60,7 +60,17 @@ f-title = タイトル
 f-author = 著者
 f-sort-as = 読み
 f-language = 言語
+blang-none = 未設定
+blang-use = 「{ $tag }」を使う
 f-published = 発行日
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = 1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月
+cal-weekdays = 月 火 水 木 金 土 日
+date-day = { $y }年{ $m }月{ $d }日
+date-month = { $y }年{ $m }月
+date-clear = クリア
+date-none = 未設定
+date-year = 年のみ
 f-publisher = 出版社
 f-isbn = ISBN
 f-identifier = 識別子
@@ -80,6 +90,8 @@ s-theme = テーマ
 theme-system = システム
 theme-light = ライト
 theme-dark = ダーク
+theme-rosegold = ローズ
+theme-gold = ゴールド
 s-text-size = 文字サイズ
 size-small = 小
 size-normal = 標準
@@ -106,6 +118,9 @@ s-target = 出力形式
 s-images = 画像
 keep-images = 元の画像を保持
 sec-metadata = メタデータ
+s-on-save = 保存時
+msave-keep = 元のファイルを残す
+msave-over = 元のファイルに上書き
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = 不足項目を検索
@@ -118,6 +133,8 @@ delete-models = モデルを削除
 
 ## Save
 save-done = { $file } として保存しました
+save-updated = { $file } を更新しました
+save-over-note = 保存すると元のファイルに上書きします
 save-nothing = 保存する内容がありません：変更された項目はありません
 save-bad-isbn = 保存されませんでした：ISBN が正しくありません
 save-bad-cover = 保存されませんでした：表紙は 10 MB 以下の JPEG または PNG にしてください
@@ -137,7 +154,7 @@ report-saved = レポートを { $file } として保存しました
 more-kinds = + ほか { $n } 種類
 
 ## Table
-search-hint = タイトルやファイル名で検索
+search-hint = 検索
 shown = { $total } 冊中 { $shown } 冊を表示
 
 ## Book actions

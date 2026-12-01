@@ -230,7 +230,8 @@ mod tests {
                     a.set(k, FluentValue::from(3));
                 }
                 for k in [
-                    "secs", "ms", "mb", "version", "name", "file", "reason", "kb", "fields",
+                    "secs", "ms", "mb", "version", "name", "file", "reason", "kb", "fields", "tag",
+                    "d", "dd", "m", "mm", "month", "y",
                 ] {
                     a.set(k, FluentValue::from("1"));
                 }

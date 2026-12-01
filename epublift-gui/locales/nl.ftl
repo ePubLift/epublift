@@ -73,7 +73,17 @@ f-title = Titel
 f-author = Auteur
 f-sort-as = Sorteren als
 f-language = Taal
+blang-none = Niet opgegeven
+blang-use = „{ $tag }” gebruiken
 f-published = Verschenen
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = januari februari maart april mei juni juli augustus september oktober november december
+cal-weekdays = ma di wo do vr za zo
+date-day = { $dd }-{ $mm }-{ $y }
+date-month = { $month } { $y }
+date-clear = Wissen
+date-none = Niet opgegeven
+date-year = Alleen jaar
 f-publisher = Uitgever
 f-isbn = ISBN
 f-identifier = Identificatie
@@ -96,6 +106,8 @@ s-theme = Thema
 theme-system = Systeem
 theme-light = Licht
 theme-dark = Donker
+theme-rosegold = Rosé
+theme-gold = Goud
 s-text-size = Tekstgrootte
 size-small = Klein
 size-normal = Normaal
@@ -122,6 +134,9 @@ s-target = Doel
 s-images = Afbeeldingen
 keep-images = Originele afbeeldingen behouden
 sec-metadata = Metadata
+s-on-save = Bij opslaan
+msave-keep = Origineel behouden
+msave-over = Origineel overschrijven
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = Ontbrekende velden opzoeken
@@ -134,6 +149,8 @@ delete-models = Modellen verwijderen
 
 ## Save
 save-done = Opgeslagen als { $file }
+save-updated = { $file } bijgewerkt
+save-over-note = Opslaan overschrijft het origineel
 save-nothing = Niets op te slaan: er is geen veld gewijzigd
 save-bad-isbn = Niet opgeslagen: het ISBN is ongeldig
 save-bad-cover = Niet opgeslagen: de omslag moet een JPEG of PNG van hoogstens 10 MB zijn
@@ -156,7 +173,7 @@ more-kinds = { $n ->
 }
 
 ## Table
-search-hint = Zoek titel of bestand
+search-hint = Zoeken
 shown = { $shown } van { $total } getoond
 
 ## Book actions

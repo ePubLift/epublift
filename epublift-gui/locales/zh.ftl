@@ -60,7 +60,17 @@ f-title = 标题
 f-author = 作者
 f-sort-as = 排序名
 f-language = 语言
+blang-none = 未设置
+blang-use = 使用“{ $tag }”
 f-published = 出版日期
+# Published date: month names and weekdays (Monday first), space-separated.
+cal-months = 1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月
+cal-weekdays = 一 二 三 四 五 六 日
+date-day = { $y }年{ $m }月{ $d }日
+date-month = { $y }年{ $m }月
+date-clear = 清除
+date-none = 未设置
+date-year = 仅年份
 f-publisher = 出版社
 f-isbn = ISBN
 f-identifier = 标识符
@@ -80,6 +90,8 @@ s-theme = 主题
 theme-system = 跟随系统
 theme-light = 浅色
 theme-dark = 深色
+theme-rosegold = 玫瑰金
+theme-gold = 金色
 s-text-size = 文字大小
 size-small = 小
 size-normal = 标准
@@ -106,6 +118,9 @@ s-target = 目标格式
 s-images = 图片
 keep-images = 保留原始图片
 sec-metadata = 元数据
+s-on-save = 保存时
+msave-keep = 保留原文件
+msave-over = 覆盖原文件
 s-open-library = Open Library
 s-google-books = Google Books
 look-up = 查找缺失的字段
@@ -118,6 +133,8 @@ delete-models = 删除模型
 
 ## Save
 save-done = 已保存为 { $file }
+save-updated = 已更新 { $file }
+save-over-note = 保存将覆盖原文件
 save-nothing = 无需保存：没有字段发生变化
 save-bad-isbn = 未保存：ISBN 无效
 save-bad-cover = 未保存：封面必须是不超过 10 MB 的 JPEG 或 PNG
@@ -137,7 +154,7 @@ report-saved = 报告已保存为 { $file }
 more-kinds = + 另外 { $n } 类
 
 ## Table
-search-hint = 搜索标题或文件
+search-hint = 搜索
 shown = 显示 { $shown } / { $total }
 
 ## Book actions

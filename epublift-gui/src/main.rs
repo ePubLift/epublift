@@ -5,9 +5,11 @@
 //!   SPIKE_BENCH=<dir>  load <dir> at start and validate it at once
 //!   SPIKE_EXIT=1       quit when that run is done, after printing the numbers
 
+mod dates;
 mod draw;
 mod engine;
 mod i18n;
+mod langtags;
 mod library;
 mod prefs;
 
@@ -137,6 +139,18 @@ struct App {
     lang_open: bool,
     /// The unique-identifier list is open under its key.
     uid_open: Option<Rect>,
+    /// The book-language list is open under its key, and its filter text.
+    blang_open: Option<Rect>,
+    blang_filter: String,
+    /// The Published calendar is open under its key; the month it shows and
+    /// the year as typed in its header.
+    date_open: Option<Rect>,
+    cal_view: (i32, u32),
+    cal_year: String,
+    /// SPIKE_DATE_OPEN=1: open the calendar once (measurement).
+    date_open_pending: bool,
+    /// SPIKE_BLANG=<filter>: open the language list once with it (measurement).
+    blang_open_pending: Option<String>,
     /// SPIKE_UID_OPEN=1: open the identifier list once (measurement).
     uid_open_pending: bool,
     /// The form as read from the book: a save writes only what differs.
@@ -152,8 +166,12 @@ struct App {
     repair_input: Option<PathBuf>,
     /// The book Metadata last saved: "Continue in Repair" opens it.
     meta_saved: Option<PathBuf>,
-    /// The theme egui's own widgets (menus, text selection) were last set to.
-    visuals_dark: Option<bool>,
+    /// The open book is the copy this session's Save made: later saves
+    /// update it instead of making another.
+    meta_is_copy: bool,
+    /// The palette egui's own widgets (menus, text selection) were last set to
+    /// (light/dark and body colour: the light themes differ only in colour).
+    visuals_for: Option<(bool, engine::Rgba)>,
     grain: Option<(bool, TextureHandle)>,
     stats: Stats,
     bench: Option<PathBuf>,
@@ -227,6 +245,13 @@ impl App {
             i18n,
             lang_open: false,
             uid_open: None,
+            blang_open: None,
+            blang_filter: String::new(),
+            date_open: None,
+            cal_view: (2000, 1),
+            cal_year: String::new(),
+            date_open_pending: std::env::var_os("SPIKE_DATE_OPEN").is_some(),
+            blang_open_pending: std::env::var("SPIKE_BLANG").ok(),
             uid_open_pending: std::env::var_os("SPIKE_UID_OPEN").is_some(),
             meta_orig: None,
             new_cover: None,
@@ -235,7 +260,8 @@ impl App {
             was_focused: true,
             repair_input: None,
             meta_saved: None,
-            visuals_dark: None,
+            meta_is_copy: false,
+            visuals_for: None,
             grain: None,
             stats: Stats {
                 started,
@@ -263,6 +289,8 @@ impl App {
         match std::env::var("SPIKE_THEME").as_deref() {
             Ok("light") => app.s.theme = 1,
             Ok("dark") => app.s.theme = 2,
+            Ok("rosegold") => app.s.theme = 3,
+            Ok("gold") => app.s.theme = 4,
             _ => {}
         }
         if let Ok(i) = std::env::var("SPIKE_SELECT")
@@ -273,13 +301,19 @@ impl App {
         if let Some(m) = std::env::var_os("SPIKE_META") {
             app.open_meta(PathBuf::from(m));
         }
-        // SPIKE_SAVE_TITLE=<text>: set the title and save once (measurement).
-        if let Ok(t) = std::env::var("SPIKE_SAVE_TITLE")
-            && let Some(m) = app.meta.as_mut()
-        {
-            m.title = t;
-            let i = app.i18n.clone();
-            app.save_meta(&i);
+        // SPIKE_SAVE_TITLE=<text>[|<text>…]: set the title and save, once per
+        // text (measurement).
+        if let Ok(ts) = std::env::var("SPIKE_SAVE_TITLE") {
+            for t in ts.split('|') {
+                if let Some(m) = app.meta.as_mut() {
+                    m.title = t.to_string();
+                    let i = app.i18n.clone();
+                    app.save_meta(&i);
+                    if let Some((_, msg)) = &app.meta_msg {
+                        eprintln!("save: {msg}");
+                    }
+                }
+            }
         }
         // SPIKE_REPORT=<i>: open book i's report once validated; SPIKE_OPEN_ALL=1
         // opens every kind in it.
@@ -513,18 +547,17 @@ impl App {
     }
 
     fn palette(&self, ctx: &egui::Context) -> Palette {
-        let dark = match self.s.theme {
-            1 => false,
-            2 => true,
-            _ => ctx
-                .system_theme()
-                .map(|t| t == egui::Theme::Dark)
-                .unwrap_or(true),
-        };
-        Palette::for_dark(dark)
+        let system_dark = ctx
+            .system_theme()
+            .map(|t| t == egui::Theme::Dark)
+            .unwrap_or(true);
+        Palette::for_theme(self.s.theme, system_dark)
     }
 
     fn open_meta(&mut self, path: PathBuf) {
+        self.blang_open = None;
+        self.uid_open = None;
+        self.date_open = None;
         match engine::read_form(&path) {
             Ok(f) => {
                 self.meta_orig = Some(f.clone());
@@ -540,10 +573,14 @@ impl App {
         self.new_cover = None;
         self.meta_msg = None;
         self.meta_saved = None;
+        self.meta_is_copy = false;
         self.meta_path = Some(path);
     }
 
-    /// Save the edited metadata to a new book (see `engine::save_form`).
+    /// Save the edited metadata (see `engine::save_form`). Keeping the
+    /// original, the first save writes `<stem>_meta.epub` and the form moves
+    /// to it, so later saves update that copy; overwriting, every save
+    /// replaces the open book. Either way the form is read back afterwards.
     fn save_meta(&mut self, i: &I18n) {
         let (Some(path), Some(orig), Some(now)) = (&self.meta_path, &self.meta_orig, &self.meta)
         else {
@@ -551,33 +588,45 @@ impl App {
         };
         let out_dir = (self.s.save_to == 1 && !self.s.out_dir.is_empty())
             .then(|| PathBuf::from(&self.s.out_dir));
+        let to = if self.s.meta_save == 1 || self.meta_is_copy {
+            engine::SaveTo::Replace
+        } else {
+            engine::SaveTo::Copy(out_dir.as_deref())
+        };
         let cover = self.new_cover.as_ref().map(|(b, _)| b.as_slice());
-        self.meta_msg = Some(
-            match engine::save_form(path, orig, now, cover, out_dir.as_deref()) {
-                Ok(saved) => {
-                    self.meta_saved = Some(saved.path.clone());
-                    let file = saved
-                        .path
-                        .file_name()
-                        .map(|f| f.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    // Saved; amber when the book still has errors to repair.
-                    let lamp = if saved.errors_after == 0 {
-                        Lamp::Ok
-                    } else {
-                        Lamp::Warn
-                    };
-                    (lamp, i.ta("save-done", &[("file", Arg::S(&file))]))
-                }
-                Err(engine::SaveError::Nothing) => (Lamp::Warn, i.t("save-nothing")),
-                Err(engine::SaveError::BadIsbn) => (Lamp::Err, i.t("save-bad-isbn")),
-                Err(engine::SaveError::BadCover(_)) => (Lamp::Err, i.t("save-bad-cover")),
-                Err(engine::SaveError::Worse { .. }) => (Lamp::Err, i.t("save-worse")),
-                Err(engine::SaveError::Failed(e)) => {
-                    (Lamp::Err, i.ta("save-failed", &[("reason", Arg::S(&e))]))
-                }
-            },
-        );
+        let msg = match engine::save_form(path, orig, now, cover, to) {
+            Ok(saved) => {
+                let file = saved
+                    .path
+                    .file_name()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                // Saved; amber when the book still has errors to repair.
+                let lamp = if saved.errors_after == 0 {
+                    Lamp::Ok
+                } else {
+                    Lamp::Warn
+                };
+                let key = if to == engine::SaveTo::Replace {
+                    "save-updated"
+                } else {
+                    "save-done"
+                };
+                let copy = self.meta_is_copy || matches!(to, engine::SaveTo::Copy(_));
+                self.open_meta(saved.path.clone());
+                self.meta_is_copy = copy;
+                self.meta_saved = Some(saved.path);
+                (lamp, i.ta(key, &[("file", Arg::S(&file))]))
+            }
+            Err(engine::SaveError::Nothing) => (Lamp::Warn, i.t("save-nothing")),
+            Err(engine::SaveError::BadIsbn) => (Lamp::Err, i.t("save-bad-isbn")),
+            Err(engine::SaveError::BadCover(_)) => (Lamp::Err, i.t("save-bad-cover")),
+            Err(engine::SaveError::Worse { .. }) => (Lamp::Err, i.t("save-worse")),
+            Err(engine::SaveError::Failed(e)) => {
+                (Lamp::Err, i.ta("save-failed", &[("reason", Arg::S(&e))]))
+            }
+        };
+        self.meta_msg = Some(msg);
     }
 
     /// "Replace cover…": pick a JPEG or PNG; it shows at once and is written
@@ -639,7 +688,7 @@ impl eframe::App for App {
         }
         let i18n = self.i18n.clone();
         // egui's own widgets (the row menu, text selection) in our palette.
-        if self.visuals_dark != Some(p.dark) {
+        if self.visuals_for != Some((p.dark, p.body_top)) {
             let mut v = if p.dark {
                 egui::Visuals::dark()
             } else {
@@ -657,7 +706,7 @@ impl eframe::App for App {
             v.selection.bg_fill = c(p.accent).gamma_multiply(0.35);
             v.selection.stroke = Stroke::new(1.0, c(p.accent));
             ctx.set_visuals(v);
-            self.visuals_dark = Some(p.dark);
+            self.visuals_for = Some((p.dark, p.body_top));
         }
 
         // Dropped files / folders.
@@ -1262,7 +1311,8 @@ impl App {
         } else {
             ptext
         };
-        let sr = Rect::from_min_size(pos2(main.left(), py), vec2(260.0, 30.0));
+        // As wide as the Books tile above it.
+        let sr = Rect::from_min_size(pos2(main.left(), py), vec2(tw, 30.0));
         well(&painter, p, sr, 6.0, c(p.field));
         painter.rect_stroke(sr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
         ui.scope_builder(
@@ -2383,6 +2433,10 @@ impl App {
         let missing_isbn = m.isbn.trim().is_empty();
         let uid_menu_open = self.uid_open.is_some();
         let mut toggle_uid = false;
+        let blang_menu_open = self.blang_open.is_some();
+        let mut toggle_blang = false;
+        let date_menu_open = self.date_open.is_some();
+        let mut toggle_date = false;
         let input =
             |ui: &mut egui::Ui, r: Rect, s: &mut String, id: &str, mono: bool, multi: bool| {
                 let painter = ui.painter().clone();
@@ -2476,24 +2530,104 @@ impl App {
             false,
         );
         yy += row + 12.0;
+        // The book's language: a key opening the list of tags (see
+        // `langtags`); a value the list does not know is shown as it is.
         lab(ui, x_l1, yy, "f-language");
-        input(
+        let br = Rect::from_min_size(pos2(x_i1, yy), vec2(half, row));
+        if key(
             ui,
-            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
-            &mut m.language,
-            "lang",
-            false,
-            false,
+            cx,
+            br,
+            "blangkey",
+            "",
+            KeyKind::Plain,
+            blang_menu_open,
+            Lead::None,
+            true,
+        )
+        .clicked()
+        {
+            toggle_blang = true;
+        }
+        let dy = if blang_menu_open { 2.0 } else { 0.0 };
+        let (bname, btag) = match langtags::find(&m.language) {
+            Some(b) => (b.name.to_string(), b.tag),
+            None if m.language.trim().is_empty() => (cx.t("blang-none"), ""),
+            None => (m.language.trim().to_string(), ""),
+        };
+        let tag_w = if btag.is_empty() {
+            0.0
+        } else {
+            painter
+                .text(
+                    pos2(br.right() - 30.0, br.center().y + dy),
+                    Align2::RIGHT_CENTER,
+                    btag,
+                    egui::FontId::monospace(11.0 * cx.scale),
+                    c(p.muted),
+                )
+                .width()
+                + 10.0
+        };
+        draw::text_clip(
+            &painter,
+            pos2(br.left() + 10.0, br.center().y + dy),
+            &bname,
+            cx.f(12.0, Weight::Regular),
+            if m.language.trim().is_empty() {
+                c(p.muted)
+            } else {
+                c(p.ink)
+            },
+            br.width() - 46.0 - tag_w,
         );
+        painter.text(
+            pos2(br.right() - 14.0, br.center().y + dy),
+            Align2::CENTER_CENTER,
+            "▾",
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+        );
+        let blang_anchor = br;
+        // Published: shown day/month/year in the UI language; a key opening
+        // the calendar. A value that is not a date is shown as it is.
         lab(ui, x_l2, yy, "f-published");
-        input(
+        let dr = Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row));
+        if key(
             ui,
-            Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
-            &mut m.date,
-            "date",
-            false,
-            false,
+            cx,
+            dr,
+            "datekey",
+            "",
+            KeyKind::Plain,
+            date_menu_open,
+            Lead::None,
+            true,
+        )
+        .clicked()
+        {
+            toggle_date = true;
+        }
+        let dy = if date_menu_open { 2.0 } else { 0.0 };
+        let dtext = date_label(cx, &m.date);
+        draw::text_clip(
+            &painter,
+            pos2(dr.left() + 10.0, dr.center().y + dy),
+            &dtext,
+            cx.f(12.0, Weight::Regular),
+            if m.date.trim().is_empty() {
+                c(p.muted)
+            } else {
+                c(p.ink)
+            },
+            dr.width() - 40.0,
         );
+        draw::calendar_glyph(
+            &painter,
+            pos2(dr.right() - 16.0, dr.center().y + dy),
+            c(p.muted),
+        );
+        let date_anchor = dr;
         yy += row + 12.0;
         lab(ui, x_l1, yy, "f-publisher");
         input(
@@ -2632,6 +2766,11 @@ impl App {
                 tx += 14.0;
                 text.clone()
             }
+            None if self.s.meta_save == 1 => format!(
+                "{} · {}",
+                cx.ta("missing", &[("n", Arg::N(missing as i64))]),
+                cx.t("save-over-note")
+            ),
             None => cx.ta("missing", &[("n", Arg::N(missing as i64))]),
         };
         let lsv = cx.t("save");
@@ -2713,11 +2852,477 @@ impl App {
             self.uid_open = if self.uid_open.is_some() {
                 None
             } else {
+                self.blang_open = None;
+                self.date_open = None;
                 Some(uid_anchor)
             };
         }
         if let Some(anchor) = self.uid_open {
             self.uid_menu(ui, cx, anchor);
+        }
+        if self.date_open_pending {
+            self.date_open_pending = false;
+            toggle_date = true;
+        }
+        if toggle_date {
+            self.date_open = if self.date_open.is_some() {
+                None
+            } else {
+                self.uid_open = None;
+                self.blang_open = None;
+                let (ty, tm, _) = dates::today();
+                self.cal_view = match self.meta.as_ref().and_then(|m| dates::parse(&m.date)) {
+                    Some(dates::Date::Day(y, m, _) | dates::Date::Month(y, m)) => (y, m),
+                    Some(dates::Date::Year(y)) => (y, 1),
+                    None => (ty, tm),
+                };
+                self.cal_year = self.cal_view.0.to_string();
+                Some(date_anchor)
+            };
+        }
+        if let Some(anchor) = self.date_open {
+            self.date_menu(ui, cx, anchor);
+        }
+        let pending = self.blang_open_pending.take();
+        if toggle_blang || pending.is_some() {
+            self.blang_filter = pending.unwrap_or_default();
+            self.blang_open = if self.blang_open.is_some() {
+                None
+            } else {
+                self.uid_open = None;
+                self.date_open = None;
+                Some(blang_anchor)
+            };
+        }
+        if let Some(anchor) = self.blang_open {
+            self.blang_menu(ui, cx, anchor);
+        }
+    }
+
+    /// The Published calendar: month and year (typed) with steps, a month
+    /// grid, then "Year only" and "Clear". A picked day is written
+    /// `YYYY-MM-DD`; nothing changes until something is picked.
+    fn date_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
+        let p = cx.p;
+        let Some(m) = self.meta.as_ref() else {
+            self.date_open = None;
+            return;
+        };
+        let cur = dates::parse(&m.date);
+        let today = dates::today();
+        let months: Vec<String> = cx.t("cal-months").split(' ').map(str::to_string).collect();
+        let wds: Vec<String> = cx
+            .t("cal-weekdays")
+            .split(' ')
+            .map(str::to_string)
+            .collect();
+        // Weeks start on Sunday where the UI language's readers expect it.
+        let sunday_first = matches!(cx.i.code, "en" | "ja" | "ko");
+        let (vy, vm) = self.cal_view;
+        let cell = vec2(38.0, 30.0);
+        let gap = 4.0;
+        let grid_w = 7.0 * cell.x + 6.0 * gap;
+        let size = vec2(
+            grid_w + 24.0,
+            12.0 + 30.0 + 10.0 + 18.0 + 6.0 * (cell.y + gap) + 8.0 + 30.0 + 12.0,
+        );
+        let mut view = (vy, vm);
+        let mut picked: Option<String> = None;
+        let year_text = &mut self.cal_year;
+        let area = egui::Area::new(ui.scope_id().with("date-menu"))
+            .order(egui::Order::Foreground)
+            .fade_in(false)
+            .fixed_pos(pos2(anchor.right() - size.x, anchor.bottom() + 8.0))
+            .show(ui.ctx(), |ui| {
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let painter = ui.painter().clone();
+                painter.add(
+                    egui::epaint::Shadow {
+                        offset: [0, 6],
+                        blur: 16,
+                        spread: 0,
+                        color: Color32::from_black_alpha(if p.dark { 140 } else { 50 }),
+                    }
+                    .as_shape(rect, 8),
+                );
+                draw::gradient_rect(&painter, rect, 8.0, c(p.body_top), c(p.body_bottom));
+                painter.rect_stroke(rect, 8, Stroke::new(1.0, c(p.line)), StrokeKind::Inside);
+                let x0 = rect.left() + 12.0;
+                let mut y = rect.top() + 12.0;
+                // Header: ‹  Month [year]  ›
+                let step = |(y, m): (i32, u32), d: i32| {
+                    let n = y * 12 + m as i32 - 1 + d;
+                    (n.div_euclid(12), n.rem_euclid(12) as u32 + 1)
+                };
+                let prev = Rect::from_min_size(pos2(x0, y), vec2(30.0, 30.0));
+                if key(
+                    ui,
+                    cx,
+                    prev,
+                    "cal-prev",
+                    "‹",
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    view = step(view, -1);
+                }
+                let next = Rect::from_min_size(pos2(x0 + grid_w - 30.0, y), vec2(30.0, 30.0));
+                if key(
+                    ui,
+                    cx,
+                    next,
+                    "cal-next",
+                    "›",
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    view = step(view, 1);
+                }
+                let yr = Rect::from_min_size(pos2(next.left() - 8.0 - 64.0, y), vec2(64.0, 30.0));
+                well(&painter, p, yr, 6.0, c(p.field));
+                painter.rect_stroke(yr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(Rect::from_center_size(
+                            yr.center(),
+                            vec2(yr.width() - 16.0, 18.0),
+                        ))
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| {
+                        let r = ui.add(
+                            egui::TextEdit::singleline(year_text)
+                                .id_salt("cal-year")
+                                .char_limit(4)
+                                .frame(egui::Frame::NONE)
+                                .font(cx.f(12.0, Weight::Medium))
+                                .text_color(c(p.ink))
+                                .align(Align2::CENTER_CENTER)
+                                .desired_width(yr.width() - 16.0),
+                        );
+                        if r.changed() {
+                            year_text.retain(|ch| ch.is_ascii_digit());
+                            if year_text.len() == 4
+                                && let Ok(v) = year_text.parse()
+                            {
+                                view.0 = v;
+                            }
+                        }
+                    },
+                );
+                let mut month_name = months.get(view.1 as usize - 1).cloned().unwrap_or_default();
+                if let Some(f) = month_name.chars().next() {
+                    month_name = f.to_uppercase().collect::<String>() + &month_name[f.len_utf8()..];
+                }
+                draw::text_clip(
+                    &painter,
+                    pos2(prev.right() + 12.0, y + 15.0),
+                    &month_name,
+                    cx.f(13.0, Weight::Semibold),
+                    c(p.ink),
+                    yr.left() - prev.right() - 20.0,
+                );
+                y += 30.0 + 10.0;
+                // Weekday initials.
+                for col in 0..7 {
+                    let wd = if sunday_first { (col + 6) % 7 } else { col };
+                    painter.text(
+                        pos2(x0 + col as f32 * (cell.x + gap) + cell.x / 2.0, y + 9.0),
+                        Align2::CENTER_CENTER,
+                        wds.get(wd).map(String::as_str).unwrap_or(""),
+                        cx.f(10.0, Weight::Medium),
+                        c(p.muted),
+                    );
+                }
+                y += 18.0;
+                // The month: six rows, so the window never changes height.
+                let first = dates::weekday(view.0, view.1, 1);
+                let lead = if sunday_first { (first + 1) % 7 } else { first };
+                let n = dates::days_in_month(view.0, view.1);
+                for d in 1..=n {
+                    let k = lead + d - 1;
+                    let (row, col) = (k / 7, k % 7);
+                    let r = Rect::from_min_size(
+                        pos2(
+                            x0 + col as f32 * (cell.x + gap),
+                            y + row as f32 * (cell.y + gap),
+                        ),
+                        cell,
+                    );
+                    let on = cur == Some(dates::Date::Day(view.0, view.1, d));
+                    let label = d.to_string();
+                    let resp = key(
+                        ui,
+                        cx,
+                        r,
+                        ("cal-day", d),
+                        "",
+                        KeyKind::Plain,
+                        on,
+                        Lead::None,
+                        false,
+                    );
+                    let is_today = (view.0, view.1, d) == today;
+                    let ty = r.center().y
+                        + if on || resp.is_pointer_button_down_on() {
+                            1.0
+                        } else {
+                            0.0
+                        };
+                    painter.text(
+                        pos2(r.center().x, ty),
+                        Align2::CENTER_CENTER,
+                        &label,
+                        cx.f(
+                            12.0,
+                            if on {
+                                Weight::Semibold
+                            } else {
+                                Weight::Regular
+                            },
+                        ),
+                        if on { c(p.accent) } else { c(p.ink) },
+                    );
+                    if is_today {
+                        painter.circle_filled(
+                            pos2(r.center().x, r.bottom() - 5.0),
+                            1.6,
+                            c(p.accent),
+                        );
+                    }
+                    if resp.clicked() {
+                        picked = Some(dates::iso(view.0, view.1, d));
+                    }
+                }
+                y += 6.0 * (cell.y + gap) + 8.0;
+                // Footer.
+                let ly = cx.t("date-year");
+                let yw = key_w(ui, cx, &ly, 12.0, false);
+                let yo = Rect::from_min_size(pos2(x0, y), vec2(yw, 30.0));
+                let year_on = cur == Some(dates::Date::Year(view.0));
+                if key(
+                    ui,
+                    cx,
+                    yo,
+                    "cal-yearonly",
+                    &ly,
+                    KeyKind::Plain,
+                    year_on,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    picked = Some(format!("{:04}", view.0));
+                }
+                let lc = cx.t("date-clear");
+                let cw = key_w(ui, cx, &lc, 12.0, false);
+                let cr = Rect::from_min_size(pos2(x0 + grid_w - cw, y), vec2(cw, 30.0));
+                if key(
+                    ui,
+                    cx,
+                    cr,
+                    "cal-clear",
+                    &lc,
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    picked = Some(String::new());
+                }
+            })
+            .response;
+        if view != (vy, vm) {
+            if view.0 != vy && self.cal_year.parse() != Ok(view.0) {
+                self.cal_year = view.0.to_string();
+            }
+            self.cal_view = view;
+        }
+        if let Some(v) = picked {
+            if let Some(m) = self.meta.as_mut() {
+                m.date = v;
+            }
+            self.meta_msg = None;
+            self.date_open = None;
+        } else if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.date_open = None;
+        } else if ui.input(|i| i.pointer.any_pressed())
+            && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && !area.rect.contains(pos)
+            && !anchor.contains(pos)
+        {
+            self.date_open = None;
+        }
+    }
+
+    /// The book-language list: a filter, then the tags it matches (each in
+    /// its own language, tag on the right). A typed well-formed tag the list
+    /// lacks can be used as it is.
+    fn blang_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
+        let p = cx.p;
+        let Some(m) = self.meta.as_ref() else {
+            self.blang_open = None;
+            return;
+        };
+        let cur = m.language.trim().to_string();
+        let typed = self.blang_filter.trim().to_string();
+        let mut items: Vec<(String, String, &str)> = langtags::matching(&typed)
+            .into_iter()
+            .map(|b| (b.tag.to_string(), b.name.to_string(), b.tag))
+            .collect();
+        if langtags::find(&typed).is_none() && langtags::well_formed(&typed) {
+            items.insert(
+                0,
+                (
+                    typed.clone(),
+                    cx.ta("blang-use", &[("tag", Arg::S(&typed))]),
+                    "",
+                ),
+            );
+        }
+        let row_h = 28.0;
+        let list_h = (items.len().max(1) as f32 * row_h).min(row_h * 11.0);
+        let size = vec2(anchor.width().max(360.0), 6.0 + 30.0 + 6.0 + list_h + 6.0);
+        let mut picked: Option<String> = None;
+        let filter = &mut self.blang_filter;
+        let area = egui::Area::new(ui.scope_id().with("blang-menu"))
+            .order(egui::Order::Foreground)
+            .fade_in(false)
+            .fixed_pos(pos2(anchor.left(), anchor.bottom() + 8.0))
+            .show(ui.ctx(), |ui| {
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                let painter = ui.painter().clone();
+                painter.add(
+                    egui::epaint::Shadow {
+                        offset: [0, 6],
+                        blur: 16,
+                        spread: 0,
+                        color: Color32::from_black_alpha(if p.dark { 140 } else { 50 }),
+                    }
+                    .as_shape(rect, 8),
+                );
+                draw::gradient_rect(&painter, rect, 8.0, c(p.body_top), c(p.body_bottom));
+                painter.rect_stroke(rect, 8, Stroke::new(1.0, c(p.line)), StrokeKind::Inside);
+                // The filter.
+                let fr =
+                    Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(rect.width() - 12.0, 30.0));
+                well(&painter, p, fr, 6.0, c(p.field));
+                painter.rect_stroke(fr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(Rect::from_center_size(
+                            fr.center(),
+                            vec2(fr.width() - 20.0, 18.0),
+                        ))
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| {
+                        let r = ui.add(
+                            egui::TextEdit::singleline(filter)
+                                .id_salt("blang-filter")
+                                .frame(egui::Frame::NONE)
+                                .hint_text(cx.t("search-hint"))
+                                .font(cx.f(12.0, Weight::Regular))
+                                .text_color(c(p.ink))
+                                .desired_width(fr.width() - 20.0),
+                        );
+                        if !r.has_focus() && !r.lost_focus() {
+                            r.request_focus();
+                        }
+                        // Enter takes the first match.
+                        if r.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                            && let Some((tag, _, _)) = items.first()
+                        {
+                            picked = Some(tag.clone());
+                        }
+                    },
+                );
+                let lr = Rect::from_min_size(
+                    pos2(rect.left() + 6.0, fr.bottom() + 6.0),
+                    vec2(rect.width() - 12.0, list_h),
+                );
+                ui.scope_builder(egui::UiBuilder::new().max_rect(lr), |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("blang-list")
+                        .max_height(list_h)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            for (k, (tag, label, shown)) in items.iter().enumerate() {
+                                let (rr, resp) = ui.allocate_exact_size(
+                                    vec2(lr.width() - 10.0, row_h),
+                                    Sense::click(),
+                                );
+                                let painter = ui.painter();
+                                if resp.hovered() {
+                                    painter.rect_filled(
+                                        rr,
+                                        4,
+                                        Color32::from_white_alpha(if p.dark { 10 } else { 60 }),
+                                    );
+                                }
+                                let on = tag.eq_ignore_ascii_case(&cur);
+                                lamp(
+                                    painter,
+                                    pos2(rr.left() + 12.0, rr.center().y),
+                                    6.0,
+                                    if on { c(p.accent) } else { c(p.lamp_off) },
+                                );
+                                let tw = painter
+                                    .text(
+                                        pos2(rr.right() - 10.0, rr.center().y),
+                                        Align2::RIGHT_CENTER,
+                                        *shown,
+                                        egui::FontId::monospace(11.0 * cx.scale),
+                                        c(p.muted),
+                                    )
+                                    .width();
+                                draw::text_clip(
+                                    painter,
+                                    pos2(rr.left() + 26.0, rr.center().y),
+                                    label,
+                                    cx.f(
+                                        12.0,
+                                        if k == 0 && shown.is_empty() {
+                                            Weight::Medium
+                                        } else {
+                                            Weight::Regular
+                                        },
+                                    ),
+                                    c(p.ink),
+                                    rr.width() - 46.0 - tw,
+                                );
+                                if resp.clicked() {
+                                    picked = Some(tag.clone());
+                                }
+                            }
+                        });
+                });
+            })
+            .response;
+        if let Some(tag) = picked {
+            if let Some(m) = self.meta.as_mut() {
+                m.language = tag;
+            }
+            self.meta_msg = None;
+            self.blang_open = None;
+        } else if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.blang_open = None;
+        } else if ui.input(|i| i.pointer.any_pressed())
+            && let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && !area.rect.contains(pos)
+            && !anchor.contains(pos)
+        {
+            self.blang_open = None;
         }
     }
 
@@ -2901,6 +3506,7 @@ impl App {
             "s-folder",
             "s-target",
             "s-images",
+            "s-on-save",
             "s-open-library",
             "s-google-books",
             "s-api-key",
@@ -3026,7 +3632,17 @@ impl App {
 
         // Left column.
         let ix_l = lx + 16.0 + lab + 16.0;
-        let a = section(ui, lx, top, 3, 0.0, "sec-appearance");
+        let themes = [
+            "theme-system",
+            "theme-light",
+            "theme-dark",
+            "theme-rosegold",
+            "theme-gold",
+        ]
+        .map(|k| cx.t(k));
+        // Rows under a wrapped theme row move down by the extra lines.
+        let tdy = (seg_lines(ui, cx, ix_l, lseg, &themes) - 1) as f32 * SEG_LINE;
+        let a = section(ui, lx, top, 3, tdy, "sec-appearance");
         caps(
             ui,
             cx,
@@ -3041,13 +3657,13 @@ impl App {
             row_y(a, 0),
             lseg,
             "theme",
-            &["theme-system", "theme-light", "theme-dark"].map(|k| cx.t(k)),
+            &themes,
             &mut self.s.theme,
         );
         caps(
             ui,
             cx,
-            pos2(lx + 16.0, row_y(a, 1) + 15.0),
+            pos2(lx + 16.0, row_y(a, 1) + tdy + 15.0),
             &cx.t("s-text-size"),
             Align2::LEFT_CENTER,
         );
@@ -3055,7 +3671,7 @@ impl App {
             ui,
             cx,
             ix_l,
-            row_y(a, 1),
+            row_y(a, 1) + tdy,
             lseg,
             "size",
             &["size-small", "size-normal", "size-large"].map(|k| cx.t(k)),
@@ -3064,7 +3680,7 @@ impl App {
         caps(
             ui,
             cx,
-            pos2(lx + 16.0, row_y(a, 2) + 15.0),
+            pos2(lx + 16.0, row_y(a, 2) + tdy + 15.0),
             &cx.t("s-language"),
             Align2::LEFT_CENTER,
         );
@@ -3073,7 +3689,7 @@ impl App {
         } else {
             i18n::name_of(&self.s.language).to_string()
         };
-        let lr = Rect::from_min_size(pos2(ix_l, row_y(a, 2)), vec2(220.0, 30.0));
+        let lr = Rect::from_min_size(pos2(ix_l, row_y(a, 2) + tdy), vec2(220.0, 30.0));
         if key(
             ui,
             cx,
@@ -3348,11 +3964,31 @@ impl App {
             &mut self.s.keep_images,
         );
 
-        let mtd = section(ui, rx, o.bottom() + 16.0, 3, 0.0, "sec-metadata");
+        let msave = ["msave-keep", "msave-over"].map(|k| cx.t(k));
+        // Rows under a wrapped row move down by the extra lines.
+        let mdy = (seg_lines(ui, cx, ix, rseg, &msave) - 1) as f32 * SEG_LINE;
+        let mtd = section(ui, rx, o.bottom() + 16.0, 4, mdy, "sec-metadata");
         caps(
             ui,
             cx,
             pos2(rx + 16.0, row_y(mtd, 0) + 15.0),
+            &cx.t("s-on-save"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(mtd, 0),
+            rseg,
+            "msave",
+            &msave,
+            &mut self.s.meta_save,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(mtd, 1) + mdy + 15.0),
             &cx.t("s-open-library"),
             Align2::LEFT_CENTER,
         );
@@ -3360,7 +3996,7 @@ impl App {
             ui,
             cx,
             ix,
-            row_y(mtd, 0),
+            row_y(mtd, 1) + mdy,
             "ol",
             &cx.t("look-up"),
             &mut self.s.open_library,
@@ -3368,7 +4004,7 @@ impl App {
         caps(
             ui,
             cx,
-            pos2(rx + 16.0, row_y(mtd, 1) + 15.0),
+            pos2(rx + 16.0, row_y(mtd, 2) + mdy + 15.0),
             &cx.t("s-google-books"),
             Align2::LEFT_CENTER,
         );
@@ -3376,7 +4012,7 @@ impl App {
             ui,
             cx,
             ix,
-            row_y(mtd, 1),
+            row_y(mtd, 2) + mdy,
             "gb",
             &cx.t("look-up"),
             &mut self.s.google_books,
@@ -3384,13 +4020,13 @@ impl App {
         caps(
             ui,
             cx,
-            pos2(rx + 16.0, row_y(mtd, 2) + 15.0),
+            pos2(rx + 16.0, row_y(mtd, 3) + mdy + 15.0),
             &cx.t("s-api-key"),
             Align2::LEFT_CENTER,
         );
         let kr = Rect::from_min_max(
-            pos2(ix, row_y(mtd, 2)),
-            pos2(mtd.right() - 16.0, row_y(mtd, 2) + row),
+            pos2(ix, row_y(mtd, 3) + mdy),
+            pos2(mtd.right() - 16.0, row_y(mtd, 3) + mdy + row),
         );
         well(&painter, p, kr, 6.0, c(p.field));
         painter.rect_stroke(kr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
@@ -3724,6 +4360,39 @@ fn seg_fit(ui: &egui::Ui, cx: &Ctx, x: f32, max_x: f32, opts: &[String]) -> (f32
 fn seg_lines(ui: &egui::Ui, cx: &Ctx, x: f32, max_x: f32, opts: &[String]) -> usize {
     let (_, per) = seg_fit(ui, cx, x, max_x, opts);
     opts.len().div_ceil(per)
+}
+
+/// The Published value for the key: day/month/year in the UI language, a
+/// month and year, a year, or the text as it is when it is no date.
+fn date_label(cx: &Ctx, raw: &str) -> String {
+    let month = |m: u32| {
+        let all = cx.t("cal-months");
+        all.split(' ').nth(m as usize - 1).unwrap_or("").to_string()
+    };
+    match dates::parse(raw) {
+        Some(dates::Date::Day(y, m, d)) => cx.ta(
+            "date-day",
+            &[
+                ("d", Arg::S(&d.to_string())),
+                ("dd", Arg::S(&format!("{d:02}"))),
+                ("m", Arg::S(&m.to_string())),
+                ("mm", Arg::S(&format!("{m:02}"))),
+                ("month", Arg::S(&month(m))),
+                ("y", Arg::S(&format!("{y:04}"))),
+            ],
+        ),
+        Some(dates::Date::Month(y, m)) => cx.ta(
+            "date-month",
+            &[
+                ("m", Arg::S(&m.to_string())),
+                ("month", Arg::S(&month(m))),
+                ("y", Arg::S(&format!("{y:04}"))),
+            ],
+        ),
+        Some(dates::Date::Year(y)) => format!("{y:04}"),
+        None if raw.trim().is_empty() => cx.t("date-none"),
+        None => raw.trim().to_string(),
+    }
 }
 
 /// The UI language: the one picked in Settings, else the system's.
