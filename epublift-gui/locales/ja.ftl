@@ -266,3 +266,18 @@ why-packaging = 変更のないファイルを再圧縮
 save-copy = コピーとして保存
 cancel = 破棄
 preview-ready = まだ保存していません。保存するか破棄してください
+
+## About
+about = このアプリについて
+about-back = 戻る
+about-desktop = デスクトップ
+about-what = 読者と出版者のための、Rust で書かれた EPUB ツールボックス。本の検証、メタデータの補完、修復、最適化ができます。
+about-license = ePubLift はフリーソフトウェアです。GNU Affero General Public License バージョン 3、または（任意で）それ以降のバージョンの条件で再配布や改変ができます。一切の保証はありません。
+about-license-text = ライセンス全文
+about-third-party = サードパーティのライセンス
+about-third-party-n = サードパーティのライセンス（{ $n }）
+about-source = ソースコード
+about-privacy-h = プライバシー
+about-privacy = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは次の三つだけです。更新の確認は github.com に新しいバージョンがあるか問い合わせます。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。文字認識はモデルを一度だけダウンロードします。いずれも本そのものは送りません。
+about-support-h = ePubLift を支援
+about-support = ePubLift は無料で、これからも無料です。広告やトラッキングはありません。役に立ったら開発を支援していただけます。

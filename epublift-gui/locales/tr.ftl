@@ -268,3 +268,18 @@ why-packaging = Değişmeyen dosyalar, yeniden sıkıştırıldı
 save-copy = Kopya olarak kaydet
 cancel = Vazgeç
 preview-ready = Henüz kaydedilmedi: kaydedin ya da vazgeçin
+
+## About
+about = Hakkında
+about-back = Geri
+about-desktop = Masaüstü
+about-what = Okurlar ve yayıncılar için Rust ile yazılmış bir EPUB araç kutusu: kitaplarınızı doğrulayın, üst verisini tamamlayın, onarın ve iyileştirin.
+about-license = ePubLift özgür yazılımdır: GNU Affero Genel Kamu Lisansı'nın 3. sürümü ya da (dilediğiniz takdirde) daha sonraki bir sürümü koşullarıyla yeniden dağıtabilir ve/veya değiştirebilirsiniz. HİÇBİR GARANTİ olmadan sunulur.
+about-license-text = Lisans metni
+about-third-party = Üçüncü taraf lisansları
+about-third-party-n = Üçüncü taraf lisansları ({ $n })
+about-source = Kaynak kodu
+about-privacy-h = Gizlilik
+about-privacy = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca üç şey internete çıkar: güncelleme denetimi github.com’a yeni bir sürüm olup olmadığını sorar; Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir; metin tanıma modellerini bir kez indirir. Hiçbiri kitaplarınızı göndermez.
+about-support-h = ePubLift’i destekleyin
+about-support = ePubLift ücretsizdir ve öyle kalacak; reklam ya da izleme yoktur. İşinize yarıyorsa geliştirilmesine destek olabilirsiniz.

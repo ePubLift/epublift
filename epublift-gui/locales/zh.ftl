@@ -266,3 +266,18 @@ why-packaging = 未改动的文件重新压缩
 save-copy = 另存为副本
 cancel = 放弃
 preview-ready = 尚未保存：请保存或放弃
+
+## About
+about = 关于
+about-back = 返回
+about-desktop = 桌面版
+about-what = 为读者和出版者打造、以 Rust 编写的 EPUB 工具箱：校验、补全元数据、修复并优化你的书。
+about-license = ePubLift 是自由软件：你可以依照 GNU Affero 通用公共许可证第 3 版或（由你选择）任何更新版本的条款再分发和/或修改它。本软件不提供任何担保。
+about-license-text = 许可证全文
+about-third-party = 第三方许可证
+about-third-party-n = 第三方许可证（{ $n }）
+about-source = 源代码
+about-privacy-h = 隐私
+about-privacy = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有三件事会联网：检查更新会向 github.com 询问是否有新版本；补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books；文字识别会下载一次模型。它们都不会发送你的书。
+about-support-h = 支持 ePubLift
+about-support = ePubLift 免费，并将一直免费，没有广告和跟踪。如果它对你有帮助，欢迎支持它的开发。

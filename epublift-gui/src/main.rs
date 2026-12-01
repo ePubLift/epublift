@@ -235,6 +235,9 @@ struct App {
     repair_input: Option<PathBuf>,
     /// Repair: the open book, its fixes, the user's ticks and the outcome.
     rep: RepState,
+    /// Settings shows About instead: 0 the page, 1 the license, 2 the
+    /// third-party licenses.
+    about: Option<u8>,
     /// Started with a SPIKE_ switch: settings are never saved.
     measuring: bool,
     /// Optimize: the open book, its check and the outcome.
@@ -353,6 +356,7 @@ impl App {
             repair_input: None,
             rep: RepState::default(),
             written: Vec::new(),
+            about: None,
             rep_pick: None,
             opt: OptState::default(),
             optimize_input: None,
@@ -446,6 +450,11 @@ impl App {
             app.open_library(PathBuf::from(d), &cc.egui_ctx, None);
             app.s.last_folder = keep;
         }
+        // SPIKE_ABOUT=0|1|2: Settings opens on About, its license or its
+        // third-party licenses (measurement).
+        app.about = std::env::var("SPIKE_ABOUT")
+            .ok()
+            .and_then(|v| v.parse().ok());
         // SPIKE_OPTIMIZE=<book>: open Optimize on it (measurement).
         if let Some(b) = std::env::var_os("SPIKE_OPTIMIZE") {
             app.optimize_input = Some(PathBuf::from(b));
@@ -1034,6 +1043,7 @@ impl eframe::App for App {
             Mode::Metadata => self.meta_screen(ui, &cx, main),
             Mode::Repair => self.repair_screen(ui, &cx, main),
             Mode::Optimize => self.optimize_screen(ui, &cx, main),
+            Mode::Settings if self.about.is_some() => self.about_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
             _ => {
                 painter.text(
@@ -3411,6 +3421,199 @@ impl App {
         }
     }
 
+    /// About: what ePubLift is, its license (AGPL-3.0-or-later, the notices
+    /// GPLv3 §5(d) asks an interactive program to show), the third-party
+    /// licenses, the source, privacy, and support.
+    fn about_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        let back = cx.t("about-back");
+        let bw = key_w(ui, cx, &back, 14.0, false);
+        if key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(main.left(), main.top()), vec2(bw, 30.0)),
+            "about-back",
+            &back,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            self.about = if self.about == Some(0) { None } else { Some(0) };
+            return;
+        }
+        let view = self.about.unwrap_or(0);
+        painter.text(
+            pos2(main.left() + bw + 20.0, main.top() + 15.0),
+            Align2::LEFT_CENTER,
+            cx.t(match view {
+                1 => "about-license-text",
+                2 => "about-third-party",
+                _ => "about",
+            }),
+            cx.f(15.0, Weight::Semibold),
+            c(p.ink),
+        );
+        let body = Rect::from_min_max(pos2(main.left(), main.top() + 46.0), main.max);
+        if view != 0 {
+            // A long text, drawn a screenful at a time.
+            panel(&painter, p, body);
+            let text: &'static str = if view == 1 {
+                include_str!("../../LICENSE")
+            } else {
+                include_str!("../assets/THIRD-PARTY-LICENSES.txt")
+            };
+            let lines: Vec<&str> = text.lines().collect();
+            let font = egui::FontId::monospace(11.0 * cx.scale);
+            let row_h = ui.fonts_mut(|f| f.row_height(&font));
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(body.shrink(16.0))
+                    .id_salt(("about-text", view)),
+                |ui| {
+                    egui::ScrollArea::both()
+                        .auto_shrink([false, false])
+                        .show_rows(ui, row_h, lines.len(), |ui, range| {
+                            for l in &lines[range] {
+                                ui.label(
+                                    egui::RichText::new(*l).font(font.clone()).color(c(p.ink)),
+                                );
+                            }
+                        });
+                },
+            );
+            return;
+        }
+
+        panel(&painter, p, body);
+        let x = body.left() + 28.0;
+        let w = (body.width() - 56.0).min(760.0);
+        let mut y = body.top() + 28.0;
+        let para = |t: String, y: f32, col: Color32, size: f32| -> f32 {
+            let g = painter.layout_job(egui::text::LayoutJob::simple(
+                t,
+                cx.f(size, Weight::Regular),
+                col,
+                w,
+            ));
+            let h = g.size().y;
+            painter.galley(pos2(x, y), g, col);
+            h
+        };
+        painter.text(
+            pos2(x, y + 12.0),
+            Align2::LEFT_CENTER,
+            "ePubLift",
+            cx.f(22.0, Weight::Semibold),
+            c(p.ink),
+        );
+        y += 34.0;
+        y += para(
+            format!(
+                "{} {} · epubveri {} · epubsana {}",
+                cx.t("about-desktop"),
+                env!("CARGO_PKG_VERSION"),
+                engine::EPUBVERI_VERSION,
+                epubsana::VERSION
+            ),
+            y,
+            c(p.muted),
+            12.0,
+        ) + 10.0;
+        y += para(cx.t("about-what"), y, c(p.ink), 13.0) + 18.0;
+        // The legal notices.
+        y += para("© 2026 ePubLift contributors".into(), y, c(p.ink), 13.0) + 2.0;
+        y += para("Baris Kayadelen".into(), y, c(p.muted), 12.0) + 10.0;
+        y += para(cx.t("about-license"), y, c(p.ink), 12.0) + 14.0;
+        let mut kx = x;
+        let mut act = None;
+        for (id, label, kind) in [
+            ("ab-license", cx.t("about-license-text"), KeyKind::Plain),
+            (
+                "ab-third",
+                cx.ta(
+                    "about-third-party-n",
+                    &[("n", Arg::N(THIRD_PARTY_COUNT as i64))],
+                ),
+                KeyKind::Plain,
+            ),
+            ("ab-source", cx.t("about-source"), KeyKind::Plain),
+        ] {
+            let kw = key_w(ui, cx, &label, 14.0, false);
+            if key(
+                ui,
+                cx,
+                Rect::from_min_size(pos2(kx, y), vec2(kw, 32.0)),
+                id,
+                &label,
+                kind,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked()
+            {
+                act = Some(id);
+            }
+            kx += kw + 12.0;
+        }
+        y += 32.0 + 28.0;
+        // Privacy.
+        painter.text(
+            pos2(x, y + 8.0),
+            Align2::LEFT_CENTER,
+            cx.t("about-privacy-h"),
+            cx.f(13.0, Weight::Semibold),
+            c(p.ink),
+        );
+        y += 24.0;
+        y += para(cx.t("about-privacy"), y, c(p.muted), 12.0) + 24.0;
+        // Support.
+        painter.text(
+            pos2(x, y + 8.0),
+            Align2::LEFT_CENTER,
+            cx.t("about-support-h"),
+            cx.f(13.0, Weight::Semibold),
+            c(p.ink),
+        );
+        y += 24.0;
+        y += para(cx.t("about-support"), y, c(p.muted), 12.0) + 12.0;
+        let mut kx = x;
+        for (id, label) in [
+            ("ab-bmc", "Buy Me a Coffee"),
+            ("ab-sponsors", "GitHub Sponsors"),
+        ] {
+            let kw = key_w(ui, cx, label, 14.0, false);
+            if key(
+                ui,
+                cx,
+                Rect::from_min_size(pos2(kx, y), vec2(kw, 32.0)),
+                id,
+                label,
+                KeyKind::Plain,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked()
+            {
+                act = Some(id);
+            }
+            kx += kw + 12.0;
+        }
+        match act {
+            Some("ab-license") => self.about = Some(1),
+            Some("ab-third") => self.about = Some(2),
+            Some("ab-source") => open_url("https://github.com/ePubLift/epublift"),
+            Some("ab-bmc") => open_url("https://buymeacoffee.com/kayadelenium"),
+            Some("ab-sponsors") => open_url("https://github.com/sponsors/bariskayadelen"),
+            _ => {}
+        }
+    }
+
     /// The choice Settings › Optimize holds.
     fn opt_choice(&self) -> optimize::Choice {
         optimize::Choice {
@@ -5195,13 +5398,31 @@ impl App {
     fn settings_body(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) -> f32 {
         let p = cx.p;
         let painter = ui.painter().clone();
-        painter.text(
+        let title = painter.text(
             pos2(main.left(), main.top() + 15.0),
             Align2::LEFT_CENTER,
             cx.t("settings"),
             cx.f(15.0, Weight::Semibold),
             c(p.ink),
         );
+        // About: the program, its license, its parts, support.
+        let la = cx.t("about");
+        let aw = key_w(ui, cx, &la, 14.0, false);
+        if key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(title.right() + 20.0, main.top()), vec2(aw, 30.0)),
+            "about",
+            &la,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            self.about = Some(0);
+        }
         let lrd = cx.t("restore-defaults");
         let rw = key_w(ui, cx, &lrd, 14.0, false);
         let rr = Rect::from_min_size(pos2(main.right() - rw, main.top()), vec2(rw, 30.0));
@@ -6355,6 +6576,56 @@ fn core_label_step(max: usize, width: f32, label_w: f32) -> usize {
     .into_iter()
     .find(|s| *s as f32 * per_core >= label_w)
     .unwrap_or(256)
+}
+
+/// How many third-party components the desktop app ships (see
+/// `tools/third_party.py`), read from the notices file's header.
+const THIRD_PARTY_COUNT: usize = {
+    // "Components (N):" on the file's ninth line, parsed at compile time.
+    const T: &[u8] = include_bytes!("../assets/THIRD-PARTY-LICENSES.txt");
+    let mut i = 0;
+    let mut n = 0;
+    let mut found = false;
+    while i + 12 < T.len() {
+        if !found
+            && T[i] == b'C'
+            && T[i + 1] == b'o'
+            && T[i + 2] == b'm'
+            && T[i + 3] == b'p'
+            && T[i + 10] == b' '
+            && T[i + 11] == b'('
+        {
+            found = true;
+            i += 12;
+            continue;
+        }
+        if found {
+            if T[i].is_ascii_digit() {
+                n = n * 10 + (T[i] - b'0') as usize;
+            } else {
+                break;
+            }
+        }
+        i += 1;
+    }
+    n
+};
+// The header is read: a count that went missing stops the build.
+const _: () = assert!(THIRD_PARTY_COUNT > 100);
+
+/// Open a web page in the system's browser.
+fn open_url(url: &str) {
+    use std::process::Command;
+    let r = if cfg!(target_os = "macos") {
+        Command::new("open").arg(url).spawn()
+    } else if cfg!(windows) {
+        Command::new("cmd").args(["/C", "start", "", url]).spawn()
+    } else {
+        Command::new("xdg-open").arg(url).spawn()
+    };
+    if let Err(e) = r {
+        eprintln!("could not open {url}: {e}");
+    }
 }
 
 /// The UI language: the one picked in Settings, else the system's.

@@ -284,3 +284,18 @@ why-packaging = Archivos sin cambios, comprimidos de nuevo
 save-copy = Guardar como copia
 cancel = Descartar
 preview-ready = Aún sin guardar: guárdalo o descártalo
+
+## About
+about = Acerca de
+about-back = Volver
+about-desktop = Escritorio
+about-what = Una caja de herramientas EPUB para lectores y editores, escrita en Rust: valida, completa los metadatos, repara y optimiza tus libros.
+about-license = ePubLift es software libre: puedes redistribuirlo y/o modificarlo según los términos de la GNU Affero General Public License, versión 3 o (a tu elección) cualquier versión posterior. Se ofrece SIN NINGUNA GARANTÍA.
+about-license-text = Texto de la licencia
+about-third-party = Licencias de terceros
+about-third-party-n = Licencias de terceros ({ $n })
+about-source = Código fuente
+about-privacy-h = Privacidad
+about-privacy = ePubLift funciona en este equipo; tus libros nunca se suben. Solo tres cosas usan Internet: la comprobación de actualizaciones pregunta a github.com si hay una versión nueva; Completar envía, cuando lo pides, el ISBN de un libro a Open Library o Google Books; el reconocimiento de texto descarga sus modelos una vez. Ninguna envía tus libros.
+about-support-h = Apoya ePubLift
+about-support = ePubLift es gratuito y seguirá siéndolo, sin anuncios ni rastreo. Si te resulta útil, puedes apoyar su desarrollo.

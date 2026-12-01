@@ -142,6 +142,13 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   3.4), the image quality when images are converted, and On save. Target and
   images left Output, which now holds only where copies go. Kobo `.kepub`
   output is not in Optimize; it gets its own tab later.
+- **About** (Settings › About): what ePubLift is, the desktop and engine
+  versions, "© 2026 ePubLift contributors", the AGPL-3.0-or-later notice with
+  its no-warranty clause (the notices GPLv3 §5(d) asks an interactive program
+  to show), the full license text, the third-party licenses (469 components,
+  each with its license text; `epublift-gui/tools/third_party.py` regenerates
+  them from `Cargo.lock`), a link to the source, what goes online and what
+  never does, and Buy Me a Coffee / GitHub Sponsors.
 - Settings: Rose and Gold themes, light aluminium anodised rose gold and
   champagne gold.
 - Metadata: the description is shown and edited as plain text (paragraphs,

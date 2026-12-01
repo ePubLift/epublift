@@ -292,3 +292,18 @@ why-packaging = Unchanged files, compressed again
 save-copy = Save as a copy
 cancel = Cancel
 preview-ready = Not saved yet: save it or cancel
+
+## About
+about = About
+about-back = Back
+about-desktop = Desktop
+about-what = An EPUB toolbox for readers and publishers, written in Rust: validate, complete the metadata, repair and optimize your books.
+about-license = ePubLift is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3 or (at your option) any later version. It comes with ABSOLUTELY NO WARRANTY.
+about-license-text = License text
+about-third-party = Third-party licenses
+about-third-party-n = Third-party licenses ({ $n })
+about-source = Source code
+about-privacy-h = Privacy
+about-privacy = ePubLift works on this computer; your books are never uploaded. Only three things go online: the update check asks github.com whether a newer version exists; Fill gaps sends a book’s ISBN to Open Library or Google Books when you ask; text recognition downloads its models once. None of them sends your books.
+about-support-h = Support ePubLift
+about-support = ePubLift is free and stays free, without ads or tracking. If it helps you, you can support its development.

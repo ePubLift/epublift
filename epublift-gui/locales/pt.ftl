@@ -284,3 +284,18 @@ why-packaging = Ficheiros inalterados, comprimidos de novo
 save-copy = Guardar como cópia
 cancel = Descartar
 preview-ready = Ainda não guardado: guarde ou descarte
+
+## About
+about = Sobre
+about-back = Voltar
+about-desktop = Desktop
+about-what = Uma caixa de ferramentas EPUB para leitores e editores, escrita em Rust: valide, complete os metadados, repare e otimize os seus livros.
+about-license = O ePubLift é software livre: pode redistribuí-lo e/ou modificá-lo nos termos da GNU Affero General Public License, versão 3 ou (à sua escolha) qualquer versão posterior. É fornecido SEM QUALQUER GARANTIA.
+about-license-text = Texto da licença
+about-third-party = Licenças de terceiros
+about-third-party-n = Licenças de terceiros ({ $n })
+about-source = Código-fonte
+about-privacy-h = Privacidade
+about-privacy = O ePubLift funciona neste computador; os seus livros nunca são enviados. Só três coisas usam a Internet: a verificação de atualizações pergunta ao github.com se há uma versão nova; Preencher envia, quando pede, o ISBN de um livro ao Open Library ou ao Google Books; o reconhecimento de texto descarrega os seus modelos uma vez. Nenhuma envia os seus livros.
+about-support-h = Apoie o ePubLift
+about-support = O ePubLift é gratuito e continuará a sê-lo, sem anúncios nem rastreio. Se lhe for útil, pode apoiar o seu desenvolvimento.
