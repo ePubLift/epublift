@@ -53,6 +53,9 @@ size-mb = { $mb }MB
 ## 메타데이터
 open-book = 책 열기…
 meta-empty = 책을 열거나 검사에서 선택하세요
+meta-drop = 여기에 EPUB을 놓으세요
+meta-pick-validate = 검사에서 선택
+meta-start-hint = 또는 검사에서 책을 오른쪽 클릭하고 "메타데이터에서 열기"를 선택하세요. 검사에서 선택한 책은 메타데이터로 전환하면 열립니다.
 meta-file = · EPUB { $version } · { $mb }MB
 no-cover = 표지 없음
 replace-cover = 표지 바꾸기…

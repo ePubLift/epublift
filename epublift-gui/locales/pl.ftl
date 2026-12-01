@@ -69,6 +69,9 @@ size-mb = { $mb } MB
 ## Metadane
 open-book = Otwórz książkę…
 meta-empty = Otwórz książkę lub wybierz ją w Sprawdź
+meta-drop = Upuść tu plik EPUB
+meta-pick-validate = Wybierz w Sprawdź
+meta-start-hint = Albo w Sprawdź kliknij książkę prawym przyciskiem i wybierz „Otwórz w Metadane”. Książka wybrana w Sprawdź otwiera się po przejściu do Metadane.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Brak okładki
 replace-cover = Zmień okładkę…

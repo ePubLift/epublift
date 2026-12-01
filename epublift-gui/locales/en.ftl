@@ -67,6 +67,9 @@ size-mb = { $mb } MB
 ## Metadata
 open-book = Open book…
 meta-empty = Open a book, or select one in Validate
+meta-drop = Drop an EPUB here
+meta-pick-validate = Choose in Validate
+meta-start-hint = Or, in Validate, right-click a book and choose Open in Metadata. Switching to Metadata opens the book selected there.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = No cover
 replace-cover = Replace cover…

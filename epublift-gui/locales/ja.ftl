@@ -53,6 +53,9 @@ size-mb = { $mb } MB
 ## メタデータ
 open-book = 書籍を開く…
 meta-empty = 書籍を開くか、検証で選択してください
+meta-drop = ここに EPUB をドロップ
+meta-pick-validate = 検証で選ぶ
+meta-start-hint = または検証で本を右クリックして「メタデータで開く」を選びます。検証で選んだ本はメタデータに切り替えると開きます。
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = 表紙なし
 replace-cover = 表紙を変更…

@@ -65,6 +65,9 @@ size-mb = { $mb } Mo
 ## Métadonnées
 open-book = Ouvrir un livre…
 meta-empty = Ouvrez un livre ou sélectionnez-en un dans Valider
+meta-drop = Déposez un EPUB ici
+meta-pick-validate = Choisir dans Valider
+meta-start-hint = Ou, dans Valider, cliquez droit sur un livre et choisissez Ouvrir dans Métadonnées. Le livre choisi là s’ouvre en passant à Métadonnées.
 meta-file = · EPUB { $version } · { $mb } Mo
 no-cover = Pas de couverture
 replace-cover = Remplacer la couverture…

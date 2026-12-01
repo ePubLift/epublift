@@ -55,6 +55,9 @@ size-mb = { $mb } MB
 ## Üst veri
 open-book = Kitap aç…
 meta-empty = Bir kitap açın ya da Doğrula'da bir kitap seçin
+meta-drop = Bir EPUB'u buraya bırakın
+meta-pick-validate = Doğrula'da seç
+meta-start-hint = Ya da Doğrula'da bir kitaba sağ tıklayıp "Üst veri'de aç"ı seçin. Doğrula'da seçili kitap, Üst veri'ye geçince kendiliğinden açılır.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Kapak yok
 replace-cover = Kapağı değiştir…

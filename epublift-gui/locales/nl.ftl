@@ -66,6 +66,9 @@ size-mb = { $mb } MB
 ## Metadata
 open-book = Boek openen…
 meta-empty = Open een boek of kies er een in Valideren
+meta-drop = Sleep hier een EPUB
+meta-pick-validate = Kiezen in Valideren
+meta-start-hint = Of klik in Valideren met rechts op een boek en kies Openen in Metadata. Het daar gekozen boek opent als je naar Metadata gaat.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Geen omslag
 replace-cover = Omslag vervangen…

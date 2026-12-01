@@ -65,6 +65,9 @@ size-mb = { $mb } MB
 ## Metadaten
 open-book = Buch öffnen…
 meta-empty = Öffnen Sie ein Buch oder wählen Sie eines in Prüfen
+meta-drop = EPUB hierher ziehen
+meta-pick-validate = In Prüfen wählen
+meta-start-hint = Oder in Prüfen ein Buch rechts anklicken und „In Metadaten öffnen“ wählen. Das in Prüfen gewählte Buch öffnet sich beim Wechsel zu Metadaten.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Kein Cover
 replace-cover = Cover ersetzen…

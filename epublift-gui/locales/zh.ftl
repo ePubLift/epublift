@@ -53,6 +53,9 @@ size-mb = { $mb } MB
 ## 元数据
 open-book = 打开书籍…
 meta-empty = 打开一本书，或在校验中选择一本
+meta-drop = 将 EPUB 拖到这里
+meta-pick-validate = 在校验中选择
+meta-start-hint = 或在校验中右键点击一本书，选择“在元数据中打开”。在校验中选中的书，切换到元数据时会自动打开。
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = 无封面
 replace-cover = 更换封面…

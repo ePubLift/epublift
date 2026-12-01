@@ -81,6 +81,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   Translators are written as `dc:contributor` with role `trl` and replace the
   ones the book lists, including those written as `Çeviren`. Writing all three
   to a copy of each of our 563 shelf books added no error to any.
+- Metadata with no book open shows the form's faint outline and a start
+  panel: drop an EPUB, Open book…, or choose one in Validate. An EPUB dropped
+  on Metadata opens there instead of switching to Validate (folders and
+  several files still go to Validate).
 - Settings: Rose and Gold themes, light aluminium anodised rose gold and
   champagne gold.
 - Metadata: the description is shown and edited as plain text (paragraphs,

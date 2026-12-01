@@ -65,6 +65,9 @@ size-mb = { $mb } MB
 ## Metadati
 open-book = Apri libro…
 meta-empty = Apri un libro o selezionane uno in Convalida
+meta-drop = Trascina qui un EPUB
+meta-pick-validate = Scegli in Convalida
+meta-start-hint = Oppure, in Convalida, fai clic destro su un libro e scegli Apri in Metadati. Il libro scelto lì si apre passando a Metadati.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Nessuna copertina
 replace-cover = Sostituisci copertina…

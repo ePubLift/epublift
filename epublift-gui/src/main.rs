@@ -815,7 +815,15 @@ impl eframe::App for App {
                 .filter(|p| !p.as_os_str().is_empty())
                 .collect()
         });
-        if let Some(first) = dropped.first() {
+        let one_epub = dropped.len() == 1
+            && dropped[0].is_file()
+            && dropped[0]
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("epub"));
+        if self.mode == Mode::Metadata && one_epub {
+            // Metadata works on one book: it opens here.
+            self.open_meta(dropped[0].clone());
+        } else if let Some(first) = dropped.first() {
             if first.is_dir() {
                 self.load_folder(first.clone(), &ctx);
             } else {
@@ -2429,6 +2437,7 @@ impl App {
                 cx.f(12.0, Weight::Regular),
                 c(p.muted),
             );
+            self.meta_start(ui, cx, main, y + 36.0 + 16.0);
             return;
         };
         let fr = painter.text(
@@ -3077,6 +3086,181 @@ impl App {
         }
         if let Some(anchor) = self.blang_open {
             self.blang_menu(ui, cx, anchor);
+        }
+    }
+
+    /// Metadata with no book: the form's faint outline, so the screen says
+    /// what it is for and does not move when a book opens, and a start panel
+    /// (drop an EPUB, open one, or pick one in Validate).
+    fn meta_start(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect, top: f32) {
+        let p = cx.p;
+        let bottom = main.bottom() - 36.0 - 16.0;
+        let mut ghost = ui.painter().clone();
+        ghost.multiply_opacity(0.45);
+        // Cover column.
+        let cr = Rect::from_min_size(pos2(main.left(), top), vec2(216.0, 324.0));
+        panel(&ghost, p, cr);
+        well(&ghost, p, cr.shrink(10.0), 3.0, c(p.well));
+        // Form: the same rows as with a book, labels and empty wells.
+        let frm = Rect::from_min_max(pos2(cr.right() + 24.0, top), pos2(main.right(), bottom));
+        panel(&ghost, p, frm);
+        let inner = frm.shrink(20.0);
+        let label = |k: &str| cx.i.upper(&cx.t(k));
+        let lw = |ks: &[&str]| {
+            ks.iter()
+                .map(|k| draw::text_width(ui, &label(k), cx.f(10.0, Weight::Medium)) + 8.0)
+                .fold(80.0f32, f32::max)
+        };
+        let lw1 = lw(&[
+            "f-title",
+            "f-author",
+            "f-translator",
+            "f-language",
+            "f-publisher",
+            "f-isbn",
+            "f-subjects",
+            "f-description",
+        ]);
+        let lw2 = lw(&["f-sort-as", "f-published", "f-series", "f-identifier"]);
+        let gap = 16.0;
+        let half = (inner.width() - lw1 - lw2 - 3.0 * gap) / 2.0;
+        let x_i1 = inner.left() + lw1 + gap;
+        let x_l2 = x_i1 + half + gap;
+        let x_i2 = x_l2 + lw2 + gap;
+        let row = 34.0;
+        let rows: [(&str, Option<&str>); 7] = [
+            ("f-title", None),
+            ("f-author", Some("f-sort-as")),
+            ("f-translator", None),
+            ("f-language", Some("f-published")),
+            ("f-publisher", Some("f-series")),
+            ("f-isbn", Some("f-identifier")),
+            ("f-subjects", None),
+        ];
+        let mut yy = inner.top();
+        let lab = |x: f32, y: f32, k: &str| {
+            ghost.text(
+                pos2(x, y + row / 2.0),
+                Align2::LEFT_CENTER,
+                label(k),
+                cx.f(10.0, Weight::Medium),
+                c(p.muted),
+            );
+        };
+        let field = |r: Rect| {
+            well(&ghost, p, r, 6.0, c(p.field));
+            ghost.rect_stroke(r, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+        };
+        for (l, r) in rows {
+            lab(inner.left(), yy, l);
+            match r {
+                Some(r) => {
+                    field(Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)));
+                    lab(x_l2, yy, r);
+                    field(Rect::from_min_max(
+                        pos2(x_i2, yy),
+                        pos2(inner.right(), yy + row),
+                    ));
+                }
+                None => field(Rect::from_min_max(
+                    pos2(x_i1, yy),
+                    pos2(inner.right(), yy + row),
+                )),
+            }
+            yy += row + 12.0;
+        }
+        lab(inner.left(), yy, "f-description");
+        field(Rect::from_min_max(
+            pos2(x_i1, yy),
+            pos2(inner.right(), inner.bottom()),
+        ));
+
+        // The start panel, over the form; its edge lights while a file is
+        // dragged over the window.
+        let dragging = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
+        let card = Rect::from_center_size(frm.center(), vec2(440.0, 220.0));
+        let painter = ui.painter().clone();
+        painter.add(
+            egui::epaint::Shadow {
+                offset: [0, 6],
+                blur: 18,
+                spread: 0,
+                color: Color32::from_black_alpha(if p.dark { 140 } else { 50 }),
+            }
+            .as_shape(card, 10),
+        );
+        draw::gradient_rect(&painter, card, 10.0, c(p.body_top), c(p.body_bottom));
+        painter.rect_stroke(
+            card,
+            10,
+            if dragging {
+                Stroke::new(2.0, c(p.accent))
+            } else {
+                Stroke::new(1.0, c(p.line))
+            },
+            StrokeKind::Inside,
+        );
+        draw::file_icon(
+            &painter,
+            Rect::from_center_size(pos2(card.center().x, card.top() + 40.0), vec2(22.0, 22.0)),
+            if dragging { c(p.accent) } else { c(p.muted) },
+        );
+        painter.text(
+            pos2(card.center().x, card.top() + 74.0),
+            Align2::CENTER_CENTER,
+            cx.t("meta-drop"),
+            cx.f(14.0, Weight::Semibold),
+            c(p.ink),
+        );
+        let lo = cx.t("open-book");
+        let lv = cx.t("meta-pick-validate");
+        let (ow, vw) = (
+            key_w(ui, cx, &lo, 16.0, true),
+            key_w(ui, cx, &lv, 14.0, false),
+        );
+        let kx = card.center().x - (ow + 12.0 + vw) / 2.0;
+        let ky = card.top() + 104.0;
+        let open = key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(kx, ky), vec2(ow, 36.0)),
+            "start-open",
+            &lo,
+            KeyKind::Primary,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
+        let to_validate = key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(kx + ow + 12.0, ky), vec2(vw, 36.0)),
+            "start-validate",
+            &lv,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
+        let hint = painter.layout_job(egui::text::LayoutJob::simple(
+            cx.t("meta-start-hint"),
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+            card.width() - 48.0,
+        ));
+        let hx = card.center().x - hint.size().x / 2.0;
+        painter.galley(pos2(hx, card.top() + 160.0), hint, c(p.muted));
+        if open
+            && let Some(f) = rfd::FileDialog::new()
+                .add_filter("EPUB", &["epub"])
+                .pick_file()
+        {
+            self.open_meta(f);
+        }
+        if to_validate {
+            self.mode = Mode::Validate;
         }
     }
 
