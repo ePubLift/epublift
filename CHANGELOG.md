@@ -153,6 +153,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   with such formatting.
 
 ### Fixed (desktop app)
+- Settings › Processing: on a machine with many cores the Cores slider
+  printed every number from 1 up, which ran together from about 20 cores on.
+  The numbers now thin out to stay readable (1, 4, 8 … 36 on 36 cores),
+  the first and last always shown, with a notch for every core in between.
 - Switching to Metadata (and Repair) opens the book now selected in Validate.
   It used to keep the book opened before, so picking another book in Validate
   seemed to do nothing. A book being repaired or a form with unsaved edits is

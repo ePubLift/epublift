@@ -5506,9 +5506,15 @@ impl App {
             &self.s.cores.to_string(),
             18.0,
         );
-        let max = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(8)
+        // SPIKE_CORES_MAX=<n>: draw as on a machine with n cores (measurement).
+        let max = std::env::var("SPIKE_CORES_MAX")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(8)
+            })
             .max(2);
         let track = Rect::from_min_max(
             pos2(ix_l + 58.0, row_y(pr, 0) + 11.0),
@@ -5526,15 +5532,36 @@ impl App {
             self.s.cores = 1 + (k * (max - 1) as f32).round() as usize;
         }
         well(&painter, p, track, 4.0, c(p.well));
-        for i in 0..max {
-            let tx = track.left() + track.width() * i as f32 / (max - 1) as f32;
-            painter.text(
-                pos2(tx, track.bottom() + 14.0),
-                Align2::CENTER_CENTER,
-                (i + 1).to_string(),
-                cx.f(10.0, Weight::Regular),
-                c(p.muted),
-            );
+        // Numbers only as dense as they stay readable (1, then every `step`th,
+        // and the last); a notch for every core while notches have room.
+        let font = cx.f(10.0, Weight::Regular);
+        let label_w = draw::text_width(ui, &max.to_string(), font.clone()) + 10.0;
+        let step = core_label_step(max, track.width(), label_w);
+        let px = |n: usize| track.left() + track.width() * (n - 1) as f32 / (max - 1) as f32;
+        let per_core = track.width() / (max - 1) as f32;
+        for n in 1..=max {
+            let labelled = n == 1
+                || n == max
+                || (n % step == 0
+                    && (n - 1) as f32 * per_core >= label_w
+                    && (max - n) as f32 * per_core >= label_w);
+            if labelled {
+                painter.text(
+                    pos2(px(n), track.bottom() + 14.0),
+                    Align2::CENTER_CENTER,
+                    n.to_string(),
+                    font.clone(),
+                    c(p.muted),
+                );
+            } else if per_core >= 5.0 {
+                painter.line_segment(
+                    [
+                        pos2(px(n), track.bottom() + 5.0),
+                        pos2(px(n), track.bottom() + 8.0),
+                    ],
+                    Stroke::new(1.0, c(p.lamp_off)),
+                );
+            }
         }
         let k = (self.s.cores - 1) as f32 / (max - 1) as f32;
         let thumb = Rect::from_center_size(
@@ -6317,6 +6344,19 @@ fn takes_selection(pick: &PathBuf, open: Option<&PathBuf>, last: Option<&PathBuf
     open != Some(pick) && last != Some(pick)
 }
 
+/// The step between numbered cores on the Cores slider: the smallest of 1,
+/// 2, 4, 5, 8, 10, 16, 20, 25, 32, 50, 64, 100 … whose numbers stay `label_w`
+/// apart on a track `width` wide.
+fn core_label_step(max: usize, width: f32, label_w: f32) -> usize {
+    let per_core = width / (max.max(2) - 1) as f32;
+    [
+        1usize, 2, 4, 5, 8, 10, 16, 20, 25, 32, 50, 64, 100, 128, 200, 256,
+    ]
+    .into_iter()
+    .find(|s| *s as f32 * per_core >= label_w)
+    .unwrap_or(256)
+}
+
 /// The UI language: the one picked in Settings, else the system's.
 fn lang_code(s: &Prefs) -> &str {
     if s.language.is_empty() {
@@ -6395,6 +6435,16 @@ fn main() -> eframe::Result {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn core_numbers_thin_out_as_cores_grow() {
+        // A track about 470 px wide, numbers about 24 px apart at least.
+        assert_eq!(core_label_step(10, 470.0, 24.0), 1);
+        assert_eq!(core_label_step(20, 470.0, 24.0), 1);
+        assert_eq!(core_label_step(36, 470.0, 24.0), 2);
+        assert_eq!(core_label_step(64, 470.0, 24.0), 4);
+        assert_eq!(core_label_step(128, 470.0, 28.0), 8);
+    }
 
     #[test]
     fn a_new_validate_selection_reaches_repair_and_metadata() {
