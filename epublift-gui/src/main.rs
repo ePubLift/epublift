@@ -12,6 +12,7 @@ mod i18n;
 mod langtags;
 mod library;
 mod prefs;
+mod repair;
 
 use crate::engine::{BookResult, MetaForm, Palette, Status};
 use draw::{Ctx, KeyKind, Lead, Weight, c, caps, caps_w, key, key_w, lamp, lcd, panel, ring, well};
@@ -48,6 +49,29 @@ const MODES: [(Mode, &str); 7] = [
     (Mode::Restore, "mode-restore"),
     (Mode::Import, "mode-import"),
 ];
+
+/// Repair's state for the open book.
+#[derive(Default)]
+struct RepState {
+    path: Option<PathBuf>,
+    plan: Option<repair::Plan>,
+    /// The ticked fixes, by plan position.
+    chosen: Vec<bool>,
+    /// The fix whose reasons and edits are shown.
+    open_row: Option<usize>,
+    done: Option<repair::Done>,
+    /// The counts of the book as opened, kept across "Find more fixes".
+    first: Option<repair::Counts>,
+    /// `path` is the copy this session wrote: a further round replaces it.
+    own_copy: bool,
+    job: Option<std::sync::mpsc::Receiver<RepJob>>,
+    err: Option<String>,
+}
+
+enum RepJob {
+    Planned(Result<repair::Plan, String>),
+    Applied(Result<repair::Done, String>),
+}
 
 /// A status lamp's colour.
 #[derive(Clone, Copy)]
@@ -168,6 +192,20 @@ struct App {
     was_focused: bool,
     /// The book Repair will work on (from Validate, or Metadata's last save).
     repair_input: Option<PathBuf>,
+    /// Repair: the open book, its fixes, the user's ticks and the outcome.
+    rep: RepState,
+    /// Started with a SPIKE_ switch: settings are never saved.
+    measuring: bool,
+    /// The Validate selection Repair and Metadata last took (see the menu).
+    rep_pick: Option<PathBuf>,
+    meta_pick: Option<PathBuf>,
+    /// Books another mode just wrote (a repaired copy, a saved one): Validate
+    /// shows their new state at once instead of at its next rescan.
+    written: Vec<PathBuf>,
+    /// SPIKE_REPAIR_APPLY=1: apply the ticked fixes once they are listed
+    /// (measurement).
+    rep_auto_apply: bool,
+    rep_apply_pending: bool,
     /// The book Metadata last saved: "Continue in Repair" opens it.
     meta_saved: Option<PathBuf>,
     /// The open book is the copy this session's Save made: later saves
@@ -265,6 +303,13 @@ impl App {
             pending_report: None,
             was_focused: true,
             repair_input: None,
+            rep: RepState::default(),
+            written: Vec::new(),
+            rep_pick: None,
+            meta_pick: None,
+            measuring: std::env::vars_os().any(|(k, _)| k.to_string_lossy().starts_with("SPIKE_")),
+            rep_auto_apply: std::env::var_os("SPIKE_REPAIR_APPLY").is_some(),
+            rep_apply_pending: false,
             meta_saved: None,
             meta_is_copy: false,
             visuals_for: None,
@@ -341,9 +386,21 @@ impl App {
             app.v.query = v;
         }
         app.saved = app.s.clone();
+        // SPIKE_LIBRARY=<dir>: open that folder in Validate instead of the
+        // last one; not remembered (measurement).
+        if let Some(d) = std::env::var_os("SPIKE_LIBRARY") {
+            let keep = app.s.last_folder.clone();
+            app.open_library(PathBuf::from(d), &cc.egui_ctx, None);
+            app.s.last_folder = keep;
+        }
+        // SPIKE_REPAIR=<book>: open Repair on it (measurement).
+        if let Some(b) = std::env::var_os("SPIKE_REPAIR") {
+            app.repair_input = Some(PathBuf::from(b));
+        }
         app.mode = match std::env::var("SPIKE_MODE").as_deref() {
             Ok("metadata") => Mode::Metadata,
             Ok("settings") => Mode::Settings,
+            Ok("repair") => Mode::Repair,
             _ => Mode::Validate,
         };
         app
@@ -520,7 +577,8 @@ impl App {
     /// Keep the library's results on disk (in the background), once a job
     /// is done and something changed.
     fn save_library(&mut self) {
-        if !self.v.library || self.bench.is_some() {
+        // Nor the library record: a measurement leaves the user's data alone.
+        if !self.v.library || self.bench.is_some() || self.measuring {
             return;
         }
         let Some(folder) = self.v.folder.clone() else {
@@ -586,6 +644,17 @@ impl App {
         self.meta_path = Some(path);
     }
 
+    /// The Metadata form holds edits not saved yet (a field or a new cover).
+    fn meta_dirty(&self) -> bool {
+        if self.new_cover.is_some() {
+            return true;
+        }
+        match (&self.meta_orig, &self.meta) {
+            (Some(o), Some(n)) => engine::update_from(o, n).map_or(true, |u| !u.is_empty()),
+            _ => false,
+        }
+    }
+
     /// Save the edited metadata (see `engine::save_form`). Keeping the
     /// original, the first save writes `<stem>_meta.epub` and the form moves
     /// to it, so later saves update that copy; overwriting, every save
@@ -622,6 +691,7 @@ impl App {
                     "save-done"
                 };
                 let copy = self.meta_is_copy || matches!(to, engine::SaveTo::Copy(_));
+                self.written.push(saved.path.clone());
                 self.open_meta(saved.path.clone());
                 self.meta_is_copy = copy;
                 self.meta_saved = Some(saved.path);
@@ -777,7 +847,9 @@ impl eframe::App for App {
         if want != self.i18n.code {
             self.i18n = Rc::new(I18n::new(&want));
         }
-        if self.s != self.saved {
+        // A measurement run (any SPIKE_ switch) changes settings for itself
+        // only: nothing it does is written to the user's settings.
+        if self.s != self.saved && !self.measuring {
             if let Err(e) = self.s.save() {
                 eprintln!("settings not saved: {e}");
             }
@@ -823,6 +895,8 @@ impl eframe::App for App {
         if self.mode == Mode::Metadata && one_epub {
             // Metadata works on one book: it opens here.
             self.open_meta(dropped[0].clone());
+        } else if self.mode == Mode::Repair && one_epub {
+            self.repair_input = Some(dropped[0].clone());
         } else if let Some(first) = dropped.first() {
             if first.is_dir() {
                 self.load_folder(first.clone(), &ctx);
@@ -830,6 +904,10 @@ impl eframe::App for App {
                 self.load_files(dropped.clone());
             }
             self.mode = Mode::Validate;
+        }
+
+        for w in std::mem::take(&mut self.written) {
+            self.note_written(&w, &ctx);
         }
 
         let full = ui.max_rect();
@@ -888,6 +966,7 @@ impl eframe::App for App {
         match self.mode {
             Mode::Validate => self.validate_screen(ui, &cx, main),
             Mode::Metadata => self.meta_screen(ui, &cx, main),
+            Mode::Repair => self.repair_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
             _ => {
                 painter.text(
@@ -960,7 +1039,14 @@ impl eframe::App for App {
 
         // Screenshot hook.
         if let Some(path) = self.shot.clone() {
-            let ready = self.bench.is_none() || self.v.shared.lock().unwrap().finished_at.is_some();
+            // Not while Repair is still working (a measurement waits for it).
+            let ready = (self.bench.is_none()
+                || self.v.shared.lock().unwrap().finished_at.is_some())
+                && self.rep.job.is_none()
+                && self.repair_input.is_none()
+                && !self.rep_auto_apply
+                && !self.rep_apply_pending
+                && self.v.shared.lock().unwrap().rechecking.is_empty();
             if ready {
                 self.shot_state += 1;
                 if self.shot_state == 6 {
@@ -1067,10 +1153,25 @@ impl App {
             .clicked()
             {
                 self.mode = *m;
-                if *m == Mode::Metadata && self.meta.is_none() {
-                    let pick = self.v.selected.and_then(|i| self.v.paths.get(i).cloned());
-                    if let Some(path) = pick {
-                        self.open_meta(path);
+                // A one-book mode opens the book selected in Validate when
+                // that selection is new to it: not the book it has open, not
+                // the one it last took from Validate. It keeps its book while
+                // Repair is working or Metadata holds unsaved edits.
+                let pick = self.v.selected.and_then(|i| self.v.paths.get(i).cloned());
+                if let Some(pick) = pick {
+                    if *m == Mode::Repair
+                        && self.rep.job.is_none()
+                        && takes_selection(&pick, self.rep.path.as_ref(), self.rep_pick.as_ref())
+                    {
+                        self.rep_pick = Some(pick.clone());
+                        self.repair_input = Some(pick.clone());
+                    }
+                    if *m == Mode::Metadata
+                        && !self.meta_dirty()
+                        && takes_selection(&pick, self.meta_path.as_ref(), self.meta_pick.as_ref())
+                    {
+                        self.meta_pick = Some(pick.clone());
+                        self.open_meta(pick);
                     }
                 }
             }
@@ -1210,20 +1311,25 @@ impl App {
             .as_ref()
             .map(|f| tilde(f))
             .unwrap_or_else(|| cx.t("no-folder"));
-        let fr = painter.text(
+        // A long path is cut to the well; the hint follows it if there is room.
+        let fmax = wr.width() - 48.0;
+        let fw = draw::text_width(ui, &folder, cx.f(12.0, Weight::Regular)).min(fmax);
+        draw::text_clip(
+            &painter,
             pos2(wr.left() + 36.0, wr.center().y),
-            Align2::LEFT_CENTER,
             &folder,
             cx.f(12.0, Weight::Regular),
             c(p.ink),
+            fmax,
         );
+        let fr_right = wr.left() + 36.0 + fw;
         draw::text_clip(
             &painter,
-            pos2(fr.right() + 6.0, wr.center().y),
+            pos2(fr_right + 6.0, wr.center().y),
             &cx.ta("folder-hint", &[("n", Arg::N(self.v.paths.len() as i64))]),
             cx.f(12.0, Weight::Regular),
             c(p.muted),
-            (wr.right() - fr.right() - 16.0).max(1.0),
+            (wr.right() - fr_right - 16.0).max(1.0),
         );
 
         // Snapshot of the shared results.
@@ -1926,11 +2032,41 @@ impl App {
     fn go_to(&mut self, m: Mode, i: usize) {
         let path = self.v.paths[i].clone();
         if m == Mode::Metadata {
+            self.meta_pick = Some(path.clone());
             self.open_meta(path);
         } else {
+            self.rep_pick = Some(path.clone());
             self.repair_input = Some(path);
         }
         self.mode = m;
+    }
+
+    /// A book another mode just wrote: when it lies in Validate's library,
+    /// its row is checked again now (a book written over) or added and
+    /// checked (a new copy, selected, so Validate opens on it).
+    fn note_written(&mut self, path: &std::path::Path, ctx: &egui::Context) {
+        let Some(folder) = self.v.folder.clone().filter(|_| self.v.library) else {
+            return;
+        };
+        let canon = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let (path_c, folder_c) = (canon(path), canon(&folder));
+        if !path_c.starts_with(&folder_c) {
+            return;
+        }
+        let i = match self.v.paths.iter().position(|p| canon(p) == path_c) {
+            Some(i) => i,
+            None => {
+                self.v.paths.push(path.to_path_buf());
+                let mut sh = self.v.shared.lock().unwrap();
+                sh.results.push(None);
+                let i = sh.results.len() - 1;
+                sh.fresh.insert(i);
+                drop(sh);
+                self.v.selected = Some(i);
+                i
+            }
+        };
+        self.revalidate(i, ctx);
     }
 
     /// Validate one book again in the background (after a repair, say); its
@@ -3175,83 +3311,7 @@ impl App {
             pos2(inner.right(), inner.bottom()),
         ));
 
-        // The start panel, over the form; its edge lights while a file is
-        // dragged over the window.
-        let dragging = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
-        let card = Rect::from_center_size(frm.center(), vec2(440.0, 220.0));
-        let painter = ui.painter().clone();
-        painter.add(
-            egui::epaint::Shadow {
-                offset: [0, 6],
-                blur: 18,
-                spread: 0,
-                color: Color32::from_black_alpha(if p.dark { 140 } else { 50 }),
-            }
-            .as_shape(card, 10),
-        );
-        draw::gradient_rect(&painter, card, 10.0, c(p.body_top), c(p.body_bottom));
-        painter.rect_stroke(
-            card,
-            10,
-            if dragging {
-                Stroke::new(2.0, c(p.accent))
-            } else {
-                Stroke::new(1.0, c(p.line))
-            },
-            StrokeKind::Inside,
-        );
-        draw::file_icon(
-            &painter,
-            Rect::from_center_size(pos2(card.center().x, card.top() + 40.0), vec2(22.0, 22.0)),
-            if dragging { c(p.accent) } else { c(p.muted) },
-        );
-        painter.text(
-            pos2(card.center().x, card.top() + 74.0),
-            Align2::CENTER_CENTER,
-            cx.t("meta-drop"),
-            cx.f(14.0, Weight::Semibold),
-            c(p.ink),
-        );
-        let lo = cx.t("open-book");
-        let lv = cx.t("meta-pick-validate");
-        let (ow, vw) = (
-            key_w(ui, cx, &lo, 16.0, true),
-            key_w(ui, cx, &lv, 14.0, false),
-        );
-        let kx = card.center().x - (ow + 12.0 + vw) / 2.0;
-        let ky = card.top() + 104.0;
-        let open = key(
-            ui,
-            cx,
-            Rect::from_min_size(pos2(kx, ky), vec2(ow, 36.0)),
-            "start-open",
-            &lo,
-            KeyKind::Primary,
-            false,
-            Lead::None,
-            false,
-        )
-        .clicked();
-        let to_validate = key(
-            ui,
-            cx,
-            Rect::from_min_size(pos2(kx + ow + 12.0, ky), vec2(vw, 36.0)),
-            "start-validate",
-            &lv,
-            KeyKind::Plain,
-            false,
-            Lead::None,
-            false,
-        )
-        .clicked();
-        let hint = painter.layout_job(egui::text::LayoutJob::simple(
-            cx.t("meta-start-hint"),
-            cx.f(11.0, Weight::Regular),
-            c(p.muted),
-            card.width() - 48.0,
-        ));
-        let hx = card.center().x - hint.size().x / 2.0;
-        painter.galley(pos2(hx, card.top() + 160.0), hint, c(p.muted));
+        let (open, to_validate) = start_card(ui, cx, frm.center(), &cx.t("meta-start-hint"));
         if open
             && let Some(f) = rfd::FileDialog::new()
                 .add_filter("EPUB", &["epub"])
@@ -3261,6 +3321,590 @@ impl App {
         }
         if to_validate {
             self.mode = Mode::Validate;
+        }
+    }
+
+    /// Open a book in Repair and list its fixes.
+    fn open_repair(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.rep = RepState {
+            path: Some(path),
+            ..Default::default()
+        };
+        self.rep_plan(ctx);
+    }
+
+    /// List the open book's fixes on a worker thread.
+    fn rep_plan(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.rep.path.clone() else {
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(RepJob::Planned(repair::plan(&path)));
+            ctx.request_repaint();
+        });
+        self.rep.job = Some(rx);
+        self.rep.err = None;
+    }
+
+    /// Apply the ticked fixes on a worker thread. The first round writes a
+    /// new `_repaired` book (beside the book, or in Settings' folder); later
+    /// rounds update that copy.
+    fn rep_apply(&mut self, ctx: &egui::Context) {
+        let (Some(path), Some(plan)) = (self.rep.path.clone(), self.rep.plan.clone()) else {
+            return;
+        };
+        let chosen = self.rep.chosen.clone();
+        let out = if self.rep.own_copy || self.s.repair_save == 1 {
+            repair::Out::Replace
+        } else {
+            repair::Out::Copy(
+                (self.s.save_to == 1 && !self.s.out_dir.is_empty())
+                    .then(|| PathBuf::from(&self.s.out_dir)),
+            )
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(RepJob::Applied(repair::apply(&path, &plan, &chosen, out)));
+            ctx.request_repaint();
+        });
+        self.rep.job = Some(rx);
+        self.rep.err = None;
+    }
+
+    fn rep_poll(&mut self) {
+        let Some(rx) = &self.rep.job else {
+            return;
+        };
+        let job = match rx.try_recv() {
+            Ok(j) => j,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                RepJob::Planned(Err("the repair stopped".into()))
+            }
+        };
+        self.rep.job = None;
+        match job {
+            RepJob::Planned(Ok(plan)) => {
+                // Safe fixes come ticked; a fix that needs a decision does not.
+                self.rep.chosen = plan.fixes.iter().map(|f| f.safe).collect();
+                self.rep.first.get_or_insert(plan.before);
+                self.rep.plan = Some(plan);
+                self.rep.done = None;
+                self.rep.open_row = None;
+                if std::mem::take(&mut self.rep_auto_apply) {
+                    self.rep_apply_pending = true;
+                }
+            }
+            RepJob::Applied(Ok(done)) => {
+                if let Some(w) = &done.written {
+                    self.rep.path = Some(w.clone());
+                    self.rep.own_copy = true;
+                    self.written.push(w.clone());
+                }
+                // SPIKE_REPAIR_THEN=validate: go on to Validate (measurement).
+                if std::env::var("SPIKE_REPAIR_THEN").as_deref() == Ok("validate") {
+                    self.mode = Mode::Validate;
+                }
+                self.rep.done = Some(done);
+            }
+            RepJob::Planned(Err(e)) | RepJob::Applied(Err(e)) => self.rep.err = Some(e),
+        }
+    }
+
+    /// Repair: the book's fixes, ticked or not, applied together; then each
+    /// fix's outcome, the counts before and after, and the saved book.
+    fn repair_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        if let Some(path) = self.repair_input.take() {
+            self.open_repair(path, ui.ctx());
+        }
+        self.rep_poll();
+        if std::mem::take(&mut self.rep_apply_pending) {
+            self.rep_apply(ui.ctx());
+        }
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        let y = main.top();
+        let busy = self.rep.job.is_some();
+
+        // The book, and Open book….
+        let lo = cx.t("open-book");
+        let ow = key_w(ui, cx, &lo, 14.0, false);
+        let orr = Rect::from_min_size(pos2(main.right() - ow, y), vec2(ow, 36.0));
+        if key(
+            ui,
+            cx,
+            orr,
+            "rep-open",
+            &lo,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+            && let Some(f) = rfd::FileDialog::new()
+                .add_filter("EPUB", &["epub"])
+                .pick_file()
+        {
+            self.open_repair(f, ui.ctx());
+        }
+        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(orr.left() - 12.0, y + 36.0));
+        well(&painter, p, wr, 6.0, c(p.well));
+        draw::file_icon(
+            &painter,
+            Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
+            c(p.ink),
+        );
+        let Some(path) = self.rep.path.clone() else {
+            painter.text(
+                pos2(wr.left() + 36.0, wr.center().y),
+                Align2::LEFT_CENTER,
+                cx.t("meta-empty"),
+                cx.f(12.0, Weight::Regular),
+                c(p.muted),
+            );
+            let area = Rect::from_min_max(pos2(main.left(), y + 52.0), main.max);
+            let (open, to_validate) = start_card(ui, cx, area.center(), &cx.t("rep-start-hint"));
+            if open
+                && let Some(f) = rfd::FileDialog::new()
+                    .add_filter("EPUB", &["epub"])
+                    .pick_file()
+            {
+                self.open_repair(f, ui.ctx());
+            }
+            if to_validate {
+                self.mode = Mode::Validate;
+            }
+            return;
+        };
+        draw::text_clip(
+            &painter,
+            pos2(wr.left() + 36.0, wr.center().y),
+            &path
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+            wr.width() - 48.0,
+        );
+
+        // Counters: before, and before → after once applied.
+        let ty = y + 36.0 + 16.0;
+        let tw = (main.width() - 24.0) / 3.0;
+        let first = self.rep.first.unwrap_or_default();
+        let after = self.rep.done.as_ref().map(|d| d.after);
+        let shown = |b: usize, a: Option<usize>| match a {
+            Some(a) => format!("{b}→{a}"),
+            None if self.rep.plan.is_none() => "–".to_string(),
+            None => b.to_string(),
+        };
+        let tiles = [
+            (
+                "tile-fatal",
+                p.err,
+                shown(first.fatals, after.map(|a| a.fatals)),
+            ),
+            (
+                "tile-errors",
+                p.err,
+                shown(first.errors, after.map(|a| a.errors)),
+            ),
+            (
+                "tile-warnings",
+                p.warn,
+                shown(first.warnings, after.map(|a| a.warnings)),
+            ),
+        ];
+        for (i, (label, col, v)) in tiles.iter().enumerate() {
+            let r = Rect::from_min_size(
+                pos2(main.left() + i as f32 * (tw + 12.0), ty),
+                vec2(tw, 90.0),
+            );
+            panel(&painter, p, r);
+            lamp(
+                &painter,
+                pos2(r.left() + 18.0, r.top() + 20.0),
+                8.0,
+                c(*col),
+            );
+            caps(
+                ui,
+                cx,
+                pos2(r.left() + 28.0, r.top() + 20.0),
+                &cx.t(label),
+                Align2::LEFT_CENTER,
+            );
+            lcd(
+                &painter,
+                cx,
+                Rect::from_min_max(
+                    pos2(r.left() + 14.0, r.top() + 36.0),
+                    pos2(r.right() - 14.0, r.bottom() - 12.0),
+                ),
+                v,
+                28.0,
+            );
+        }
+
+        // The fixes.
+        let by = main.bottom() - 36.0;
+        let lr = Rect::from_min_max(
+            pos2(main.left(), ty + 90.0 + 16.0),
+            pos2(main.right(), by - 16.0),
+        );
+        panel(&painter, p, lr);
+        let plan = self.rep.plan.clone();
+        let done = self.rep.done.clone();
+        match &plan {
+            None => {}
+            Some(pl) if pl.fixes.is_empty() => {
+                let valid = pl.before.fatals == 0 && pl.before.errors == 0;
+                painter.text(
+                    pos2(lr.center().x, lr.center().y - 14.0),
+                    Align2::CENTER_CENTER,
+                    cx.t(if valid {
+                        "rep-h-nothing-valid"
+                    } else {
+                        "rep-h-nothing"
+                    }),
+                    cx.f(14.0, Weight::Semibold),
+                    c(p.ink),
+                );
+                let g = painter.layout_job(egui::text::LayoutJob::simple(
+                    cx.t(if valid {
+                        "rep-nothing-valid"
+                    } else {
+                        "rep-nothing"
+                    }),
+                    cx.f(12.0, Weight::Regular),
+                    c(p.muted),
+                    (lr.width() - 80.0).min(560.0),
+                ));
+                painter.galley(
+                    pos2(lr.center().x - g.size().x / 2.0, lr.center().y + 6.0),
+                    g,
+                    c(p.muted),
+                );
+            }
+            Some(pl) => {
+                let inner = lr.shrink2(vec2(8.0, 8.0));
+                ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(inner).id_salt("rep-list"),
+                    |ui| {
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                for (i, f) in pl.fixes.iter().enumerate() {
+                                    self.rep_row(ui, cx, i, f, done.as_ref());
+                                }
+                            });
+                    },
+                );
+            }
+        }
+
+        // Bottom row: the plan's keys and Apply, or the outcome.
+        let mut tx = main.left();
+        let mut right = main.right();
+        let (line, lamp_col) = if busy {
+            let k = if self.rep.plan.is_some() && self.rep.done.is_none() {
+                "rep-working"
+            } else {
+                "rep-planning"
+            };
+            (cx.t(k), Some(p.warn))
+        } else if let Some(e) = &self.rep.err {
+            (e.clone(), Some(p.err))
+        } else if let Some(d) = &done {
+            let mut t = match &d.written {
+                Some(w) => {
+                    let file = w
+                        .file_name()
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    format!(
+                        "{} · {}",
+                        cx.ta("save-done", &[("file", Arg::S(&file))]),
+                        cx.t(if d.valid {
+                            "rep-valid"
+                        } else {
+                            "rep-not-valid"
+                        })
+                    )
+                }
+                None => cx.t("rep-none-applied"),
+            };
+            if d.revealed > 0 && d.written.is_some() {
+                t = format!(
+                    "{t} {}",
+                    cx.ta("rep-revealed", &[("n", Arg::N(d.revealed as i64))])
+                );
+            }
+            let col = if d.written.is_none() {
+                p.warn
+            } else if d.valid {
+                p.ok
+            } else {
+                p.warn
+            };
+            (t, Some(col))
+        } else if let Some(pl) = &plan {
+            if pl.fixes.is_empty() {
+                (String::new(), None)
+            } else {
+                // Select all / Safe only.
+                for (id, k) in [
+                    ("rep-all", "rep-select-all"),
+                    ("rep-safe", "rep-select-safe"),
+                ] {
+                    let l = cx.t(k);
+                    let w = key_w(ui, cx, &l, 14.0, false);
+                    if key(
+                        ui,
+                        cx,
+                        Rect::from_min_size(pos2(tx, by), vec2(w, 36.0)),
+                        id,
+                        &l,
+                        KeyKind::Plain,
+                        false,
+                        Lead::None,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        self.rep.chosen =
+                            pl.fixes.iter().map(|f| id == "rep-all" || f.safe).collect();
+                    }
+                    tx += w + 12.0;
+                }
+                let safe = pl.fixes.iter().filter(|f| f.safe).count();
+                let mut t = cx.ta(
+                    "rep-plan",
+                    &[
+                        ("n", Arg::N(pl.fixes.len() as i64)),
+                        ("s", Arg::N(safe as i64)),
+                        ("d", Arg::N((pl.fixes.len() - safe) as i64)),
+                    ],
+                );
+                // Where Apply writes: over the book, or a new copy.
+                if self.s.repair_save == 1 || self.rep.own_copy {
+                    t = format!("{t} · {}", cx.t("rep-over-note"));
+                }
+                (t, None)
+            }
+        } else {
+            (String::new(), None)
+        };
+        // Right-hand keys.
+        if !busy {
+            if done.is_none() && plan.as_ref().is_some_and(|pl| !pl.fixes.is_empty()) {
+                let n = self.rep.chosen.iter().filter(|c| **c).count();
+                let l = cx.ta("rep-apply", &[("n", Arg::N(n as i64))]);
+                let w = key_w(ui, cx, &l, 20.0, true);
+                let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "rep-apply",
+                    &l,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                    && n > 0
+                {
+                    self.rep_apply(ui.ctx());
+                }
+                right = r.left() - 12.0;
+            }
+            if let Some(d) = &done
+                && let Some(w) = &d.written
+            {
+                if d.revealed > 0 {
+                    let l = cx.t("rep-again");
+                    let kw = key_w(ui, cx, &l, 20.0, true);
+                    let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
+                    if key(
+                        ui,
+                        cx,
+                        r,
+                        "rep-again",
+                        &l,
+                        KeyKind::Primary,
+                        false,
+                        Lead::None,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        self.rep_plan(ui.ctx());
+                    }
+                    right = r.left() - 12.0;
+                }
+                let l = cx.t(reveal_label());
+                let kw = key_w(ui, cx, &l, 14.0, false);
+                let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "rep-reveal",
+                    &l,
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    reveal(w);
+                }
+                right = r.left() - 12.0;
+            }
+        }
+        if let Some(col) = lamp_col {
+            lamp(&painter, pos2(tx + 4.0, by + 18.0), 8.0, c(col));
+            tx += 14.0;
+        }
+        draw::text_clip(
+            &painter,
+            pos2(tx, by + 18.0),
+            &line,
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+            (right - tx - 12.0).max(1.0),
+        );
+    }
+
+    /// One fix in Repair's list: a tick (or its outcome), its kind, its
+    /// title and file; a click shows why and what it changes.
+    fn rep_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        cx: &Ctx,
+        i: usize,
+        f: &repair::FixView,
+        done: Option<&repair::Done>,
+    ) {
+        let p = cx.p;
+        let open = self.rep.open_row == Some(i);
+        let w = ui.available_width();
+        let row_h = 36.0;
+        let details = open.then(|| {
+            let mut text = f.rationale.clone();
+            for ch in &f.changes {
+                text.push_str("\n– ");
+                text.push_str(ch);
+            }
+            if let Some(repair::FixOutcome::Undone(by)) = done.and_then(|d| d.outcomes.get(i)) {
+                text = format!(
+                    "{}\n{text}",
+                    cx.ta("rep-reverted-for", &[("f", Arg::S(by))])
+                );
+            }
+            ui.painter().layout_job(egui::text::LayoutJob::simple(
+                text,
+                cx.f(11.0, Weight::Regular),
+                c(p.muted),
+                w - 140.0,
+            ))
+        });
+        let h = row_h + details.as_ref().map_or(0.0, |g| g.size().y + 10.0);
+        let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+        let painter = ui.painter().clone();
+        if resp.hovered() || open {
+            painter.rect_filled(r, 4, Color32::from_white_alpha(if p.dark { 8 } else { 50 }));
+        }
+        painter.line_segment(
+            [pos2(r.left(), r.bottom()), pos2(r.right(), r.bottom())],
+            Stroke::new(1.0, c(p.line)),
+        );
+        let cy = r.top() + row_h / 2.0;
+        // The tick, or the outcome's lamp.
+        let (tag, tag_col) = match done.and_then(|d| d.outcomes.get(i)) {
+            Some(o) => {
+                let (k, col) = match o {
+                    repair::FixOutcome::Applied => ("rep-out-applied", p.ok),
+                    repair::FixOutcome::Skipped => ("rep-out-skipped", p.lamp_off),
+                    repair::FixOutcome::Undone(_) => ("rep-out-reverted", p.err),
+                };
+                lamp(&painter, pos2(r.left() + 20.0, cy), 9.0, c(col));
+                (cx.t(k), if col == p.lamp_off { p.muted } else { col })
+            }
+            None => {
+                let on = self.rep.chosen.get(i).copied().unwrap_or(false);
+                let kr = Rect::from_center_size(pos2(r.left() + 20.0, cy), vec2(28.0, 24.0));
+                let busy = self.rep.job.is_some();
+                if key(
+                    ui,
+                    cx,
+                    kr,
+                    ("rep-tick", i),
+                    "",
+                    KeyKind::Plain,
+                    on,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                    && !busy
+                    && let Some(c) = self.rep.chosen.get_mut(i)
+                {
+                    *c = !*c;
+                }
+                lamp(
+                    &painter,
+                    kr.center() + vec2(0.0, if on { 1.0 } else { 0.0 }),
+                    7.0,
+                    if on { c(p.accent) } else { c(p.lamp_off) },
+                );
+                if f.safe {
+                    (cx.t("rep-tier-safe"), p.ok)
+                } else {
+                    (cx.t("rep-tier-decide"), p.warn_text)
+                }
+            }
+        };
+        let tg = painter.text(
+            pos2(r.left() + 44.0, cy),
+            Align2::LEFT_CENTER,
+            &tag,
+            cx.f(11.0, Weight::Semibold),
+            c(tag_col),
+        );
+        let title_x = (r.left() + 44.0 + 110.0).max(tg.right() + 12.0);
+        let loc_w = f.location.as_ref().map_or(0.0, |l| {
+            painter
+                .text(
+                    pos2(r.right() - 10.0, cy),
+                    Align2::RIGHT_CENTER,
+                    l.rsplit('/').next().unwrap_or(l),
+                    egui::FontId::monospace(10.5 * cx.scale),
+                    c(p.muted),
+                )
+                .width()
+                + 16.0
+        });
+        draw::text_clip(
+            &painter,
+            pos2(title_x, cy),
+            &f.title,
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+            (r.right() - 10.0 - loc_w - title_x).max(1.0),
+        );
+        if let Some(g) = details {
+            painter.galley(pos2(title_x, r.top() + row_h), g, c(p.muted));
+        }
+        if resp.clicked() {
+            self.rep.open_row = if open { None } else { Some(i) };
         }
     }
 
@@ -4397,7 +5041,27 @@ impl App {
             );
         });
 
-        let ocr = section(ui, rx, mtd.bottom() + 16.0, 1, 0.0, "sec-ocr");
+        // Repair: how it writes, like Metadata's, set apart from it.
+        let rpr = section(ui, rx, mtd.bottom() + 16.0, 1, mdy, "mode-repair");
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(rpr, 0) + 15.0),
+            &cx.t("s-on-save"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(rpr, 0),
+            rseg,
+            "rsave",
+            &msave,
+            &mut self.s.repair_save,
+        );
+
+        let ocr = section(ui, rx, rpr.bottom() + 16.0, 1, 0.0, "sec-ocr");
         caps(
             ui,
             cx,
@@ -4743,6 +5407,98 @@ fn date_label(cx: &Ctx, raw: &str) -> String {
     }
 }
 
+/// The start panel a one-book screen shows with no book: drop an EPUB,
+/// Open book…, or Choose in Validate, and a hint. Its edge lights while a file
+/// is dragged over the window. Returns (open clicked, choose clicked).
+fn start_card(ui: &mut egui::Ui, cx: &Ctx, center: egui::Pos2, hint: &str) -> (bool, bool) {
+    let p = cx.p;
+    // The start panel, over the form; its edge lights while a file is
+    // dragged over the window.
+    let dragging = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
+    let card = Rect::from_center_size(center, vec2(440.0, 220.0));
+    let painter = ui.painter().clone();
+    painter.add(
+        egui::epaint::Shadow {
+            offset: [0, 6],
+            blur: 18,
+            spread: 0,
+            color: Color32::from_black_alpha(if p.dark { 140 } else { 50 }),
+        }
+        .as_shape(card, 10),
+    );
+    draw::gradient_rect(&painter, card, 10.0, c(p.body_top), c(p.body_bottom));
+    painter.rect_stroke(
+        card,
+        10,
+        if dragging {
+            Stroke::new(2.0, c(p.accent))
+        } else {
+            Stroke::new(1.0, c(p.line))
+        },
+        StrokeKind::Inside,
+    );
+    draw::file_icon(
+        &painter,
+        Rect::from_center_size(pos2(card.center().x, card.top() + 40.0), vec2(22.0, 22.0)),
+        if dragging { c(p.accent) } else { c(p.muted) },
+    );
+    painter.text(
+        pos2(card.center().x, card.top() + 74.0),
+        Align2::CENTER_CENTER,
+        cx.t("meta-drop"),
+        cx.f(14.0, Weight::Semibold),
+        c(p.ink),
+    );
+    let lo = cx.t("open-book");
+    let lv = cx.t("meta-pick-validate");
+    let (ow, vw) = (
+        key_w(ui, cx, &lo, 16.0, true),
+        key_w(ui, cx, &lv, 14.0, false),
+    );
+    let kx = card.center().x - (ow + 12.0 + vw) / 2.0;
+    let ky = card.top() + 104.0;
+    let open = key(
+        ui,
+        cx,
+        Rect::from_min_size(pos2(kx, ky), vec2(ow, 36.0)),
+        "start-open",
+        &lo,
+        KeyKind::Primary,
+        false,
+        Lead::None,
+        false,
+    )
+    .clicked();
+    let to_validate = key(
+        ui,
+        cx,
+        Rect::from_min_size(pos2(kx + ow + 12.0, ky), vec2(vw, 36.0)),
+        "start-validate",
+        &lv,
+        KeyKind::Plain,
+        false,
+        Lead::None,
+        false,
+    )
+    .clicked();
+    let hint = painter.layout_job(egui::text::LayoutJob::simple(
+        hint.to_string(),
+        cx.f(11.0, Weight::Regular),
+        c(p.muted),
+        card.width() - 48.0,
+    ));
+    let hx = card.center().x - hint.size().x / 2.0;
+    painter.galley(pos2(hx, card.top() + 160.0), hint, c(p.muted));
+    (open, to_validate)
+}
+
+/// Whether a one-book mode opens Validate's selection `pick`: not when it
+/// is the book the mode has open, nor the selection the mode took last time
+/// (so a book opened there by other means stays).
+fn takes_selection(pick: &PathBuf, open: Option<&PathBuf>, last: Option<&PathBuf>) -> bool {
+    open != Some(pick) && last != Some(pick)
+}
+
 /// The UI language: the one picked in Settings, else the system's.
 fn lang_code(s: &Prefs) -> &str {
     if s.language.is_empty() {
@@ -4821,6 +5577,28 @@ fn main() -> eframe::Result {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_new_validate_selection_reaches_repair_and_metadata() {
+        let p = |s: &str| PathBuf::from(s);
+        let (brown, repaired, other) = (
+            p("/b/brown.epub"),
+            p("/b/brown_repaired.epub"),
+            p("/b/x.epub"),
+        );
+        // Nothing open yet: the selection opens.
+        assert!(takes_selection(&brown, None, None));
+        // Brown repaired: the copy is open and selected; coming back keeps it.
+        assert!(!takes_selection(&repaired, Some(&repaired), Some(&brown)));
+        // Another book selected in Validate: it opens (the reported bug).
+        assert!(takes_selection(&other, Some(&repaired), Some(&brown)));
+        // A book opened with Open book… stays while the selection is unchanged.
+        assert!(!takes_selection(
+            &brown,
+            Some(&p("/elsewhere/z.epub")),
+            Some(&brown)
+        ));
+    }
     use super::*;
 
     fn book(status: Status, title: &str, errors: usize, size: u64) -> Option<BookResult> {

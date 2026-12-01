@@ -1825,6 +1825,7 @@ dependencies = [
  "egui",
  "egui_system_font_provider",
  "epublift",
+ "epubsana",
  "epubveri",
  "flate2",
  "fluent-bundle",

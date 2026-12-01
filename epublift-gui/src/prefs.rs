@@ -29,6 +29,8 @@ pub struct Prefs {
     pub last_folder: String,
     /// Metadata Save: 0 keeps the original (writes a copy), 1 writes over it.
     pub meta_save: usize,
+    /// Repair's Apply: 0 keeps the original (writes a copy), 1 writes over it.
+    pub repair_save: usize,
     /// Index into `engine::PROFILES`: 0 base EPUB, then dict, edupub, idx, preview.
     pub profile: usize,
 }
@@ -49,6 +51,7 @@ impl Default for Prefs {
             cores: crate::engine::default_workers(),
             profile: 0,
             meta_save: 0,
+            repair_save: 0,
             last_folder: String::new(),
         }
     }
@@ -72,6 +75,9 @@ impl Prefs {
         }
         if self.meta_save > 1 {
             self.meta_save = d.meta_save;
+        }
+        if self.repair_save > 1 {
+            self.repair_save = d.repair_save;
         }
         if self.profile >= crate::engine::PROFILES.len() {
             self.profile = d.profile;

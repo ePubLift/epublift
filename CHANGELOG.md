@@ -85,6 +85,26 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   panel: drop an EPUB, Open book…, or choose one in Validate. An EPUB dropped
   on Metadata opens there instead of switching to Validate (folders and
   several files still go to Validate).
+- **Repair**, with epubsana's `repair()` as `epublift repair` and the web page
+  run it. Opening a book lists its fixes, safe ones ticked and those that need
+  a decision not; a click on a fix shows why and what it changes; Select all
+  and Safe only set the ticks. Apply writes `<name>_repaired.epub` beside the
+  book (or in Settings' folder), or over the book when Settings › Repair › On
+  save says Overwrite original (written beside it first, then put in its
+  place; Keep original is the default, set apart from Metadata's), and shows
+  each fix's outcome
+  (fixed, skipped, or undone because it made the book worse), the fatal, error
+  and warning counts before and after, and Show in Finder. When a fix lets the
+  validator see more of the book, Find more fixes plans again on the repaired
+  copy and updates it. A book opens in Repair from Validate (its selection,
+  or the row menu), from Metadata after a save, by Open book… or by dropping
+  it on the window. On a 64-error shelf book the desktop and `epublift repair`
+  wrote byte-identical books.
+- A book Repair or Metadata writes into Validate's folder shows its state there
+  at once: a new copy is added, checked and selected; a book written over is
+  checked again. Before, Validate found it only at its next rescan.
+- Validate cuts a long folder path to its field instead of running under the
+  keys beside it.
 - Settings: Rose and Gold themes, light aluminium anodised rose gold and
   champagne gold.
 - Metadata: the description is shown and edited as plain text (paragraphs,
@@ -96,6 +116,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   with such formatting.
 
 ### Fixed (desktop app)
+- Switching to Metadata (and Repair) opens the book now selected in Validate.
+  It used to keep the book opened before, so picking another book in Validate
+  seemed to do nothing. A book being repaired or a form with unsaved edits is
+  kept.
 - Text copied in another app can be pasted into every field (the system
   clipboard was not connected).
 - Validate's search box is as wide as the Books counter above it; its hint is
