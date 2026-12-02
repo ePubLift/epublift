@@ -38,20 +38,22 @@ enum Mode {
     Optimize,
     EReader,
     Archive,
-    Import,
     Settings,
 }
 
 /// The workflow's steps in order (the eReader copy last), then the
 /// standalone tools.
-const MODES: [(Mode, &str); 7] = [
+///
+/// Create EPUB (`mode-import`) is left out until the PDF importer is good
+/// enough (Baris, 2026-12-02); when it and other tools come, it goes back
+/// after Archive, with the gap after the workflow restored (see `nav`).
+const MODES: [(Mode, &str); 6] = [
     (Mode::Validate, "mode-validate"),
     (Mode::Metadata, "mode-metadata"),
     (Mode::Repair, "mode-repair"),
     (Mode::Optimize, "mode-optimize"),
     (Mode::EReader, "mode-ereader"),
     (Mode::Archive, "mode-archive"),
-    (Mode::Import, "mode-import"),
 ];
 
 /// Repair's state for the open book.
@@ -1134,15 +1136,6 @@ impl eframe::App for App {
             Mode::Archive => self.archive_screen(ui, &cx, main),
             Mode::Settings if self.about.is_some() => self.about_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
-            _ => {
-                painter.text(
-                    main.center(),
-                    Align2::CENTER_CENTER,
-                    cx.t("coming-soon"),
-                    cx.f(12.0, Weight::Regular),
-                    c(p.muted),
-                );
-            }
         }
 
         if let Some(i) = self.pending_report
@@ -1370,10 +1363,10 @@ impl App {
                 }
             }
             y += 46.0;
-            // A gap after the workflow's four steps sets the tools apart.
-            if i == 4 {
-                y += 12.0;
-            }
+            // No gap for now: with Create EPUB hidden, Archive is the only
+            // tool, and a gap for one key looked like a mistake (Baris,
+            // 2026-12-02). With more tools, a 12-point gap after eReader
+            // (the fifth key) sets them apart again.
         }
         // Bottom: dot grid, Settings key, version.
         let vy = nav.bottom() - 24.0;

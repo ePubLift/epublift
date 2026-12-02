@@ -166,6 +166,13 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   screen says). A restore checks each file against the archive's checksums
   and says whether the restored book is valid. Opens from Validate's row menu
   (Open in Archive), by selection, or by dropping a `.epub` or `.eparc`.
+- Create EPUB is out of the menu until the PDF importer is good enough; the
+  menu's six keys are evenly spaced until more tools come. Settings drops its
+  OCR section with it (a placeholder that always said the models were ready
+  and whose Delete did nothing).
+- Settings in two columns by meaning: the whole app on the left (Appearance,
+  Updates, Processing, Output), the modes on the right in the menu's order
+  (Validation, Metadata, Repair, Optimize, eReader).
 - Previews a quit left in the temporary folder (Cmd+Q can skip the app's exit
   hook) are deleted at the next start, unless their run is still open.
 - Settings › Optimize holds the target (EPUB 3.3, or 3.4 with a note that it
