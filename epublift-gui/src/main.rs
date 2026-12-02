@@ -5,6 +5,7 @@
 //!   SPIKE_BENCH=<dir>  load <dir> at start and validate it at once
 //!   SPIKE_EXIT=1       quit when that run is done, after printing the numbers
 
+mod archive;
 mod dates;
 mod draw;
 mod engine;
@@ -37,21 +38,19 @@ enum Mode {
     Optimize,
     EReader,
     Archive,
-    Restore,
     Import,
     Settings,
 }
 
 /// The workflow's steps in order (the eReader copy last), then the
 /// standalone tools.
-const MODES: [(Mode, &str); 8] = [
+const MODES: [(Mode, &str); 7] = [
     (Mode::Validate, "mode-validate"),
     (Mode::Metadata, "mode-metadata"),
     (Mode::Repair, "mode-repair"),
     (Mode::Optimize, "mode-optimize"),
     (Mode::EReader, "mode-ereader"),
     (Mode::Archive, "mode-archive"),
-    (Mode::Restore, "mode-restore"),
     (Mode::Import, "mode-import"),
 ];
 
@@ -120,6 +119,30 @@ enum OptJob {
     Done(Result<(optimize::Preview, temp::TempBook), optimize::Fail>),
 }
 
+/// Archive's state: one book into a `.eparc`, or one `.eparc` back.
+struct ArcState {
+    path: Option<PathBuf>,
+    /// The way the start screen's Open looks (a file opened sets it).
+    seg: archive::Dir,
+    done: Option<Result<archive::Done, String>>,
+    temp: Option<temp::TempBook>,
+    saved: Option<Result<PathBuf, String>>,
+    job: Option<std::sync::mpsc::Receiver<Result<(archive::Done, temp::TempBook), String>>>,
+}
+
+impl Default for ArcState {
+    fn default() -> Self {
+        ArcState {
+            path: None,
+            seg: archive::Dir::Archive,
+            done: None,
+            temp: None,
+            saved: None,
+            job: None,
+        }
+    }
+}
+
 enum RepJob {
     Planned(Result<repair::Plan, String>),
     Applied(Result<(repair::Done, Option<temp::TempBook>), String>),
@@ -166,6 +189,7 @@ enum RowAct {
     Repair,
     Optimize,
     EReader,
+    Archive,
 }
 
 struct Validate {
@@ -261,6 +285,11 @@ struct App {
     ere: OptState,
     ere_input: Option<PathBuf>,
     ere_pick: Option<PathBuf>,
+    arc: ArcState,
+    arc_input: Option<PathBuf>,
+    arc_pick: Option<PathBuf>,
+    /// SPIKE_ARCHIVE_RUN=1: archive or restore once opened (measurement).
+    arc_auto: bool,
     /// Which of the two the shared screen is drawing.
     lane: Lane,
     /// SPIKE_OPTIMIZE_RUN=1: optimize a valid book once checked (measurement).
@@ -383,6 +412,10 @@ impl App {
             ere: OptState::default(),
             ere_input: None,
             ere_pick: None,
+            arc: ArcState::default(),
+            arc_input: None,
+            arc_pick: None,
+            arc_auto: std::env::var_os("SPIKE_ARCHIVE_RUN").is_some(),
             lane: Lane::Optimize,
             opt_auto: std::env::var_os("SPIKE_OPTIMIZE_RUN").is_some(),
             opt_run_pending: false,
@@ -488,6 +521,14 @@ impl App {
         if let Some(b) = std::env::var_os("SPIKE_EREADER") {
             app.ere_input = Some(PathBuf::from(b));
         }
+        // SPIKE_ARCHIVE_SEG=restore: Archive's start screen set to Restore.
+        if std::env::var("SPIKE_ARCHIVE_SEG").as_deref() == Ok("restore") {
+            app.arc.seg = archive::Dir::Restore;
+        }
+        // SPIKE_ARCHIVE=<book or .eparc>: open Archive on it (measurement).
+        if let Some(b) = std::env::var_os("SPIKE_ARCHIVE") {
+            app.arc_input = Some(PathBuf::from(b));
+        }
         // SPIKE_OPTIMIZE=<book>: open Optimize on it (measurement).
         if let Some(b) = std::env::var_os("SPIKE_OPTIMIZE") {
             app.optimize_input = Some(PathBuf::from(b));
@@ -502,6 +543,7 @@ impl App {
             Ok("repair") => Mode::Repair,
             Ok("optimize") => Mode::Optimize,
             Ok("ereader") => Mode::EReader,
+            Ok("archive") => Mode::Archive,
             _ => Mode::Validate,
         };
         app
@@ -943,6 +985,7 @@ impl eframe::App for App {
         self.rep.temp = None;
         self.opt.temp = None;
         self.ere.temp = None;
+        self.arc.temp = None;
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1009,6 +1052,13 @@ impl eframe::App for App {
             self.optimize_input = Some(dropped[0].clone());
         } else if self.mode == Mode::EReader && one_epub {
             self.ere_input = Some(dropped[0].clone());
+        } else if self.mode == Mode::Archive
+            && dropped.len() == 1
+            && dropped[0].is_file()
+            && archive::direction(&dropped[0]).is_some()
+        {
+            // Archive takes one book, or one .eparc back.
+            self.arc_input = Some(dropped[0].clone());
         } else if let Some(first) = dropped.first() {
             if first.is_dir() {
                 self.load_folder(first.clone(), &ctx);
@@ -1081,6 +1131,7 @@ impl eframe::App for App {
             Mode::Repair => self.repair_screen(ui, &cx, main),
             Mode::Optimize => self.optimize_screen(ui, &cx, main),
             Mode::EReader => self.ereader_screen(ui, &cx, main),
+            Mode::Archive => self.archive_screen(ui, &cx, main),
             Mode::Settings if self.about.is_some() => self.about_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
             _ => {
@@ -1163,6 +1214,8 @@ impl eframe::App for App {
                 && self.optimize_input.is_none()
                 && self.ere.job.is_none()
                 && self.ere_input.is_none()
+                && self.arc.job.is_none()
+                && self.arc_input.is_none()
                 && !self.opt_run_pending
                 && !self.rep_auto_apply
                 && !self.rep_apply_pending
@@ -1299,6 +1352,13 @@ impl App {
                     {
                         self.ere_pick = Some(pick.clone());
                         self.ere_input = Some(pick.clone());
+                    }
+                    if *m == Mode::Archive
+                        && self.arc.job.is_none()
+                        && takes_selection(&pick, self.arc.path.as_ref(), self.arc_pick.as_ref())
+                    {
+                        self.arc_pick = Some(pick.clone());
+                        self.arc_input = Some(pick.clone());
                     }
                     if *m == Mode::Metadata
                         && !self.meta_dirty()
@@ -1895,6 +1955,7 @@ impl App {
                                 item(ui, cx.t("open-in-repair"), RowAct::Repair);
                                 item(ui, cx.t("open-in-optimize"), RowAct::Optimize);
                                 item(ui, cx.t("open-in-ereader"), RowAct::EReader);
+                                item(ui, cx.t("open-in-archive"), RowAct::Archive);
                             });
                             let painter = ui.painter();
                             painter.hline(
@@ -2018,6 +2079,10 @@ impl App {
                 }
                 RowAct::EReader => {
                     self.go_to(Mode::EReader, i);
+                    return;
+                }
+                RowAct::Archive => {
+                    self.go_to(Mode::Archive, i);
                     return;
                 }
             }
@@ -2185,6 +2250,9 @@ impl App {
         } else if m == Mode::EReader {
             self.ere_pick = Some(path.clone());
             self.ere_input = Some(path);
+        } else if m == Mode::Archive {
+            self.arc_pick = Some(path.clone());
+            self.arc_input = Some(path);
         } else {
             self.rep_pick = Some(path.clone());
             self.repair_input = Some(path);
@@ -3815,6 +3883,481 @@ impl App {
         std::mem::swap(&mut self.opt, &mut self.ere);
         std::mem::swap(&mut self.optimize_input, &mut self.ere_input);
         std::mem::swap(&mut self.opt_pick, &mut self.ere_pick);
+    }
+
+    /// Open a book (to archive) or a `.eparc` (to restore) in Archive.
+    fn arc_open(&mut self, path: PathBuf, ctx: &egui::Context) {
+        let Some(d) = archive::direction(&path) else {
+            return;
+        };
+        self.arc = ArcState {
+            path: Some(path),
+            seg: d,
+            ..Default::default()
+        };
+        if std::mem::take(&mut self.arc_auto) {
+            self.arc_run(ctx);
+        }
+    }
+
+    fn arc_run(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.arc.path.clone() else {
+            return;
+        };
+        let d = self.arc.seg;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let r = match d {
+                archive::Dir::Archive => archive::archive(&path),
+                archive::Dir::Restore => archive::restore(&path),
+            };
+            let _ = tx.send(r);
+            ctx.request_repaint();
+        });
+        self.arc.job = Some(rx);
+        self.arc.done = None;
+        self.arc.temp = None;
+        self.arc.saved = None;
+    }
+
+    fn arc_poll(&mut self) {
+        let Some(rx) = &self.arc.job else {
+            return;
+        };
+        let r = match rx.try_recv() {
+            Ok(r) => r,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("the archiver stopped".into()),
+        };
+        self.arc.job = None;
+        self.arc.done = Some(r.map(|(d, t)| {
+            self.arc.temp = Some(t);
+            d
+        }));
+    }
+
+    /// Save beside the input (or in Settings' folder): always a new file.
+    fn arc_save(&mut self) {
+        let (Some(path), Some(t)) = (self.arc.path.clone(), self.arc.temp.take()) else {
+            return;
+        };
+        let dir = (self.s.save_to == 1 && !self.s.out_dir.is_empty())
+            .then(|| PathBuf::from(&self.s.out_dir));
+        let dest = archive::destination(&path, dir.as_deref(), self.arc.seg);
+        self.arc.saved = Some(match t.save(&dest) {
+            Ok(()) => {
+                // A restored book is a book: Validate's library shows it.
+                if self.arc.seg == archive::Dir::Restore {
+                    self.written.push(dest.clone());
+                }
+                Ok(dest)
+            }
+            Err(e) => Err(e),
+        });
+    }
+
+    /// Archive: one book into a compact `.eparc`, or one `.eparc` back into
+    /// its book. The file decides the way; the start screen's switch decides
+    /// what Open looks for.
+    fn archive_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        if let Some(path) = self.arc_input.take() {
+            self.arc_open(path, ui.ctx());
+        }
+        self.arc_poll();
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        let y = main.top();
+        let busy = self.arc.job.is_some();
+        let restore = self.arc.seg == archive::Dir::Restore;
+        let pick = |restore: bool| {
+            let d = rfd::FileDialog::new();
+            if restore {
+                d.add_filter("ePub Archive (.eparc)", &["eparc"])
+            } else {
+                d.add_filter("EPUB", &["epub"])
+            }
+            .pick_file()
+        };
+
+        // The file, and Open….
+        let lo = cx.t(if restore { "open-archive" } else { "open-book" });
+        let ow = key_w(ui, cx, &lo, 14.0, false);
+        let orr = Rect::from_min_size(pos2(main.right() - ow, y), vec2(ow, 36.0));
+        let mut opened: Option<PathBuf> = None;
+        if key(
+            ui,
+            cx,
+            orr,
+            "arc-open",
+            &lo,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+            && !busy
+        {
+            opened = pick(restore);
+        }
+        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(orr.left() - 12.0, y + 36.0));
+        well(&painter, p, wr, 6.0, c(p.well));
+        draw::file_icon(
+            &painter,
+            Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
+            c(p.ink),
+        );
+        let Some(path) = self.arc.path.clone() else {
+            painter.text(
+                pos2(wr.left() + 36.0, wr.center().y),
+                Align2::LEFT_CENTER,
+                cx.t(if restore {
+                    "arc-empty-restore"
+                } else {
+                    "meta-empty"
+                }),
+                cx.f(12.0, Weight::Regular),
+                c(p.muted),
+            );
+            // The way: Archive | Restore, above the start panel.
+            let area = Rect::from_min_max(pos2(main.left(), y + 52.0), main.max);
+            let labels = [cx.t("arc-archive"), cx.t("mode-restore")];
+            let ws: Vec<f32> = labels
+                .iter()
+                .map(|l| key_w(ui, cx, l, 16.0, true) + 14.0)
+                .collect();
+            let total = ws[0] + 6.0 + ws[1];
+            let sy = area.center().y - 110.0 - 30.0 - 24.0;
+            let mut sx = area.center().x - total / 2.0;
+            for (i, l) in labels.iter().enumerate() {
+                let r = Rect::from_min_size(pos2(sx, sy), vec2(ws[i], 30.0));
+                let on = (i == 1) == restore;
+                let lead = Lead::Lamp(Some(if on { c(p.accent) } else { c(p.lamp_off) }));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    ("arc-seg", i),
+                    l,
+                    KeyKind::Plain,
+                    on,
+                    lead,
+                    false,
+                )
+                .clicked()
+                {
+                    self.arc.seg = if i == 1 {
+                        archive::Dir::Restore
+                    } else {
+                        archive::Dir::Archive
+                    };
+                }
+                sx += ws[i] + 6.0;
+            }
+            let (open, to_validate) = start_card_as(
+                ui,
+                cx,
+                area.center(),
+                if restore {
+                    "arc-drop-restore"
+                } else {
+                    "meta-drop"
+                },
+                if restore { "open-archive" } else { "open-book" },
+                !restore,
+                &cx.t(if restore {
+                    "arc-start-hint-restore"
+                } else {
+                    "arc-start-hint-archive"
+                }),
+            );
+            if open {
+                opened = pick(restore);
+            }
+            if to_validate {
+                self.mode = Mode::Validate;
+            }
+            if let Some(f) = opened {
+                self.arc_open(f, ui.ctx());
+            }
+            return;
+        };
+        draw::text_clip(
+            &painter,
+            pos2(wr.left() + 36.0, wr.center().y),
+            &path
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+            wr.width() - 48.0,
+        );
+
+        // Counters: size before, after, the change.
+        let ty = y + 36.0 + 16.0;
+        let tw = (main.width() - 24.0) / 3.0;
+        let done = self.arc.done.clone();
+        let ok = done.as_ref().and_then(|d| d.as_ref().ok());
+        let mb = |b: u64| format!("{} MB", cx.i.dec(b as f64 / 1e6, 2));
+        let before = std::fs::metadata(&path).map(|m| m.len()).ok();
+        let tiles = [
+            ("tile-size", before.map_or("–".into(), mb)),
+            ("tile-size-after", ok.map_or("–".into(), |d| mb(d.after))),
+            (
+                "tile-change",
+                ok.map_or("–".into(), |d| {
+                    let pct = (d.after as f64 - d.before as f64) / d.before.max(1) as f64 * 100.0;
+                    format!("{}{} %", if pct > 0.0 { "+" } else { "" }, cx.i.dec(pct, 1))
+                }),
+            ),
+        ];
+        for (i, (label, v)) in tiles.iter().enumerate() {
+            let r = Rect::from_min_size(
+                pos2(main.left() + i as f32 * (tw + 12.0), ty),
+                vec2(tw, 90.0),
+            );
+            panel(&painter, p, r);
+            caps(
+                ui,
+                cx,
+                pos2(r.left() + 14.0, r.top() + 20.0),
+                &cx.t(label),
+                Align2::LEFT_CENTER,
+            );
+            lcd(
+                &painter,
+                cx,
+                Rect::from_min_max(
+                    pos2(r.left() + 14.0, r.top() + 36.0),
+                    pos2(r.right() - 14.0, r.bottom() - 12.0),
+                ),
+                v,
+                28.0,
+            );
+        }
+
+        // The middle panel: what will be done, then what came out.
+        let by = main.bottom() - 36.0;
+        let pr = Rect::from_min_max(
+            pos2(main.left(), ty + 90.0 + 16.0),
+            pos2(main.right(), by - 16.0),
+        );
+        panel(&painter, p, pr);
+        let cy = pr.center().y - 40.0;
+        let dir = (self.s.save_to == 1 && !self.s.out_dir.is_empty())
+            .then(|| PathBuf::from(&self.s.out_dir));
+        let target = archive::destination(&path, dir.as_deref(), self.arc.seg);
+        let name = |q: &std::path::Path| {
+            q.file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        let shown = self
+            .arc
+            .saved
+            .as_ref()
+            .and_then(|s| s.as_ref().ok())
+            .cloned()
+            .unwrap_or(target);
+        // From, an arrow, to: each on its own line, cut to the panel's width
+        // (book names run long).
+        let max_w = pr.width() - 80.0;
+        // Cut in the middle, so the ending that tells the two apart
+        // (`.epub`, `-2.eparc`) stays.
+        let centered = |t: &str, y: f32, f: egui::FontId, col: Color32| {
+            let t = middle_cut(t, max_w, |s| draw::text_width(ui, s, f.clone()));
+            painter.text(pos2(pr.center().x, y), Align2::CENTER_CENTER, t, f, col);
+        };
+        let cy = cy - 30.0;
+        centered(&name(&path), cy, cx.f(14.0, Weight::Semibold), c(p.ink));
+        centered("↓", cy + 26.0, cx.f(14.0, Weight::Regular), c(p.muted));
+        centered(
+            &name(&shown),
+            cy + 52.0,
+            cx.f(14.0, Weight::Semibold),
+            c(p.ink),
+        );
+        let cy = cy + 52.0;
+        let mut lines: Vec<String> = vec![];
+        match &done {
+            Some(Ok(d)) => {
+                lines.push(cx.ta(
+                    if restore {
+                        "arc-verified-restore"
+                    } else {
+                        "arc-verified-archive"
+                    },
+                    &[("n", Arg::N(d.files as i64))],
+                ));
+                lines.push(cx.t("arc-content-exact"));
+                if restore {
+                    lines.push(if d.errors > 0 {
+                        cx.ta("arc-restored-errors", &[("n", Arg::N(d.errors as i64))])
+                    } else {
+                        cx.t("arc-restored-valid")
+                    });
+                }
+            }
+            _ => lines.push(cx.t(if restore {
+                "arc-note-restore"
+            } else {
+                "arc-note-archive"
+            })),
+        }
+        let g = painter.layout_job(egui::text::LayoutJob::simple(
+            lines.join("\n"),
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+            (pr.width() - 80.0).min(640.0),
+        ));
+        painter.galley(
+            pos2(pr.center().x - g.size().x / 2.0, cy + 26.0),
+            g,
+            c(p.muted),
+        );
+
+        // Bottom: status, then the keys from the right.
+        let (line, lamp_col) = if busy {
+            (
+                cx.t(if restore {
+                    "arc-working-restore"
+                } else {
+                    "arc-working-archive"
+                }),
+                Some(p.warn),
+            )
+        } else {
+            match (&done, &self.arc.saved) {
+                (_, Some(Ok(w))) => (
+                    cx.ta("save-done", &[("file", Arg::S(&name(w)))]),
+                    Some(p.ok),
+                ),
+                (_, Some(Err(e))) => (cx.ta("save-failed", &[("reason", Arg::S(e))]), Some(p.err)),
+                (Some(Ok(_)), None) => (cx.t("preview-ready"), Some(p.warn)),
+                (Some(Err(e)), None) => {
+                    (cx.ta("save-failed", &[("reason", Arg::S(e))]), Some(p.err))
+                }
+                (None, None) => (String::new(), None),
+            }
+        };
+        let mut right = main.right();
+        let (mut run, mut save, mut cancel) = (false, false, false);
+        if !busy {
+            if done.is_none() {
+                let l = cx.t(if restore {
+                    "mode-restore"
+                } else {
+                    "arc-archive"
+                });
+                let w = key_w(ui, cx, &l, 24.0, true);
+                let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "arc-run",
+                    &l,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    run = true;
+                }
+                right = r.left() - 12.0;
+            }
+            if self.arc.temp.is_some() {
+                let l = cx.t("save-copy");
+                let w = key_w(ui, cx, &l, 20.0, true);
+                let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "arc-save",
+                    &l,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    save = true;
+                }
+                right = r.left() - 12.0;
+                let l = cx.t("cancel");
+                let w = key_w(ui, cx, &l, 14.0, false);
+                let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "arc-cancel",
+                    &l,
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    cancel = true;
+                }
+                right = r.left() - 12.0;
+            }
+            if let Some(Ok(w)) = &self.arc.saved {
+                let l = cx.t(reveal_label());
+                let kw = key_w(ui, cx, &l, 14.0, false);
+                let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "arc-reveal",
+                    &l,
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    reveal(w);
+                }
+                right = r.left() - 12.0;
+            }
+        }
+        let mut tx = main.left();
+        if let Some(col) = lamp_col {
+            lamp(&painter, pos2(tx + 4.0, by + 18.0), 8.0, c(col));
+            tx += 14.0;
+        }
+        draw::text_clip(
+            &painter,
+            pos2(tx, by + 18.0),
+            &line,
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+            (right - tx - 12.0).max(1.0),
+        );
+        if run {
+            self.arc_run(ui.ctx());
+        }
+        if save {
+            self.arc_save();
+        }
+        if cancel {
+            self.arc.temp = None;
+            self.arc.done = None;
+        }
+        if let Some(f) = opened {
+            self.arc_open(f, ui.ctx());
+        }
     }
 
     fn upgrade_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
@@ -5657,7 +6200,6 @@ impl App {
             "s-open-library",
             "s-google-books",
             "s-api-key",
-            "s-models",
             "s-profile",
         ]
         .iter()
@@ -6001,59 +6543,20 @@ impl App {
         );
 
         // Validation: the extension profile.
-        let prof = PROFILE_KEYS.map(|k| cx.t(k));
-        let prof_lines = seg_lines(ui, cx, ix_l, lseg, &prof);
-        let prof_note = note(cx.t("profile-note"), lmax - ix_l);
-        let vs = section(
-            ui,
-            lx,
-            pr.bottom() + 16.0,
-            1,
-            (prof_lines - 1) as f32 * SEG_LINE + 8.0 + prof_note.size().y,
-            "sec-validation",
-        );
+        let o = section(ui, lx, pr.bottom() + 16.0, 2, 0.0, "sec-output");
         caps(
             ui,
             cx,
-            pos2(lx + 16.0, row_y(vs, 0) + 15.0),
-            &cx.t("s-profile"),
-            Align2::LEFT_CENTER,
-        );
-        seg(
-            ui,
-            cx,
-            ix_l,
-            row_y(vs, 0),
-            lseg,
-            "profile",
-            &prof,
-            &mut self.s.profile,
-        );
-        painter.galley(
-            pos2(
-                ix_l,
-                row_y(vs, 0) + row + 8.0 + (prof_lines - 1) as f32 * SEG_LINE,
-            ),
-            prof_note,
-            c(p.muted),
-        );
-
-        // Right column.
-        let ix = rx + 16.0 + lab + 16.0;
-        let o = section(ui, rx, top, 2, 0.0, "sec-output");
-        caps(
-            ui,
-            cx,
-            pos2(rx + 16.0, row_y(o, 0) + 15.0),
+            pos2(lx + 16.0, row_y(o, 0) + 15.0),
             &cx.t("s-save-to"),
             Align2::LEFT_CENTER,
         );
         seg(
             ui,
             cx,
-            ix,
+            ix_l,
             row_y(o, 0),
-            rseg,
+            lseg,
             "save",
             &["save-next", "save-folder"].map(|k| cx.t(k)),
             &mut self.s.save_to,
@@ -6061,14 +6564,14 @@ impl App {
         caps(
             ui,
             cx,
-            pos2(rx + 16.0, row_y(o, 1) + 15.0),
+            pos2(lx + 16.0, row_y(o, 1) + 15.0),
             &cx.t("s-folder"),
             Align2::LEFT_CENTER,
         );
         let lch = cx.t("choose");
         let cw = key_w(ui, cx, &lch, 14.0, false);
         let fr = Rect::from_min_max(
-            pos2(ix, row_y(o, 1)),
+            pos2(ix_l, row_y(o, 1)),
             pos2(o.right() - 16.0 - cw - 8.0, row_y(o, 1) + row),
         );
         well(&painter, p, fr, 6.0, c(p.well));
@@ -6105,10 +6608,50 @@ impl App {
             self.s.save_to = 1;
         }
 
+        // Right column.
+        let ix = rx + 16.0 + lab + 16.0;
+        let rmax = rx + colw - 16.0;
+        let prof = PROFILE_KEYS.map(|k| cx.t(k));
+        let prof_lines = seg_lines(ui, cx, ix, rseg, &prof);
+        let prof_note = note(cx.t("profile-note"), rmax - ix);
+        let vs = section(
+            ui,
+            rx,
+            top,
+            1,
+            (prof_lines - 1) as f32 * SEG_LINE + 8.0 + prof_note.size().y,
+            "sec-validation",
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(vs, 0) + 15.0),
+            &cx.t("s-profile"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(vs, 0),
+            rseg,
+            "profile",
+            &prof,
+            &mut self.s.profile,
+        );
+        painter.galley(
+            pos2(
+                ix,
+                row_y(vs, 0) + row + 8.0 + (prof_lines - 1) as f32 * SEG_LINE,
+            ),
+            prof_note,
+            c(p.muted),
+        );
+
         let msave = ["msave-keep", "msave-over"].map(|k| cx.t(k));
         // Rows under a wrapped row move down by the extra lines.
         let mdy = (seg_lines(ui, cx, ix, rseg, &msave) - 1) as f32 * SEG_LINE;
-        let mtd = section(ui, rx, o.bottom() + 16.0, 4, mdy, "sec-metadata");
+        let mtd = section(ui, rx, vs.bottom() + 16.0, 4, mdy, "sec-metadata");
         caps(
             ui,
             cx,
@@ -6354,39 +6897,10 @@ impl App {
             painter.galley(pos2(ix, row_y(ers, 1) + row + 8.0), g, c(p.muted));
         }
 
-        let ocr = section(ui, rx, ers.bottom() + 16.0, 1, 0.0, "sec-ocr");
-        caps(
-            ui,
-            cx,
-            pos2(rx + 16.0, row_y(ocr, 0) + 15.0),
-            &cx.t("s-models"),
-            Align2::LEFT_CENTER,
-        );
-        lamp(&painter, pos2(ix + 4.0, row_y(ocr, 0) + 15.0), 8.0, c(p.ok));
-        painter.text(
-            pos2(ix + 14.0, row_y(ocr, 0) + 15.0),
-            Align2::LEFT_CENTER,
-            cx.ta("models-ready", &[("mb", Arg::S(&cx.i.dec(10.5, 1)))]),
-            cx.f(12.0, Weight::Regular),
-            c(p.ink),
-        );
-        let ldm = cx.t("delete-models");
-        let dw = key_w(ui, cx, &ldm, 14.0, false);
-        key(
-            ui,
-            cx,
-            Rect::from_min_size(pos2(ocr.right() - 16.0 - dw, row_y(ocr, 0)), vec2(dw, row)),
-            "delmodels",
-            &ldm,
-            KeyKind::Plain,
-            false,
-            Lead::None,
-            false,
-        );
         if self.lang_open {
             self.lang_menu(ui, cx, lr);
         }
-        vs.bottom().max(ocr.bottom()) + 8.0
+        o.bottom().max(ers.bottom()) + 8.0
     }
 
     /// The language list under the Language key: System first, then the 13.
@@ -6709,7 +7223,46 @@ fn date_label(cx: &Ctx, raw: &str) -> String {
 /// The start panel a one-book screen shows with no book: drop an EPUB,
 /// Open book…, or Choose in Validate, and a hint. Its edge lights while a file
 /// is dragged over the window. Returns (open clicked, choose clicked).
+/// `s` shortened to `max_w` by taking characters out of its middle: the
+/// start and the last 24 characters stay, joined by "…".
+fn middle_cut(s: &str, max_w: f32, width: impl Fn(&str) -> f32) -> String {
+    if width(s) <= max_w {
+        return s.to_string();
+    }
+    let ch: Vec<char> = s.chars().collect();
+    let tail_n = 24.min(ch.len());
+    let tail: String = ch[ch.len() - tail_n..].iter().collect();
+    let head_max = ch.len() - tail_n;
+    // The longest head that fits (widths grow with the head).
+    let (mut lo, mut hi) = (0, head_max);
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        let cand: String = ch[..mid].iter().collect::<String>() + "…" + &tail;
+        if width(&cand) <= max_w {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    ch[..lo].iter().collect::<String>().trim_end().to_string() + "…" + &tail
+}
+
 fn start_card(ui: &mut egui::Ui, cx: &Ctx, center: egui::Pos2, hint: &str) -> (bool, bool) {
+    start_card_as(ui, cx, center, "meta-drop", "open-book", true, hint)
+}
+
+/// The start panel with its own title and Open key (Archive's restore asks
+/// for a `.eparc`, not a book).
+fn start_card_as(
+    ui: &mut egui::Ui,
+    cx: &Ctx,
+    center: egui::Pos2,
+    title: &str,
+    open_label: &str,
+    // Validate lists books only: no "Pick in Validate" for an archive.
+    from_validate: bool,
+    hint: &str,
+) -> (bool, bool) {
     let p = cx.p;
     // The start panel, over the form; its edge lights while a file is
     // dragged over the window.
@@ -6744,17 +7297,25 @@ fn start_card(ui: &mut egui::Ui, cx: &Ctx, center: egui::Pos2, hint: &str) -> (b
     painter.text(
         pos2(card.center().x, card.top() + 74.0),
         Align2::CENTER_CENTER,
-        cx.t("meta-drop"),
+        cx.t(title),
         cx.f(14.0, Weight::Semibold),
         c(p.ink),
     );
-    let lo = cx.t("open-book");
+    let lo = cx.t(open_label);
     let lv = cx.t("meta-pick-validate");
     let (ow, vw) = (
         key_w(ui, cx, &lo, 16.0, true),
-        key_w(ui, cx, &lv, 14.0, false),
+        if from_validate {
+            key_w(ui, cx, &lv, 14.0, false)
+        } else {
+            0.0
+        },
     );
-    let kx = card.center().x - (ow + 12.0 + vw) / 2.0;
+    let kx = if from_validate {
+        card.center().x - (ow + 12.0 + vw) / 2.0
+    } else {
+        card.center().x - ow / 2.0
+    };
     let ky = card.top() + 104.0;
     let open = key(
         ui,
@@ -6768,18 +7329,19 @@ fn start_card(ui: &mut egui::Ui, cx: &Ctx, center: egui::Pos2, hint: &str) -> (b
         false,
     )
     .clicked();
-    let to_validate = key(
-        ui,
-        cx,
-        Rect::from_min_size(pos2(kx + ow + 12.0, ky), vec2(vw, 36.0)),
-        "start-validate",
-        &lv,
-        KeyKind::Plain,
-        false,
-        Lead::None,
-        false,
-    )
-    .clicked();
+    let to_validate = from_validate
+        && key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(kx + ow + 12.0, ky), vec2(vw, 36.0)),
+            "start-validate",
+            &lv,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked();
     let hint = painter.layout_job(egui::text::LayoutJob::simple(
         hint.to_string(),
         cx.f(11.0, Weight::Regular),
@@ -6939,6 +7501,17 @@ fn main() -> eframe::Result {
 
 #[cfg(test)]
 mod tests {
+    use super::middle_cut;
+
+    #[test]
+    fn long_names_are_cut_in_the_middle() {
+        let w = |s: &str| s.chars().count() as f32;
+        assert_eq!(middle_cut("short.epub", 40.0, w), "short.epub");
+        let long = format!("{}_v3.3-2.eparc", "Long title ".repeat(10));
+        let cut = middle_cut(&long, 40.0, w);
+        assert!(w(&cut) <= 40.0, "{cut}");
+        assert!(cut.ends_with("_v3.3-2.eparc") && cut.contains('…'), "{cut}");
+    }
 
     #[test]
     fn core_numbers_thin_out_as_cores_grow() {

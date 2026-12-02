@@ -9,7 +9,7 @@ repository = "https://github.com/ePubLift/epublift"
 publish = false
 
 [dependencies]
-epublift = { path = "..", default-features = false, features = ["metadata", "epub34"] }
+epublift = { path = "..", default-features = false, features = ["metadata", "epub34", "archival"] }
 epubveri = "0.51.2"
 epubsana = "0.47.0"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

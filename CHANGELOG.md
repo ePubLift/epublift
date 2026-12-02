@@ -156,6 +156,16 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   had nothing left to do and Optimize asked for Repair first. On the shelf,
   158 of the 189 books Repair leaves with errors pass; the 31 refused would
   have gained broken links or an identifier error in the upgrade.
+- **Archive**, one mode for both ways (Archive and Restore were two menu
+  entries): a book goes into a compact `.eparc`, a `.eparc` comes back as its
+  book; the file decides the way, and a switch on the start screen says what
+  Open looks for. One book at a time; a preview, then Save or Cancel, always
+  a new file (`book.eparc`, `book.epub`; numbered when taken). An archive is
+  offered only after it has been restored here and every file inside the book
+  came back byte for byte (the `.epub` container is written anew, which the
+  screen says). A restore checks each file against the archive's checksums
+  and says whether the restored book is valid. Opens from Validate's row menu
+  (Open in Archive), by selection, or by dropping a `.epub` or `.eparc`.
 - Previews a quit left in the temporary folder (Cmd+Q can skip the app's exit
   hook) are deleted at the next start, unless their run is still open.
 - Settings › Optimize holds the target (EPUB 3.3, or 3.4 with a note that it
