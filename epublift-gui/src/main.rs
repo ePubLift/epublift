@@ -93,8 +93,10 @@ impl RepState {
 #[derive(Default)]
 struct OptState {
     path: Option<PathBuf>,
-    /// The book as validated before anything is done to it.
+    /// The book as validated before anything is done to it, and, for a book
+    /// with errors and its core metadata, how many fixes Repair has for it.
     check: Option<BookResult>,
+    fixable: Option<usize>,
     /// The preview: what the optimized book would be, or why there is none.
     done: Option<Result<optimize::Preview, optimize::Fail>>,
     /// The optimized book waiting for Save or Cancel, and the choice it was
@@ -114,7 +116,7 @@ enum Lane {
 }
 
 enum OptJob {
-    Checked(Box<BookResult>),
+    Checked(Box<BookResult>, Option<usize>),
     Done(Result<(optimize::Preview, temp::TempBook), optimize::Fail>),
 }
 
@@ -3687,7 +3689,11 @@ impl App {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let r = engine::validate_one(0, &path, profile);
-            let _ = tx.send(OptJob::Checked(Box::new(r)));
+            // Errors and nothing missing: does Repair still have fixes for it?
+            let fixable = (r.errors > 0 && r.missing.is_empty())
+                .then(|| repair::plan(&path).ok().map(|p| p.fixes.len()))
+                .flatten();
+            let _ = tx.send(OptJob::Checked(Box::new(r), fixable));
             ctx.request_repaint();
         });
         self.opt.job = Some(rx);
@@ -3705,8 +3711,14 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let o = opts.clone();
+        // A valid book must stay valid; one Repair cannot fix must not get worse.
+        let gate = if self.opt.check.as_ref().is_some_and(|b| b.errors > 0) {
+            optimize::Gate::NotWorse
+        } else {
+            optimize::Gate::Valid
+        };
         std::thread::spawn(move || {
-            let _ = tx.send(OptJob::Done(optimize::preview_with(&path, &o)));
+            let _ = tx.send(OptJob::Done(optimize::preview_with(&path, &o, gate)));
             ctx.request_repaint();
         });
         self.opt.job = Some(rx);
@@ -3768,11 +3780,12 @@ impl App {
         };
         self.opt.job = None;
         match job {
-            OptJob::Checked(b) => {
-                if std::mem::take(&mut self.opt_auto) && b.errors == 0 {
+            OptJob::Checked(b, fixable) => {
+                if std::mem::take(&mut self.opt_auto) && (b.errors == 0 || fixable == Some(0)) {
                     self.opt_run_pending = true;
                 }
                 self.opt.check = Some(*b);
+                self.opt.fixable = fixable;
             }
             OptJob::Done(r) => {
                 self.opt.done = Some(r.map(|(pv, t)| {
@@ -3969,9 +3982,14 @@ impl App {
             h
         };
         let cy = pr.center().y - 60.0;
+        // Errors that only a person can fix (metadata complete, Repair has
+        // nothing left): the book may go on, never worse (Baris, 2026-12-02).
+        let fixable = self.opt.fixable;
+        let errors_stay =
+            |b: &BookResult| b.errors > 0 && b.missing.is_empty() && fixable == Some(0);
         match &check {
             None => {}
-            Some(b) if b.errors > 0 => {
+            Some(b) if b.errors > 0 && !errors_stay(b) => {
                 // Not upgraded: converting a broken book can break it more.
                 let first = if b.missing.is_empty() {
                     Mode::Repair
@@ -4084,6 +4102,16 @@ impl App {
                     );
                     yy += 26.0;
                 }
+                // What EPUB 3 newly asks of a book with errors: said once, here.
+                if d.alt_revealed > 0 {
+                    let g = painter.layout_job(egui::text::LayoutJob::simple(
+                        cx.ta("opt-alt-revealed", &[("n", Arg::N(d.alt_revealed as i64))]),
+                        cx.f(12.0, Weight::Regular),
+                        c(p.muted),
+                        520.0,
+                    ));
+                    painter.galley(pos2(pr.center().x - 260.0, yy + 8.0), g, c(p.muted));
+                }
             }
             Some(b) => {
                 let c0 = self.opt_choice();
@@ -4120,6 +4148,12 @@ impl App {
                 } else {
                     "opt-copy-note"
                 })];
+                if errors_stay(b) {
+                    lines.insert(
+                        0,
+                        cx.ta(&lk("opt-errors-stay"), &[("n", Arg::N(b.errors as i64))]),
+                    );
+                }
                 if b.warnings > 0 {
                     lines.push(cx.ta("opt-warnings", &[("n", Arg::N(b.warnings as i64))]));
                 }
@@ -4183,6 +4217,12 @@ impl App {
                 // A preview: what it is, and that nothing is written yet.
                 (Some(Ok(d)), None) => {
                     let mut t = cx.t("preview-ready");
+                    if d.errors_after > 0 {
+                        t = format!(
+                            "{t} · {}",
+                            cx.ta("opt-errors-left", &[("n", Arg::N(d.errors_after as i64))])
+                        );
+                    }
                     if d.converted > 0 {
                         t = format!(
                             "{t} · {}",
@@ -4213,13 +4253,23 @@ impl App {
                 (Some(Err(optimize::Fail::Other(e))), _) => {
                     (cx.ta("save-failed", &[("reason", Arg::S(e))]), Some(p.err))
                 }
+                (Some(Err(optimize::Fail::Rose(kinds))), _) => (
+                    cx.ta(&lk("opt-rose"), &[("kinds", Arg::S(&kinds.join(", ")))]),
+                    Some(p.err),
+                ),
                 (None, _) => (String::new(), None),
             }
         };
         if !busy {
             let valid = check.as_ref().is_some_and(|b| b.errors == 0);
-            if valid && done.is_none() {
-                let l = cx.t(if ere { "ere-run" } else { "mode-optimize" });
+            let stays = check.as_ref().is_some_and(&errors_stay);
+            if (valid || stays) && done.is_none() {
+                let l = cx.t(match (ere, stays) {
+                    (false, false) => "mode-optimize",
+                    (false, true) => "opt-run-anyway",
+                    (true, false) => "ere-run",
+                    (true, true) => "ere-run-anyway",
+                });
                 let w = key_w(ui, cx, &l, 24.0, true);
                 let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
                 if key(

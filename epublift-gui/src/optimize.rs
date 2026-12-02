@@ -74,8 +74,54 @@ pub struct Preview {
     pub converted: usize,
     pub images: usize,
     pub warnings_after: usize,
+    /// Errors (fatal ones too) the result still has: none for a valid book;
+    /// the book's own, never more of any kind, for one Repair cannot fix.
+    pub errors_after: usize,
+    /// Images EPUB 3 asks an `alt` text for that EPUB 2 did not check: the
+    /// one kind allowed to grow (see [`Gate::NotWorse`]).
+    pub alt_revealed: usize,
     /// Where the size change came from, largest first.
     pub why: Vec<(Why, i64)>,
+}
+
+/// What a result must be to be offered.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Gate {
+    /// No fatal error, no error: for a valid book.
+    Valid,
+    /// For a book whose errors Repair cannot fix (Baris, 2026-12-02): no new
+    /// fatal error and no kind of error more often than before, by (id,
+    /// rule). The one exception is an `img` without `alt`, which EPUB 3
+    /// requires and EPUB 2 never checked: it was always in the book. On the
+    /// shelf this offers 158 of the 189 books Repair leaves with errors; the
+    /// 31 refused are the upgrade's own faults (broken links, identifier).
+    NotWorse,
+}
+
+/// The `img`-without-`alt` finding EPUB 3 adds to an upgraded EPUB 2 book.
+const ALT: (&str, Option<&str>) = ("RSC-005", Some("opf.content_document.img_missing_alt"));
+
+/// Fatal errors and errors by (id, rule), and how many fatal ones.
+fn tally(
+    r: &epubveri::report::Report,
+) -> (
+    std::collections::HashMap<(&'static str, Option<&'static str>), usize>,
+    usize,
+) {
+    use epubveri::report::Severity;
+    let mut m = std::collections::HashMap::new();
+    let mut fatal = 0;
+    for msg in &r.messages {
+        match msg.severity {
+            Severity::Fatal => {
+                fatal += 1;
+                *m.entry((msg.id, msg.rule)).or_insert(0) += 1;
+            }
+            Severity::Error => *m.entry((msg.id, msg.rule)).or_insert(0) += 1,
+            _ => {}
+        }
+    }
+    (m, fatal)
 }
 
 /// One part of the size change, by what happened to the files in the book.
@@ -178,6 +224,8 @@ pub fn why(before: &Path, after: &Path) -> Vec<(Why, i64)> {
 pub enum Fail {
     /// The result had fatal errors or errors: deleted, nothing written.
     Worse(usize),
+    /// [`Gate::NotWorse`]: these kinds of error (id) would have grown.
+    Rose(Vec<String>),
     Other(String),
 }
 
@@ -237,18 +285,52 @@ pub fn kobo_options(webp: bool) -> epublift::Options {
 /// Optimize the (valid) book at `input` as `opts` say into a temporary
 /// file, and check the result: a valid one comes back with what changed, to
 /// be saved or dropped by the user; an invalid one is deleted.
-pub fn preview_with(input: &Path, opts: &epublift::Options) -> Result<(Preview, TempBook), Fail> {
+pub fn preview_with(
+    input: &Path,
+    opts: &epublift::Options,
+    gate: Gate,
+) -> Result<(Preview, TempBook), Fail> {
+    let before = match gate {
+        Gate::Valid => None,
+        Gate::NotWorse => {
+            Some(epubveri::validate_path(input).map_err(|e| Fail::Other(e.to_string()))?)
+        }
+    };
     let tmp = TempBook::new();
     let mut opts = opts.clone();
     opts.output = Some(tmp.path().to_path_buf());
     let report =
         epublift::convert(input, &opts, |_| {}).map_err(|e| Fail::Other(format!("{e:#}")))?;
-    let (errors, warnings) = match epubveri::validate_path(tmp.path()) {
-        Ok(r) => (r.errors() + r.fatals(), r.warnings()),
-        Err(_) => (usize::MAX, 0),
-    };
-    if errors > 0 {
-        return Err(Fail::Worse(errors));
+    let after = epubveri::validate_path(tmp.path()).map_err(|e| Fail::Other(e.to_string()))?;
+    let (errors, warnings) = (after.errors() + after.fatals(), after.warnings());
+    let mut alt_revealed = 0;
+    match &before {
+        None if errors > 0 => return Err(Fail::Worse(errors)),
+        None => {}
+        Some(b) => {
+            let ((tb, fb), (ta, fa)) = (tally(b), tally(&after));
+            let mut rose: Vec<String> = ta
+                .iter()
+                .filter(|(k, n)| **n > tb.get(*k).copied().unwrap_or(0))
+                .filter(|(k, n)| {
+                    if **k == ALT {
+                        alt_revealed = **n - tb.get(*k).copied().unwrap_or(0);
+                        false
+                    } else {
+                        true
+                    }
+                })
+                .map(|(k, _)| k.0.to_string())
+                .collect();
+            if fa > fb && !rose.iter().any(|r| r.starts_with("FATAL")) {
+                rose.push(format!("FATAL ({fb} → {fa})"));
+            }
+            rose.sort();
+            rose.dedup();
+            if !rose.is_empty() {
+                return Err(Fail::Rose(rose));
+            }
+        }
     }
     let why = why(input, tmp.path());
     Ok((
@@ -262,6 +344,8 @@ pub fn preview_with(input: &Path, opts: &epublift::Options) -> Result<(Preview, 
                 .count(),
             images: report.image_metrics.len(),
             warnings_after: warnings,
+            errors_after: errors,
+            alt_revealed,
             why,
         },
         tmp,
@@ -322,7 +406,7 @@ mod tests {
             images: 0,
             quality: 80,
         };
-        let (pv, tmp) = preview_with(&book, &c.options()).unwrap();
+        let (pv, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
         // Nothing is written beside the book until saved.
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
         // EPUB 3's navigation document is added, and the parts add up.
@@ -341,17 +425,17 @@ mod tests {
         let md = epublift::read_metadata(&dest).unwrap();
         assert!(md.epub_version.unwrap().starts_with('3'));
         // Again: a free name, the first copy untouched.
-        let (_, tmp) = preview_with(&book, &c.options()).unwrap();
+        let (_, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
         let dest2 = destination_with(&book, &c.options(), &Out::Copy(None));
         assert_eq!(dest2, d.join("old_v3.3-2.epub"));
         tmp.save(&dest2).unwrap();
         // Cancelled: nothing anywhere.
-        let (_, tmp) = preview_with(&book, &c.options()).unwrap();
+        let (_, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
         let gone = tmp.path().to_path_buf();
         drop(tmp);
         assert!(!gone.exists());
         // Over the book.
-        let (_, tmp) = preview_with(&book, &c.options()).unwrap();
+        let (_, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
         tmp.save(&destination_with(&book, &c.options(), &Out::Replace))
             .unwrap();
         assert!(
@@ -375,7 +459,7 @@ mod tests {
         let d = tmp("kobo");
         let book = epub2(&d);
         let opts = kobo_options(false);
-        let (pv, tmp) = preview_with(&book, &opts).unwrap();
+        let (pv, tmp) = preview_with(&book, &opts, Gate::Valid).unwrap();
         assert!(pv.after > 0);
         let dest = destination_with(&book, &opts, &Out::Copy(None));
         assert_eq!(dest, d.join("old_v3.3.kepub.epub"));
@@ -387,6 +471,62 @@ mod tests {
         );
         let opf = epublift::read_opf_text(&dest).unwrap();
         assert!(opf.contains("version=\"3.0\""), "{opf}");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// An EPUB 2 book with a link to a page it lacks (an error no fixer may
+    /// guess at) and an image without `alt` (which EPUB 3 adds as an error).
+    fn epub2_with_errors(dir: &Path) -> PathBuf {
+        use std::io::Write;
+        let path = dir.join("broken.epub");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        let mut add = |name: &str, body: &[u8]| {
+            z.start_file(name, stored).unwrap();
+            z.write_all(body).unwrap();
+        };
+        add("mimetype", b"application/epub+zip");
+        add("META-INF/container.xml", br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#);
+        add("OEBPS/content.opf", br#"<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:identifier id="id" opf:scheme="uuid">urn:uuid:12345678-1234-1234-1234-123456789abc</dc:identifier><dc:title>Broken</dc:title><dc:creator opf:role="aut">A. Author</dc:creator><dc:language>en</dc:language></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/><item id="p" href="p.png" media-type="image/png"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#);
+        add("OEBPS/toc.ncx", br#"<?xml version="1.0" encoding="UTF-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="urn:uuid:12345678-1234-1234-1234-123456789abc"/></head><docTitle><text>Broken</text></docTitle><navMap><navPoint id="n1" playOrder="1"><navLabel><text>One</text></navLabel><content src="c1.xhtml"/></navPoint></navMap></ncx>"#);
+        add("OEBPS/c1.xhtml", br#"<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head><body><p><a href="gone.xhtml">There</a></p><div><img src="p.png"/></div></body></html>"#);
+        let png = {
+            let mut v = Vec::new();
+            image::RgbImage::new(2, 2)
+                .write_to(&mut std::io::Cursor::new(&mut v), image::ImageFormat::Png)
+                .unwrap();
+            v
+        };
+        add("OEBPS/p.png", &png);
+        z.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn a_book_with_errors_goes_on_only_if_no_kind_grows() {
+        let d = tmp("notworse");
+        let book = epub2_with_errors(&d);
+        let before = epubveri::validate_path(&book).unwrap();
+        assert!(
+            before.errors() + before.fatals() > 0,
+            "the book has its own error"
+        );
+        let opts = Choice {
+            v34: false,
+            images: 0,
+            quality: 80,
+        }
+        .options();
+        // Held to "valid", it is refused: its error stays.
+        assert!(matches!(
+            preview_with(&book, &opts, Gate::Valid),
+            Err(Fail::Worse(_))
+        ));
+        // Not worse: offered, its own errors left, the alt EPUB 3 asks for named.
+        let (pv, _tmp) = preview_with(&book, &opts, Gate::NotWorse).unwrap();
+        assert!(pv.errors_after > 0);
+        assert_eq!(pv.alt_revealed, 1, "{pv:?}");
         std::fs::remove_dir_all(&d).unwrap();
     }
 

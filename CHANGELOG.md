@@ -147,6 +147,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   they are by default; WebP only for a Kobo with the WebP plugin, said there).
   Opens from Validate's row menu, from Optimize's Continue in eReader, by
   selection or by dropping a book.
+- Optimize and eReader take a book whose remaining errors Repair cannot fix
+  (core metadata complete, no fix left), with **Optimize anyway**: the errors
+  stay, and the result is offered only if it has no new fatal error and no
+  kind of error more often than before. The one kind allowed to grow is an
+  image without `alt` text, which EPUB 3 requires and EPUB 2 never checked;
+  the preview names how many. Before, such a book could go nowhere: Repair
+  had nothing left to do and Optimize asked for Repair first. On the shelf,
+  158 of the 189 books Repair leaves with errors pass; the 31 refused would
+  have gained broken links or an identifier error in the upgrade.
 - Previews a quit left in the temporary folder (Cmd+Q can skip the app's exit
   hook) are deleted at the next start, unless their run is still open.
 - Settings › Optimize holds the target (EPUB 3.3, or 3.4 with a note that it
