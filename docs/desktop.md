@@ -56,7 +56,7 @@ metadata, repair it, then optimize it.
 | Mode | What it does | What it writes |
 |---|---|---|
 | **Validate** | Checks a folder or files against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator), on all cores but two. Remembers the folder and checks only what changed. Each book's report opens with a double-click and saves as JSON or text. | nothing (reports when you save one) |
-| **Metadata** | Shows and edits title, authors, translators, series, language, dates, ISBN, publisher, description and cover. **Fill gaps** looks up missing fields by the book's ISBN on Open Library and Google Books. | `<name>_meta.epub` |
+| **Metadata** | Shows and edits title, authors, translators, series, language, dates, ISBN, publisher, description and cover. **Fill gaps** looks up missing fields by the book's ISBN on Open Library (Google Books follows once it is tested here). | `<name>_meta.epub` |
 | **Repair** | Lists what the [epubsana](https://github.com/veripublica/epubsana) repairer can fix, then fixes it. Says when nothing is left to fix. | `<name>_repaired.epub` |
 | **Optimize** | Converts to EPUB 3.3 (or 3.4), packs it smaller and can convert images (WebP; JPEG XL for 3.4). A valid book only, or one whose errors Repair cannot fix as long as none gets worse. | `<name>_v3.3.epub` |
 | **eReader** | Optimize for a Kobo: a `.kepub.epub` that Kobo's own reader shows with page numbers and statistics. Keeps images as they are unless you turn WebP on (Kobo shows WebP only with a plugin). | `<name>_v3.3.kepub.epub` |
@@ -92,8 +92,8 @@ ePubLift works on this computer. Only two things go online:
 - the update check reads the release list on github.com (GitHub sees the
   request's IP address; nothing about you or your books is sent), and
   downloads a new version when you ask;
-- Metadata's **Fill gaps** sends a book's ISBN to Open Library or Google
-  Books when you press it.
+- Metadata's **Fill gaps** sends a book's ISBN to Open Library when you
+  press it.
 
 ## Where its files are
 

@@ -865,6 +865,11 @@ impl App {
     /// "Fill gaps": look the form's ISBN up in the catalogues Settings turns
     /// on (Open Library first), on a worker thread; the result fills empty
     /// fields only and is saved with Save, never on its own.
+    /// Google Books is asked only while it is shown (see `GOOGLE_BOOKS`).
+    fn google_books(&self) -> bool {
+        GOOGLE_BOOKS && self.s.google_books
+    }
+
     fn start_fill(&mut self, ctx: &egui::Context, i: &I18n) {
         let Some(form) = self.meta.clone() else {
             return;
@@ -873,7 +878,7 @@ impl App {
         if self.s.open_library {
             providers.push("openlibrary");
         }
-        if self.s.google_books {
+        if self.google_books() {
             providers.push("google");
         }
         if providers.is_empty() {
@@ -1380,12 +1385,13 @@ impl App {
             // 2026-12-02). With more tools, a 12-point gap after eReader
             // (the fifth key) sets them apart again.
         }
-        // Bottom: dot grid, Settings key, version.
+        // Bottom: dot grid, Settings key, the app's version (the engines'
+        // versions are in About).
         let vy = nav.bottom() - 24.0;
         ui.painter().text(
             pos2(x0 + 12.0, vy),
             Align2::LEFT_BOTTOM,
-            format!("epubveri {}", engine::EPUBVERI_VERSION),
+            format!("ePubLift {}", env!("CARGO_PKG_VERSION")),
             cx.f(10.0, Weight::Regular),
             c(p.muted),
         );
@@ -3281,7 +3287,7 @@ impl App {
         let by = main.bottom() - 36.0;
         let missing = m.missing();
         // Named after the catalogue asked first.
-        let lf = if !self.s.open_library && self.s.google_books {
+        let lf = if !self.s.open_library && self.google_books() {
             cx.t("fill-gaps-google")
         } else {
             cx.t("fill-gaps")
@@ -3536,7 +3542,9 @@ impl App {
             pos2(inner.right(), inner.bottom()),
         ));
 
-        let (open, to_validate) = start_card(ui, cx, frm.center(), &cx.t("meta-start-hint"));
+        // Centred on the whole area under the bar, as in the other modes.
+        let area = Rect::from_min_max(pos2(main.left(), top), main.max);
+        let (open, to_validate) = start_card(ui, cx, area.center(), &cx.t("meta-start-hint"));
         if open
             && let Some(f) = rfd::FileDialog::new()
                 .add_filter("EPUB", &["epub"])
@@ -6713,7 +6721,8 @@ impl App {
         let msave = ["msave-keep", "msave-over"].map(|k| cx.t(k));
         // Rows under a wrapped row move down by the extra lines.
         let mdy = (seg_lines(ui, cx, ix, rseg, &msave) - 1) as f32 * SEG_LINE;
-        let mtd = section(ui, rx, vs.bottom() + 16.0, 4, mdy, "sec-metadata");
+        let mrows = if GOOGLE_BOOKS { 4 } else { 2 };
+        let mtd = section(ui, rx, vs.bottom() + 16.0, mrows, mdy, "sec-metadata");
         caps(
             ui,
             cx,
@@ -6747,53 +6756,55 @@ impl App {
             &cx.t("look-up"),
             &mut self.s.open_library,
         );
-        caps(
-            ui,
-            cx,
-            pos2(rx + 16.0, row_y(mtd, 2) + mdy + 15.0),
-            &cx.t("s-google-books"),
-            Align2::LEFT_CENTER,
-        );
-        switch(
-            ui,
-            cx,
-            ix,
-            row_y(mtd, 2) + mdy,
-            "gb",
-            &cx.t("look-up"),
-            &mut self.s.google_books,
-        );
-        caps(
-            ui,
-            cx,
-            pos2(rx + 16.0, row_y(mtd, 3) + mdy + 15.0),
-            &cx.t("s-api-key"),
-            Align2::LEFT_CENTER,
-        );
-        let kr = Rect::from_min_max(
-            pos2(ix, row_y(mtd, 3) + mdy),
-            pos2(mtd.right() - 16.0, row_y(mtd, 3) + mdy + row),
-        );
-        well(&painter, p, kr, 6.0, c(p.field));
-        painter.rect_stroke(kr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
-        let b = egui::UiBuilder::new()
-            .max_rect(Rect::from_center_size(
-                kr.center(),
-                vec2(kr.width() - 20.0, 18.0),
-            ))
-            .id_salt("apikey")
-            .layout(egui::Layout::left_to_right(egui::Align::Center));
-        ui.scope_builder(b, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.api_key)
-                    .password(true)
-                    .frame(egui::Frame::NONE)
-                    .hint_text(cx.t("api-key-hint"))
-                    .font(cx.f(12.0, Weight::Regular))
-                    .text_color(c(p.ink))
-                    .desired_width(kr.width() - 20.0),
+        if GOOGLE_BOOKS {
+            caps(
+                ui,
+                cx,
+                pos2(rx + 16.0, row_y(mtd, 2) + mdy + 15.0),
+                &cx.t("s-google-books"),
+                Align2::LEFT_CENTER,
             );
-        });
+            switch(
+                ui,
+                cx,
+                ix,
+                row_y(mtd, 2) + mdy,
+                "gb",
+                &cx.t("look-up"),
+                &mut self.s.google_books,
+            );
+            caps(
+                ui,
+                cx,
+                pos2(rx + 16.0, row_y(mtd, 3) + mdy + 15.0),
+                &cx.t("s-api-key"),
+                Align2::LEFT_CENTER,
+            );
+            let kr = Rect::from_min_max(
+                pos2(ix, row_y(mtd, 3) + mdy),
+                pos2(mtd.right() - 16.0, row_y(mtd, 3) + mdy + row),
+            );
+            well(&painter, p, kr, 6.0, c(p.field));
+            painter.rect_stroke(kr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+            let b = egui::UiBuilder::new()
+                .max_rect(Rect::from_center_size(
+                    kr.center(),
+                    vec2(kr.width() - 20.0, 18.0),
+                ))
+                .id_salt("apikey")
+                .layout(egui::Layout::left_to_right(egui::Align::Center));
+            ui.scope_builder(b, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.api_key)
+                        .password(true)
+                        .frame(egui::Frame::NONE)
+                        .hint_text(cx.t("api-key-hint"))
+                        .font(cx.f(12.0, Weight::Regular))
+                        .text_color(c(p.ink))
+                        .desired_width(kr.width() - 20.0),
+                );
+            });
+        }
 
         // Repair: how it writes, like Metadata's, set apart from it.
         let rpr = section(ui, rx, mtd.bottom() + 16.0, 1, mdy, "mode-repair");
@@ -7539,6 +7550,12 @@ fn tilde(p: &std::path::Path) -> String {
         _ => s,
     }
 }
+
+/// Google Books in Fill gaps, and its rows (switch, API key) in Settings ›
+/// Metadata. Off until it has been tested in the desktop app (Baris,
+/// 2026-12-02): Fill gaps asks Open Library only, whatever the saved
+/// setting says, and the setting is kept for when it returns.
+const GOOGLE_BOOKS: bool = false;
 
 fn main() -> eframe::Result {
     let started = Instant::now();

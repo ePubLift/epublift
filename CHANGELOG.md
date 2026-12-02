@@ -62,13 +62,27 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   now written `1988-10-01` (or `1988-10`, `1988`), as `docs/metadata.md`
   already said; one that cannot be read is left out.
 
+## [gui-v0.2.1] - 2026-12-02
+
+A small update to the second test build, and the first that 0.2.0 finds and
+offers on its own (Settings › Updates). Fill gaps asks Open Library only for
+now, and a few screens are set right.
+
 ### Changed (desktop app)
 - The update check reads the release list 20 at a time from the newest and
   stops at the first desktop release that answers: about 0.4 MB a check
   instead of 2.1 MB (the list holds the CLI's and the web's releases and
   their notes too).
+- The line under Settings names the app and its version (ePubLift 0.2.1)
+  instead of the validator's; the engines' versions are in About.
+- Metadata's Fill gaps asks Open Library only, and Settings › Metadata no
+  longer shows the Google Books switch and API key: Google Books returns
+  once it has been tested in the desktop app. A saved setting is kept.
 
 ### Fixed (desktop app)
+- Metadata's start card (Drop an EPUB here) sits in the middle of the
+  window's work area, as in Repair, Optimize, eReader and Archive; it was
+  centred on the form beside the cover, off to the right.
 - Settings › Optimize and eReader: the image format and image quality labels
   were cut off in Russian (and left out of the label column's width, so in
   English, Spanish, Dutch, Portuguese and Turkish, where they are the
