@@ -12,7 +12,8 @@ workspace holds three components, each with its own version:
 - the CLI `epublift` and its library (root crate), tags `cli-vX.Y.Z`;
 - the web service `epublift-web` (Axum, `epublift-web/`), tags `web-vX.Y.Z`;
 - the desktop app `epublift-gui` (egui, `epublift-gui/`), in development: test
-  pre-releases `gui-vX.Y.Z`, macOS only for now.
+  pre-releases `gui-vX.Y.Z` for macOS (universal), Windows x64 and Linux
+  x64/arm64, built and signed by `gui-release.yml`.
 
 A hosted instance runs at <https://epublift.itpax.net>. The image is
 `ghcr.io/epublift/epublift-web` (amd64, arm64).
@@ -138,15 +139,18 @@ uploaded. The others are synchronous server endpoints.
 
 `epublift-gui` is an egui app over the same library, offline: books never leave
 the machine. Its menu follows the workflow, Validate → Metadata → Repair →
-Optimize, then the tools Archive, Restore and Create EPUB (`import`). It has Validate (a folder or files, on all cores but two),
-Metadata (read, edit, replace the cover, save) and Settings; the other modes
-follow one by one. The look is fixed by a reference design: physical keys,
-bead-blasted aluminium, LCD counters, light and dark themes following the
-system.
+Optimize, then the tools eReader (Kobo) and Archive; Settings holds About.
+Create EPUB (`import`) is hidden until PDF import is good enough. The user
+guide is `docs/desktop.md`. The look is fixed by a reference design: physical
+keys, bead-blasted aluminium, LCD counters, light and dark themes following
+the system.
 
 - `src/engine.rs` holds everything without a UI type (scan, the worker pool,
   metadata, palette, grain); `src/draw.rs` the design's parts; `src/main.rs`
-  the screens.
+  the screens. Each mode's work without UI has its file: `repair.rs`,
+  `optimize.rs` (Optimize and eReader), `archive.rs` (the only file that
+  touches `.eparc`), `update.rs` (with `update_ui.rs` for its screens);
+  `temp.rs` holds results waiting for Save.
 - The UI speaks the web app's 13 languages: one Fluent file per language in
   `locales/` (`en.ftl` is the source; a test holds every file to its ids, so
   there is no English fallback). It follows the system language unless
@@ -192,13 +196,32 @@ system.
   "All findings" or a double-click opens the book's report with a filter and
   every place, and saves it as the family's JSON envelope or as text.
 - Metadata saves to a new book, `<name>_meta.epub` next to it or in the folder
-  Settings names (`_meta-2.epub`, … when taken); the original is never
-  written. Only changed fields are written, an emptied field is left as it is,
+  Settings names (`_meta-2.epub`, … when taken), or over the original when
+  Settings › Metadata says so. Only changed fields are written, an emptied field is left as it is,
   and sort-as is shown but not edited. The unique identifier is picked from
   the book's identifiers or made new (UUID v5 from the ISBN, else v4; the
   library refuses a change when fonts are obfuscated); a book without one gets
   an amber lamp. The result is
   validated: if it has more errors than the original, it is removed.
+- Repair, Optimize, eReader and Archive work into a temporary file and show
+  the result; Save writes it (`<name>_repaired.epub`, `<name>_v3.3.epub`,
+  `<name>_v3.3.kepub.epub`, `<name>.eparc` / `<name>.epub`; `-2` … when
+  taken), Cancel deletes it, quitting deletes what is left, and a start sweeps
+  previews an earlier run left. Repair, Metadata and Optimize can write over
+  the original instead (Settings, off by default).
+- Optimize and eReader take a valid book, or one with errors Repair cannot
+  fix when no kind of finding grows (no new fatal; an (id, rule) count may not
+  rise, except EPUB 3's image alt text, which EPUB 2 never checked). On the
+  shelf after repair: 384 valid, 158 more offered, 31 refused.
+- Archive is one mode both ways (the file decides): an archive is offered only
+  after it was restored again here and every file inside came back byte for
+  byte; a restored book is validated and its errors named.
+- Updates: the release list on GitHub (one GET, `gui-v*` only), channel
+  Stable (no pre-releases) or Beta, default by the build (0.x or a
+  pre-release follows Beta); never older, never a skipped version unless
+  asked. Download takes `<file>` and `<file>.sig` (raw Ed25519 over the file)
+  and writes the file to Downloads only when the signature holds against
+  `PUBLIC_KEY_HEX` in `update.rs`; nothing is installed.
 - Development hooks (environment): `SPIKE_BENCH=<dir>` validates a folder at
   start and prints timings, `SPIKE_EXIT=1` quits after it, `SPIKE_SHOT=<png>`
   saves a screenshot, `SPIKE_MODE`, `SPIKE_THEME`, `SPIKE_SELECT`, `SPIKE_META`,
@@ -206,7 +229,10 @@ system.
   run and quits, `SPIKE_SAVE_TITLE` saves a title change, `SPIKE_REPORT=<i>` (with
   `SPIKE_OPEN_ALL=1`) opens a book's report, `SPIKE_SHOW`, `SPIKE_SORT`
   (`<col>` or `<col>r`) and `SPIKE_QUERY` set the table, `SPIKE_FIT=1` reports rows of keys that
-  wrap.
+  wrap. `SPIKE_UPDATE_JSON=<file>` reads a release list from a file
+  (`SPIKE_UPDATE_NOTES=1`, `SPIKE_UPDATE_DOWNLOAD=1`; a debug build takes
+  `SPIKE_UPDATE_KEY` and `file://` URLs). Any `SPIKE_` variable keeps
+  settings and the library from being written.
 
 ## Limits
 

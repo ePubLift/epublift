@@ -1,0 +1,266 @@
+name: Desktop release
+
+# Build the desktop app (`epublift-gui`) for macOS (one universal app),
+# Windows x64 and Linux x64/arm64, sign every file with the release key, check
+# each signature against the public key the app carries, and publish a GitHub
+# Release that is never marked latest (the CLI keeps that).
+#
+# - A `gui-v*` tag builds, signs and publishes. A tag with a pre-release
+#   version or a 0.x version is published as a pre-release (the Beta channel);
+#   from 1.0.0 without a suffix, as a release (the Stable channel).
+# - Run it by hand (Actions tab) on any branch to build and sign without
+#   publishing: the files are kept as the run's artifacts. That is how a new
+#   key or a packaging change is tried before a tag.
+#
+# The app's update check reads these names (epublift-gui/src/update.rs
+# `platform`): ePubLift-<version>-<platform>.<zip|tar.gz>, each with a `.sig`
+# (raw 64-byte Ed25519 over the file) and a `.sha256`.
+
+on:
+  push:
+    tags:
+      - "gui-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing gui-v tag to publish (empty: build and sign only)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-C strip=symbols"
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macos-universal
+          - os: windows-latest
+            platform: windows-x64
+            target: x86_64-pc-windows-msvc
+          # 22.04: the oldest glibc GitHub still offers, so the binary runs
+          # on older distributions too.
+          - os: ubuntu-22.04
+            platform: linux-x64
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-22.04-arm
+            platform: linux-arm64
+            target: aarch64-unknown-linux-gnu
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-universal' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
+
+      # Restore only (see release.yml: a cache saved under a tag is never read).
+      - name: Cache cargo registry and build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: gui-${{ matrix.platform }}
+          save-if: false
+
+      - name: Version
+        id: v
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' epublift-gui/Cargo.toml | head -1)
+          tag="${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}"
+          if [ -n "$tag" ] && [ "$tag" != "gui-v$version" ]; then
+            echo "::error::tag $tag does not match epublift-gui/Cargo.toml version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "name=ePubLift-$version-${{ matrix.platform }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and package (macOS, universal)
+        if: matrix.platform == 'macos-universal'
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --locked -p epublift-gui --target "$t"
+          done
+          app=ePubLift.app
+          mkdir -p "$app/Contents/MacOS"
+          lipo -create -output "$app/Contents/MacOS/epublift-gui" \
+            target/aarch64-apple-darwin/release/epublift-gui \
+            target/x86_64-apple-darwin/release/epublift-gui
+          lipo -info "$app/Contents/MacOS/epublift-gui"
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>ePubLift</string>
+            <key>CFBundleDisplayName</key><string>ePubLift</string>
+            <key>CFBundleIdentifier</key><string>com.github.epublift.desktop</string>
+            <key>CFBundleExecutable</key><string>epublift-gui</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$v</string>
+            <key>CFBundleVersion</key><string>$v</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+            <key>NSHighResolutionCapable</key><true/>
+            <key>NSHumanReadableCopyright</key><string>AGPL-3.0-or-later</string>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$app/Contents/Info.plist"
+          # Ad-hoc signature: Apple Silicon runs no unsigned code. It is not a
+          # Developer ID, so Gatekeeper still asks once (docs/desktop.md).
+          codesign --force --deep --sign - "$app"
+          codesign --verify --verbose "$app"
+          ditto -c -k --keepParent --norsrc "$app" "${{ steps.v.outputs.name }}.zip"
+
+      - name: Build and package (Windows)
+        if: matrix.platform == 'windows-x64'
+        shell: bash
+        run: |
+          cargo build --release --locked -p epublift-gui --target ${{ matrix.target }}
+          n="${{ steps.v.outputs.name }}"
+          mkdir "$n"
+          cp "target/${{ matrix.target }}/release/epublift-gui.exe" "$n/ePubLift.exe"
+          cp LICENSE "$n/"
+          7z a "$n.zip" "$n"
+
+      - name: Build and package (Linux)
+        if: startsWith(matrix.platform, 'linux-')
+        shell: bash
+        run: |
+          cargo build --release --locked -p epublift-gui --target ${{ matrix.target }}
+          n="${{ steps.v.outputs.name }}"
+          mkdir "$n"
+          cp "target/${{ matrix.target }}/release/epublift-gui" "$n/"
+          cp LICENSE "$n/"
+          tar -czf "$n.tar.gz" "$n"
+          # What it needs from the system at start (the rest is loaded later:
+          # X11 or Wayland, Vulkan or OpenGL).
+          ldd "$n/epublift-gui" || true
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-${{ matrix.platform }}
+          path: |
+            ePubLift-*.zip
+            ePubLift-*.tar.gz
+          if-no-files-found: error
+
+  sign:
+    name: Sign and check
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Download the builds
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: unsigned-*
+          merge-multiple: true
+
+      # The key never touches the disk outside the runner's temp folder, and
+      # the check below stops the release when it is not the pair of the
+      # public key the app carries (a download would never verify).
+      - name: Sign every file and check it against the app's key
+        shell: bash
+        env:
+          GUI_SIGNING_KEY: ${{ secrets.GUI_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GUI_SIGNING_KEY" ]; then
+            echo "::error::secret GUI_SIGNING_KEY is not set"; exit 1
+          fi
+          k="$RUNNER_TEMP/gui.key"
+          umask 077
+          printf '%s\n' "$GUI_SIGNING_KEY" > "$k"
+          app=$(sed -n 's/^pub const PUBLIC_KEY_HEX: &str = "\([0-9a-f]*\)";/\1/p' epublift-gui/src/update.rs)
+          have=$(openssl pkey -in "$k" -pubout -outform DER | tail -c 32 | xxd -p -c 64)
+          if [ -z "$app" ] || [ "$app" != "$have" ]; then
+            echo "::error::GUI_SIGNING_KEY is not the pair of PUBLIC_KEY_HEX in update.rs (app: ${app:-none}, secret: $have)"
+            rm -f "$k"; exit 1
+          fi
+          openssl pkey -in "$k" -pubout -out "$RUNNER_TEMP/gui.pub"
+          cd dist
+          for f in ePubLift-*.zip ePubLift-*.tar.gz; do
+            [ -e "$f" ] || continue
+            openssl pkeyutl -sign -inkey "$k" -rawin -in "$f" -out "$f.sig"
+            [ "$(wc -c < "$f.sig")" -eq 64 ]
+            openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/gui.pub" -rawin -in "$f" -sigfile "$f.sig"
+            sha256sum "$f" > "$f.sha256"
+          done
+          rm -f "$k"
+          ls -l
+
+      - name: Upload signed files
+        uses: actions/upload-artifact@v7
+        with:
+          name: ePubLift-signed
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: sign
+    if: inputs.tag != '' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Release notes from CHANGELOG, pre-release or not
+        id: notes
+        shell: bash
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          awk -v t="[$tag]" '
+            /^## / { if (seen) exit; if (index($0, t)) { seen = 1; next } }
+            seen { print }
+          ' CHANGELOG.md | sed '/./,$!d' > RELEASE_NOTES.md
+          if [ ! -s RELEASE_NOTES.md ]; then
+            echo "::error::no CHANGELOG section with $tag"; exit 1
+          fi
+          v="${tag#gui-v}"
+          case "$v" in
+            0.*|*-*) echo "pre=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "pre=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+          cat RELEASE_NOTES.md
+
+      - name: Download the signed files
+        uses: actions/download-artifact@v8
+        with:
+          name: ePubLift-signed
+          path: dist
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: ${{ inputs.tag || github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          prerelease: ${{ steps.notes.outputs.pre }}
+          make_latest: "false"
+          files: dist/*

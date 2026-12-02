@@ -1,0 +1,129 @@
+# Desktop app guide — ePubLift for macOS, Windows and Linux
+
+The desktop app does what the command line and the web app do, on your own
+computer and offline: your books are never uploaded. It is a test build (0.x):
+it works on real books, and it is the version to report problems with.
+
+For the command line, see the [Usage guide](usage.md); for the web app, the
+[Web service guide](web-service.md).
+
+## Install
+
+Download the file for your computer from the
+[releases page](https://github.com/ePubLift/epublift/releases) (the `gui-v`
+releases; test builds are marked *Pre-release*):
+
+| Computer | File |
+|---|---|
+| macOS 11 or later (Apple Silicon and Intel) | `ePubLift-<version>-macos-universal.zip` |
+| Windows 10 or 11 (64-bit) | `ePubLift-<version>-windows-x64.zip` |
+| Linux on x86-64 (X11 or Wayland) | `ePubLift-<version>-linux-x64.tar.gz` |
+| Linux on ARM64 (X11 or Wayland) | `ePubLift-<version>-linux-arm64.tar.gz` |
+
+The app is not signed with an Apple or Microsoft certificate, so the system
+asks once before the first start:
+
+- **macOS**: unzip, move `ePubLift.app` to Applications, right-click it and
+  choose **Open**. On macOS 15 and later, open it once, then choose **Open
+  Anyway** in **System Settings › Privacy & Security**.
+- **Windows**: unzip and start `ePubLift.exe`. If SmartScreen says "Windows
+  protected your PC", choose **More info › Run anyway**.
+- **Linux**: unpack and start `epublift-gui`. It needs a desktop session (X11
+  or Wayland) and a GPU driver with Vulkan or OpenGL, as any recent desktop
+  has.
+
+Each file has a `.sha256` beside it (`shasum -a 256 -c <file>.sha256` on
+macOS, `sha256sum -c` on Linux) and a
+`.sig`, the signature the app's update check verifies (see [Updates](#updates)).
+
+## Your books are safe
+
+- Nothing leaves the computer except the two things under
+  [Privacy](#privacy).
+- A book is never changed in place unless you ask for it: every mode writes a
+  new file beside the book (or into the folder set in **Settings › Output**).
+  Metadata, Repair and Optimize each have a **Settings** choice to write over
+  the original instead; it is off until you turn it on.
+- Repair, Optimize, eReader and Archive show the result first and write it only
+  when you press **Save**. Metadata and Optimize refuse a result with more
+  errors than the book.
+
+## The modes
+
+The menu follows the order a book usually goes through: check it, fill its
+metadata, repair it, then optimize it.
+
+| Mode | What it does | What it writes |
+|---|---|---|
+| **Validate** | Checks a folder or files against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator), on all cores but two. Remembers the folder and checks only what changed. Each book's report opens with a double-click and saves as JSON or text. | nothing (reports when you save one) |
+| **Metadata** | Shows and edits title, authors, translators, series, language, dates, ISBN, publisher, description and cover. **Fill gaps** looks up missing fields by the book's ISBN on Open Library and Google Books. | `<name>_meta.epub` |
+| **Repair** | Lists what the [epubsana](https://github.com/veripublica/epubsana) repairer can fix, then fixes it. Says when nothing is left to fix. | `<name>_repaired.epub` |
+| **Optimize** | Converts to EPUB 3.3 (or 3.4), packs it smaller and can convert images (WebP; JPEG XL for 3.4). A valid book only, or one whose errors Repair cannot fix as long as none gets worse. | `<name>_v3.3.epub` |
+| **eReader** | Optimize for a Kobo: a `.kepub.epub` that Kobo's own reader shows with page numbers and statistics. Keeps images as they are unless you turn WebP on (Kobo shows WebP only with a plugin). | `<name>_v3.3.kepub.epub` |
+| **Archive** | Packs one book into a compact `.eparc`, or a `.eparc` back into its book. An archive is offered only after it has been restored again and every file in the book came back byte for byte. | `<name>.eparc` / `<name>.epub` |
+
+A name that is taken gets `-2`, `-3` …; nothing is written over another file.
+
+**Settings** holds the theme (light, dark, rose gold, gold, or the system's),
+text size, language (13 languages), updates, cores, where output goes, and
+each mode's choices. **About** shows the version, the engines it runs on and
+the licenses.
+
+## Updates
+
+The app tells you in the title bar when a newer version is out: **What's new**
+shows the release notes, **Download** saves the file for your computer to
+Downloads and shows it there, **Later** hides the notice until the next check,
+**Skip this version** until a newer one.
+
+- **Settings › Updates › Check**: at launch, daily (the default), weekly or
+  never. **Check now** checks at once and shows a skipped version again.
+- **Channel**: *Stable* offers releases only; *Beta* offers test builds too;
+  *By this version* (the default) follows Beta in a test build and Stable in a
+  release. A tester needs to set nothing.
+- The app never installs anything: quit it and replace it with the new one
+  yourself. Download keeps the file only when its signature holds against the
+  key built into the app; a file that does not verify is not saved.
+
+## Privacy
+
+ePubLift works on this computer. Only two things go online:
+
+- the update check reads the release list on github.com (GitHub sees the
+  request's IP address; nothing about you or your books is sent), and
+  downloads a new version when you ask;
+- Metadata's **Fill gaps** sends a book's ISBN to Open Library or Google
+  Books when you press it.
+
+## Where its files are
+
+Settings are kept in `settings.toml`, and Validate's remembered folders in
+`library/` beside it:
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/ePubLift/` |
+| Windows | `%APPDATA%\ePubLift\` |
+| Linux | `$XDG_CONFIG_HOME/epublift/` (usually `~/.config/epublift/`) |
+
+Deleting the folder resets the app. Results waiting for **Save** live in the
+system's temporary folder and are deleted when the app quits.
+
+## Not there yet
+
+- **Create EPUB** (PDF and Markdown import) is in the command line and the
+  web app; it returns to the desktop when PDF import is good enough.
+- eReader has Kobo only; other readers follow once their support is known.
+- Repair, Optimize, eReader and Archive take one book at a time.
+
+## Reporting a problem
+
+Open an issue at
+[github.com/ePubLift/epublift/issues](https://github.com/ePubLift/epublift/issues)
+with:
+
+- the version (Settings › About) and your system (for example macOS 15.2,
+  Windows 11, Ubuntu 24.04);
+- what you did, what you expected and what happened;
+- for a book's findings, its report (Validate › double-click › Save report as
+  JSON). Attach the book itself only if it is yours to share.

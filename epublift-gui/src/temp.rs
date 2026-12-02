@@ -78,11 +78,23 @@ pub fn sweep_stale() -> usize {
     n
 }
 
+/// A helper process without a console window of its own: on Windows a GUI
+/// app has no console, so each console program would flash one up.
+pub fn no_window(c: &mut std::process::Command) -> &mut std::process::Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW
+        c.creation_flags(0x0800_0000);
+    }
+    c
+}
+
 /// Whether process `pid` runs: `kill -0` on Unix, `tasklist` on Windows.
 fn alive(pid: u32) -> bool {
     use std::process::{Command, Stdio};
     if cfg!(windows) {
-        Command::new("tasklist")
+        no_window(&mut Command::new("tasklist"))
             .args(["/FI", &format!("PID eq {pid}"), "/NH"])
             .output()
             .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))

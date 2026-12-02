@@ -212,6 +212,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   your books. Nothing is installed: Download saves this computer's file to
   Downloads only when its Ed25519 signature holds against the key built into
   the app, and shows it there; a file that does not verify is not saved.
+- **Windows and Linux**: the desktop app is built for Windows x64 and Linux
+  x64 and ARM64 beside the universal macOS app, each file signed. The user
+  guide is `docs/desktop.md` (install, the modes, what each writes, updates,
+  privacy, reporting a problem).
 
 ### Fixed (desktop app)
 - Book sizes show two decimals everywhere (0.75 MB, 3.23 MB): Validate's

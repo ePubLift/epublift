@@ -1,5 +1,8 @@
-//! ePubLift desktop app (egui): Validate, Metadata and Settings so far; the
-//! other modes follow one by one.
+// A release build on Windows is a window, not a console program (a debug
+// build keeps its console for the measurement output).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+//! ePubLift desktop app (egui): Validate, Metadata, Repair, Optimize,
+//! eReader, Archive and Settings over the epublift library.
 //!
 //! Measurement hooks (env):
 //!   SPIKE_BENCH=<dir>  load <dir> at start and validate it at once
@@ -7472,7 +7475,9 @@ fn open_url(url: &str) {
     let r = if cfg!(target_os = "macos") {
         Command::new("open").arg(url).spawn()
     } else if cfg!(windows) {
-        Command::new("cmd").args(["/C", "start", "", url]).spawn()
+        temp::no_window(&mut Command::new("cmd"))
+            .args(["/C", "start", "", url])
+            .spawn()
     } else {
         Command::new("xdg-open").arg(url).spawn()
     };
