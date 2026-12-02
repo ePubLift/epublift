@@ -1924,7 +1924,7 @@ impl App {
                                     r.warnings.to_string(),
                                     cx.ta(
                                         "size-mb",
-                                        &[("mb", Arg::S(&cx.i.dec(r.size as f64 / 1e6, 1)))],
+                                        &[("mb", Arg::S(&cx.i.dec(r.size as f64 / 1e6, 2)))],
                                     ),
                                 ),
                                 None => (
@@ -2740,7 +2740,7 @@ impl App {
                 "meta-file",
                 &[
                     ("version", Arg::S(&m.epub_version)),
-                    ("mb", Arg::S(&cx.i.dec(m.size as f64 / 1e6, 1))),
+                    ("mb", Arg::S(&cx.i.dec(m.size as f64 / 1e6, 2))),
                 ],
             ),
             cx.f(12.0, Weight::Regular),

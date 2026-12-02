@@ -172,6 +172,9 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   with such formatting.
 
 ### Fixed (desktop app)
+- Book sizes show two decimals everywhere (0.75 MB, 3.23 MB): Validate's
+  list and Metadata's header showed one, so books of 0.65 and 0.74 MB both
+  read 0.7 MB, while Optimize already showed two.
 - Settings › Processing: on a machine with many cores the Cores slider
   printed every number from 1 up, which ran together from about 20 cores on.
   The numbers now thin out to stay readable (1, 4, 8 … 36 on 36 cores),
