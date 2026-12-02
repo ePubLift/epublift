@@ -203,6 +203,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   plain text otherwise. A description with italic, bold or links says that an
   edit removes them. On our shelf 290 of 357 descriptions are HTML, 30 of them
   with such formatting.
+- **Updates**: the app tells you when a newer version is out, in the title
+  bar, with What's new (the release notes), Download, Later and Skip this
+  version. Settings › Updates picks how often it checks (at launch, daily,
+  weekly, never) and the channel: Stable (releases only), Beta (test builds
+  too), or by this version (a test build follows Beta), with Check now. The
+  check reads the release list on github.com and sends nothing about you or
+  your books. Nothing is installed: Download saves this computer's file to
+  Downloads only when its Ed25519 signature holds against the key built into
+  the app, and shows it there; a file that does not verify is not saved.
 
 ### Fixed (desktop app)
 - Book sizes show two decimals everywhere (0.75 MB, 3.23 MB): Validate's

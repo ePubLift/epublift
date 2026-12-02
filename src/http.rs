@@ -162,11 +162,20 @@ impl RustlsHttp {
     /// OCR models. Capped well above the JSON limit.
     #[cfg(feature = "pdf-ocr")]
     pub fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
-        const MAX_FILE: usize = 64 * 1024 * 1024;
+        self.get_bytes_max(url, 64 * 1024 * 1024)
+    }
+
+    /// Binary GET (follows redirects) of at most `max_file` bytes: the OCR
+    /// models, or the desktop app's update (a release asset on GitHub, which
+    /// redirects to its storage host).
+    #[cfg(any(feature = "pdf-ocr", feature = "metadata"))]
+    pub fn get_bytes_max(&self, url: &str, max_file: usize) -> Result<Vec<u8>> {
+        // The limit is on the whole response; headers are well under 64 KiB.
+        let limit = max_file + 64 * 1024;
         let mut current = url.to_string();
         for _ in 0..=MAX_REDIRECTS {
             let (host, path) = parse_https_url(&current)?;
-            let raw = self.fetch_once(&host, &path, MAX_FILE)?;
+            let raw = self.fetch_once(&host, &path, limit)?;
             let (status, headers, body) = split_response(&raw)?;
             match status {
                 200 => return Ok(body),

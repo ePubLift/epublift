@@ -17,6 +17,13 @@ pub struct Prefs {
     pub language: String,
     /// 0 at launch, 1 daily, 2 weekly, 3 never.
     pub updates: usize,
+    /// The update channel: 0 by the build (a 0.x or pre-release build follows
+    /// beta), 1 stable only, 2 beta (pre-releases too).
+    pub channel: usize,
+    /// When updates were last checked (Unix seconds); 0 never.
+    pub last_check: u64,
+    /// A version the user chose to skip ("0.3.0"); empty none.
+    pub skip: String,
     pub save_to: usize,
     /// The folder "This folder" writes to; empty until one is chosen.
     pub out_dir: String,
@@ -49,6 +56,9 @@ impl Default for Prefs {
             size: 1,
             language: String::new(),
             updates: 1,
+            channel: 0,
+            last_check: 0,
+            skip: String::new(),
             save_to: 0,
             out_dir: String::new(),
             target: 0,
@@ -79,6 +89,9 @@ impl Prefs {
         }
         if self.updates > 3 {
             self.updates = d.updates;
+        }
+        if self.channel > 2 {
+            self.channel = d.channel;
         }
         if self.save_to > 1 {
             self.save_to = d.save_to;

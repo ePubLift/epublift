@@ -16,6 +16,8 @@ mod optimize;
 mod prefs;
 mod repair;
 mod temp;
+mod update;
+mod update_ui;
 
 use crate::engine::{BookResult, MetaForm, Palette, Status};
 use draw::{Ctx, KeyKind, Lead, Weight, c, caps, caps_w, key, key_w, lamp, lcd, panel, ring, well};
@@ -292,6 +294,8 @@ struct App {
     arc_pick: Option<PathBuf>,
     /// SPIKE_ARCHIVE_RUN=1: archive or restore once opened (measurement).
     arc_auto: bool,
+    /// Updates: the check or download running and what it found.
+    upd: update_ui::UpdState,
     /// Which of the two the shared screen is drawing.
     lane: Lane,
     /// SPIKE_OPTIMIZE_RUN=1: optimize a valid book once checked (measurement).
@@ -418,6 +422,7 @@ impl App {
             arc_input: None,
             arc_pick: None,
             arc_auto: std::env::var_os("SPIKE_ARCHIVE_RUN").is_some(),
+            upd: Default::default(),
             lane: Lane::Optimize,
             opt_auto: std::env::var_os("SPIKE_OPTIMIZE_RUN").is_some(),
             opt_run_pending: false,
@@ -1121,6 +1126,8 @@ impl eframe::App for App {
             cx.f(12.0, Weight::Semibold),
             c(p.ink),
         );
+        self.upd_tick(&ctx);
+        self.upd_bar(ui, &cx, tb);
 
         // Navigation.
         let nav = Rect::from_min_max(pos2(full.left(), tb.bottom()), pos2(NAV_W, full.bottom()));
@@ -1137,6 +1144,7 @@ impl eframe::App for App {
             Mode::Settings if self.about.is_some() => self.about_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
         }
+        self.upd_notes(ui, &cx, main);
 
         if let Some(i) = self.pending_report
             && self.v.shared.lock().unwrap().finished_at.is_some()
@@ -1209,6 +1217,7 @@ impl eframe::App for App {
                 && self.ere_input.is_none()
                 && self.arc.job.is_none()
                 && self.arc_input.is_none()
+                && !self.upd_busy()
                 && !self.opt_run_pending
                 && !self.rep_auto_apply
                 && !self.rep_apply_pending
@@ -6232,6 +6241,7 @@ impl App {
             "s-text-size",
             "s-language",
             "s-check",
+            "s-channel",
             "s-cores",
             "s-save-to",
             "s-folder",
@@ -6446,9 +6456,12 @@ impl App {
 
         let upd = ["upd-launch", "upd-daily", "upd-weekly", "upd-never"].map(|k| cx.t(k));
         let upd_lines = seg_lines(ui, cx, ix_l, lseg, &upd);
+        let chs = ["upd-ch-build", "upd-ch-stable", "upd-ch-beta"].map(|k| cx.t(k));
+        let ch_lines = seg_lines(ui, cx, ix_l, lseg, &chs);
         let upd_note = note(cx.t("upd-note"), lmax - ix_l);
-        let upd_extra = (upd_lines - 1) as f32 * SEG_LINE + 8.0 + upd_note.size().y;
-        let u = section(ui, lx, a.bottom() + 16.0, 1, upd_extra, "sec-updates");
+        let wraps = (upd_lines - 1 + ch_lines - 1) as f32 * SEG_LINE;
+        let upd_extra = wraps + 8.0 + upd_note.size().y;
+        let u = section(ui, lx, a.bottom() + 16.0, 3, upd_extra, "sec-updates");
         caps(
             ui,
             cx,
@@ -6466,14 +6479,18 @@ impl App {
             &upd,
             &mut self.s.updates,
         );
-        painter.galley(
-            pos2(
-                ix_l,
-                row_y(u, 0) + row + 8.0 + (upd_lines - 1) as f32 * SEG_LINE,
-            ),
-            upd_note,
-            c(p.muted),
+        let y1 = row_y(u, 1) + (upd_lines - 1) as f32 * SEG_LINE;
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, y1 + 15.0),
+            &cx.t("s-channel"),
+            Align2::LEFT_CENTER,
         );
+        seg(ui, cx, ix_l, y1, lseg, "upd-ch", &chs, &mut self.s.channel);
+        let y2 = row_y(u, 2) + wraps;
+        self.upd_settings_row(ui, cx, ix_l, y2, lmax);
+        painter.galley(pos2(ix_l, y2 + row + 8.0), upd_note, c(p.muted));
 
         let cores_note = note(cx.t("cores-note"), lmax - ix_l);
         let pr = section(

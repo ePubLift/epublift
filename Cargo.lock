@@ -1821,6 +1821,7 @@ dependencies = [
 name = "epublift-gui"
 version = "0.1.0"
 dependencies = [
+ "ed25519-dalek",
  "eframe",
  "egui",
  "egui_system_font_provider",
@@ -1833,6 +1834,7 @@ dependencies = [
  "imagoverto",
  "kepubverto",
  "rfd",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
