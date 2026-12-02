@@ -16,8 +16,13 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
 /// The release list: newest first, every component's releases mixed.
+/// The release list, newest first, read a page at a time (`&page=N` follows):
+/// a page of 20 is about 0.4 MB with the notes, 100 releases are 2 MB.
 pub const RELEASES_URL: &str =
-    "https://api.github.com/repos/ePubLift/epublift/releases?per_page=100";
+    "https://api.github.com/repos/ePubLift/epublift/releases?per_page=20";
+const PAGE: usize = 20;
+/// Pages read at most (100 releases, the CLI's and the web's included).
+const MAX_PAGES: u32 = 5;
 
 /// The public half of the release signing key (32 bytes, hex; made
 /// 2026-12-02). The private half is the repository secret GUI_SIGNING_KEY;
@@ -25,7 +30,7 @@ pub const RELEASES_URL: &str =
 /// publishes. A new key needs a release that carries it.
 pub const PUBLIC_KEY_HEX: &str = "b39584ae63c064ccdcd714b3dd2549d58d13ec22a63b842ee5c23ad381a58d46";
 
-/// The largest download taken (the macOS app is about 18 MB).
+/// The largest download taken (the macOS app is about 34 MB).
 const MAX_DOWNLOAD: usize = 200 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -199,20 +204,62 @@ pub fn verify(data: &[u8], sig: &[u8], key_hex: &str) -> bool {
     key.verify_strict(data, &sig).is_ok()
 }
 
-/// Read the release list (SPIKE_UPDATE_JSON=<file> reads a file instead).
-pub fn fetch_releases() -> Result<Vec<Release>, String> {
+/// Read pages from the newest until one holds a desktop release that answers:
+/// one on `channel`, or one not newer than `current` (everything after it is
+/// older). The CLI and the web release more often, so the newest desktop
+/// release may be a few pages down; it is never more than `MAX_PAGES`.
+fn collect(
+    mut page: impl FnMut(u32) -> Result<Vec<Release>, String>,
+    current: &Version,
+    channel: Channel,
+) -> Result<Vec<Release>, String> {
+    let mut all = Vec::new();
+    for n in 1..=MAX_PAGES {
+        let got = page(n)?;
+        let short = got.len() < PAGE;
+        let found = got.iter().any(|r| {
+            let Some(v) = r
+                .tag_name
+                .strip_prefix("gui-v")
+                .and_then(|t| Version::parse(t).ok())
+            else {
+                return false;
+            };
+            !r.draft && ((channel == Channel::Beta || !r.prerelease) || v <= *current)
+        });
+        all.extend(got);
+        if found || short {
+            break;
+        }
+    }
+    Ok(all)
+}
+
+/// Read the release list as far as `current` on `channel` needs
+/// (SPIKE_UPDATE_JSON=<file> reads a file instead).
+pub fn fetch_releases(current: &Version, channel: Channel) -> Result<Vec<Release>, String> {
     if let Some(f) = std::env::var_os("SPIKE_UPDATE_JSON") {
         let s = std::fs::read_to_string(f).map_err(|e| e.to_string())?;
         return parse(&s);
     }
     use epublift::enrich::Http;
     let http = epublift::http::RustlsHttp::new().map_err(|e| format!("{e:#}"))?;
-    parse(&http.get(RELEASES_URL).map_err(|e| format!("{e:#}"))?)
+    collect(
+        |n| {
+            parse(
+                &http
+                    .get(&format!("{RELEASES_URL}&page={n}"))
+                    .map_err(|e| format!("{e:#}"))?,
+            )
+        },
+        current,
+        channel,
+    )
 }
 
 /// Check now: the offer, or None when this is the newest.
 pub fn check(setting: usize, skipped: &str) -> Result<Option<Offer>, String> {
-    let releases = fetch_releases()?;
+    let releases = fetch_releases(&current(), channel(setting))?;
     Ok(pick(
         &releases,
         &current(),
@@ -465,7 +512,7 @@ mod tests {
     #[test]
     #[ignore]
     fn live_release_list() {
-        let r = fetch_releases().unwrap();
+        let r = fetch_releases(&Version::parse("0.0.1").unwrap(), Channel::Stable).unwrap();
         assert!(r.iter().any(|r| r.tag_name == "gui-v0.1.0" && r.prerelease));
         let old = Version::parse("0.0.1").unwrap();
         let o = pick(&r, &old, Channel::Beta, "", "macos-universal").unwrap();
@@ -493,5 +540,55 @@ mod tests {
         assert_eq!(r.len(), 2);
         assert_eq!(r[0].assets[0].size, 3);
         assert!(parse("not json").is_err());
+    }
+
+    #[test]
+    fn pages_stop_at_the_first_desktop_release_that_answers() {
+        let filler = |n: usize, tag: &str| -> Vec<Release> {
+            (0..n)
+                .map(|i| rel(&format!("{tag}{i}"), false, &[]))
+                .collect()
+        };
+        // Page 1: only CLI/web; page 2: the newest desktop pre-release.
+        let pages = [
+            filler(PAGE, "cli-v1.0."),
+            {
+                let mut p = filler(PAGE - 1, "web-v1.0.");
+                p.push(rel("gui-v0.3.0", true, &[]));
+                p
+            },
+            filler(PAGE, "cli-v0.9."),
+        ];
+        let read = std::cell::Cell::new(0);
+        let page = |n: u32| {
+            read.set(n);
+            Ok(pages.get(n as usize - 1).cloned().unwrap_or_default())
+        };
+        let cur = Version::parse("0.2.0").unwrap();
+        let all = collect(page, &cur, Channel::Beta).unwrap();
+        assert_eq!((read.get(), all.len()), (2, 2 * PAGE));
+        assert_eq!(
+            pick(&all, &cur, Channel::Beta, "", "x")
+                .unwrap()
+                .version
+                .to_string(),
+            "0.3.0"
+        );
+        // Stable has no answer on page 2 (a pre-release, newer than 0.2.0):
+        // it reads on until a short page ends the list.
+        let all = collect(page, &cur, Channel::Stable).unwrap();
+        assert_eq!(read.get(), 4);
+        assert!(pick(&all, &cur, Channel::Stable, "", "x").is_none());
+        // Its own version or an older one ends the search on Stable too.
+        let cur = Version::parse("0.3.0").unwrap();
+        collect(page, &cur, Channel::Stable).unwrap();
+        assert_eq!(read.get(), 2);
+        // Never more than MAX_PAGES full pages.
+        let full = |n: u32| {
+            read.set(n);
+            Ok(filler(PAGE, "cli-v2.0."))
+        };
+        collect(full, &cur, Channel::Beta).unwrap();
+        assert_eq!(read.get(), MAX_PAGES);
     }
 }

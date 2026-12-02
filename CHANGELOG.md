@@ -62,6 +62,20 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   now written `1988-10-01` (or `1988-10`, `1988`), as `docs/metadata.md`
   already said; one that cannot be read is left out.
 
+### Changed (desktop app)
+- The update check reads the release list 20 at a time from the newest and
+  stops at the first desktop release that answers: about 0.4 MB a check
+  instead of 2.1 MB (the list holds the CLI's and the web's releases and
+  their notes too).
+
+### Fixed (desktop app)
+- Settings › Optimize and eReader: the image format and image quality labels
+  were cut off in Russian (and left out of the label column's width, so in
+  English, Spanish, Dutch, Portuguese and Turkish, where they are the
+  longest label, too); the column now fits them.
+  Russian says "Изображения" and "Качество" there, so its keys stay on one
+  line.
+
 ## [gui-v0.2.0] - 2026-12-02
 
 The second test build of the desktop app, and the first for **Windows** (x64)

@@ -216,7 +216,8 @@ the system.
 - Archive is one mode both ways (the file decides): an archive is offered only
   after it was restored again here and every file inside came back byte for
   byte; a restored book is validated and its errors named.
-- Updates: the release list on GitHub (one GET, `gui-v*` only), channel
+- Updates: the release list on GitHub, 20 a page from the newest until a
+  `gui-v*` release answers (at most 5 pages; other tags ignored), channel
   Stable (no pre-releases) or Beta, default by the build (0.x or a
   pre-release follows Beta); never older, never a skipped version unless
   asked. Download takes `<file>` and `<file>.sig` (raw Ed25519 over the file)
