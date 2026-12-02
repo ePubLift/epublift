@@ -318,11 +318,14 @@ XML goes through `util::parse_xml`. A change to a flag or behaviour updates its
 
 Released from `main` by annotated tag. `cli-vX.Y.Z` fires `release.yml`: a GitHub
 Release with five targets, `.deb`, `.rpm` and `.sha256` files. `web-vX.Y.Z` fires
-`docker.yml`: the image, and a GitHub Release not marked latest. Both take their
-notes from the `CHANGELOG.md` section whose heading contains the exact tag.
-`gui-vX.Y.Z` fires no workflow yet: the macOS app is built locally (a
-universal `ePubLift.app`, unsigned) and attached to a GitHub pre-release not
-marked latest, with that version's `CHANGELOG.md` section as its notes.
+`docker.yml`: the image, and a GitHub Release not marked latest.
+`gui-vX.Y.Z` fires `gui-release.yml`: the desktop app for macOS (universal),
+Windows x64 and Linux x64/arm64, each file with a `.sig` (Ed25519, checked
+against the key in `epublift-gui/src/update.rs` before publishing) and a
+`.sha256`, as a GitHub Release not marked latest, a pre-release while 0.x.
+Run by hand without a tag, it builds and signs only.
+Each release takes its notes from the `CHANGELOG.md` section whose heading
+contains the exact tag.
 
 ## Licence
 

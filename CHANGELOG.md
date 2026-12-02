@@ -34,7 +34,7 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - `--ascii`'s help names `--report`, not the removed `-r`. The crate now
   includes `AGENTS.md`.
 
-### Changed (CLI, web and desktop)
+### Changed (CLI and web)
 - An ISBN is written as ISBN-13 digits, the form ONIX and retailers use:
   `978-975-10-2656-9` and the ISBN-10 `975-10-2656-3` are both stored as
   `urn:isbn:9789751026569` (EPUB 2: `9789751026569` with `opf:scheme="ISBN"`).
@@ -44,7 +44,7 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   field is edited. `meta set --unique-identifier` with an ISBN names the
   identifier holding that ISBN however it is written.
 
-### Changed (CLI, web and desktop)
+### Changed (CLI and web)
 - Every book the library writes (the upgrade, a metadata or cover save, an
   import) is deflated at the strongest level. At the default level an
   upgraded book grew even where nothing in it changed: fonts and text were
@@ -61,6 +61,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   date ("October 1, 1988") into `dc:date`, which takes a W3C date. The date is
   now written `1988-10-01` (or `1988-10`, `1988`), as `docs/metadata.md`
   already said; one that cannot be read is left out.
+
+## [gui-v0.2.0] - 2026-12-02
+
+The second test build of the desktop app, and the first for **Windows** (x64)
+and **Linux** (x64 and ARM64) beside the universal macOS app. From this build
+the app tells you when a newer one is out (Settings › Updates); a test build
+follows the Beta channel. Install and first start, including the one question
+an unsigned app asks: `docs/desktop.md`. Each file has a `.sig` (the app's own
+signature) and a `.sha256`.
 
 ### Added (desktop app)
 - Settings › Metadata › On save: **Keep original** (the default) or
@@ -217,6 +226,22 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   guide is `docs/desktop.md` (install, the modes, what each writes, updates,
   privacy, reporting a problem).
 
+### Changed (desktop app, from the shared library)
+- An ISBN is written as ISBN-13 digits, the form ONIX and retailers use:
+  `978-975-10-2656-9` and the ISBN-10 `975-10-2656-3` are both stored as
+  `urn:isbn:9789751026569` (EPUB 2: `9789751026569` with `opf:scheme="ISBN"`).
+  It may still be typed or pasted with hyphens, spaces or as ISBN-10; a value
+  that is not an ISBN is written as given. A book's ISBN written another way is
+  no change, and an ISBN the book already holds is never rewritten unless the
+  field is edited.
+- Every book the library writes (the upgrade, a metadata or cover save, an
+  import) is deflated at the strongest level. At the default level an
+  upgraded book grew even where nothing in it changed: fonts and text were
+  compressed less tightly than Calibre had them. On our 567-book shelf, images
+  kept: output +0.02% → −0.67% of the input in all, 484 → 316 books larger
+  than their input, 555 books smaller than before; time the same; every
+  validation result identical.
+
 ### Fixed (desktop app)
 - Book sizes show two decimals everywhere (0.75 MB, 3.23 MB): Validate's
   list and Metadata's header showed one, so books of 0.65 and 0.74 MB both
@@ -233,6 +258,11 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   clipboard was not connected).
 - Validate's search box is as wide as the Books counter above it; its hint is
   just "Search".
+- Metadata: a translator listed among a book's creators is kept when the
+  authors are edited (it was lost).
+- Metadata › Fill gaps writes a date from Open Library as a W3C date
+  (`1988-10-01`, `1988-10` or `1988`) instead of its free text ("October 1,
+  1988"); one that cannot be read is left out.
 
 ## [gui-v0.1.0] - 2026-12-01
 
