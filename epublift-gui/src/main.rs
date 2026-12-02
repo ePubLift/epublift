@@ -35,18 +35,21 @@ enum Mode {
     Repair,
     Metadata,
     Optimize,
+    EReader,
     Archive,
     Restore,
     Import,
     Settings,
 }
 
-/// The four workflow steps in order, then the standalone tools.
-const MODES: [(Mode, &str); 7] = [
+/// The workflow's steps in order (the eReader copy last), then the
+/// standalone tools.
+const MODES: [(Mode, &str); 8] = [
     (Mode::Validate, "mode-validate"),
     (Mode::Metadata, "mode-metadata"),
     (Mode::Repair, "mode-repair"),
     (Mode::Optimize, "mode-optimize"),
+    (Mode::EReader, "mode-ereader"),
     (Mode::Archive, "mode-archive"),
     (Mode::Restore, "mode-restore"),
     (Mode::Import, "mode-import"),
@@ -97,10 +100,17 @@ struct OptState {
     /// The optimized book waiting for Save or Cancel, and the choice it was
     /// made with (Settings may change meanwhile).
     temp: Option<temp::TempBook>,
-    choice: Option<optimize::Choice>,
+    opts: Option<epublift::Options>,
     /// Where Save put it, or why it could not.
     saved: Option<Result<PathBuf, String>>,
     job: Option<std::sync::mpsc::Receiver<OptJob>>,
+}
+
+/// Optimize and eReader share a screen; this says which one is drawing.
+#[derive(Clone, Copy, PartialEq)]
+enum Lane {
+    Optimize,
+    EReader,
 }
 
 enum OptJob {
@@ -153,6 +163,7 @@ enum RowAct {
     Metadata,
     Repair,
     Optimize,
+    EReader,
 }
 
 struct Validate {
@@ -243,6 +254,13 @@ struct App {
     /// Optimize: the open book, its check and the outcome.
     opt: OptState,
     optimize_input: Option<PathBuf>,
+    /// eReader: the same screen as Optimize with its own state, swapped in
+    /// while it draws (see `ereader_screen`).
+    ere: OptState,
+    ere_input: Option<PathBuf>,
+    ere_pick: Option<PathBuf>,
+    /// Which of the two the shared screen is drawing.
+    lane: Lane,
     /// SPIKE_OPTIMIZE_RUN=1: optimize a valid book once checked (measurement).
     opt_auto: bool,
     opt_run_pending: bool,
@@ -360,6 +378,10 @@ impl App {
             rep_pick: None,
             opt: OptState::default(),
             optimize_input: None,
+            ere: OptState::default(),
+            ere_input: None,
+            ere_pick: None,
+            lane: Lane::Optimize,
             opt_auto: std::env::var_os("SPIKE_OPTIMIZE_RUN").is_some(),
             opt_run_pending: false,
             opt_pick: None,
@@ -450,11 +472,20 @@ impl App {
             app.open_library(PathBuf::from(d), &cc.egui_ctx, None);
             app.s.last_folder = keep;
         }
+        // Previews a quit left behind (see `temp::sweep_stale`).
+        let swept = temp::sweep_stale();
+        if swept > 0 {
+            eprintln!("previews left by earlier runs, deleted: {swept}");
+        }
         // SPIKE_ABOUT=0|1|2: Settings opens on About, its license or its
         // third-party licenses (measurement).
         app.about = std::env::var("SPIKE_ABOUT")
             .ok()
             .and_then(|v| v.parse().ok());
+        // SPIKE_EREADER=<book>: open eReader on it (measurement).
+        if let Some(b) = std::env::var_os("SPIKE_EREADER") {
+            app.ere_input = Some(PathBuf::from(b));
+        }
         // SPIKE_OPTIMIZE=<book>: open Optimize on it (measurement).
         if let Some(b) = std::env::var_os("SPIKE_OPTIMIZE") {
             app.optimize_input = Some(PathBuf::from(b));
@@ -468,6 +499,7 @@ impl App {
             Ok("settings") => Mode::Settings,
             Ok("repair") => Mode::Repair,
             Ok("optimize") => Mode::Optimize,
+            Ok("ereader") => Mode::EReader,
             _ => Mode::Validate,
         };
         app
@@ -908,6 +940,7 @@ impl eframe::App for App {
     fn on_exit(&mut self) {
         self.rep.temp = None;
         self.opt.temp = None;
+        self.ere.temp = None;
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -972,6 +1005,8 @@ impl eframe::App for App {
             self.repair_input = Some(dropped[0].clone());
         } else if self.mode == Mode::Optimize && one_epub {
             self.optimize_input = Some(dropped[0].clone());
+        } else if self.mode == Mode::EReader && one_epub {
+            self.ere_input = Some(dropped[0].clone());
         } else if let Some(first) = dropped.first() {
             if first.is_dir() {
                 self.load_folder(first.clone(), &ctx);
@@ -1043,6 +1078,7 @@ impl eframe::App for App {
             Mode::Metadata => self.meta_screen(ui, &cx, main),
             Mode::Repair => self.repair_screen(ui, &cx, main),
             Mode::Optimize => self.optimize_screen(ui, &cx, main),
+            Mode::EReader => self.ereader_screen(ui, &cx, main),
             Mode::Settings if self.about.is_some() => self.about_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
             _ => {
@@ -1123,6 +1159,8 @@ impl eframe::App for App {
                 && self.repair_input.is_none()
                 && self.opt.job.is_none()
                 && self.optimize_input.is_none()
+                && self.ere.job.is_none()
+                && self.ere_input.is_none()
                 && !self.opt_run_pending
                 && !self.rep_auto_apply
                 && !self.rep_apply_pending
@@ -1253,6 +1291,13 @@ impl App {
                         self.opt_pick = Some(pick.clone());
                         self.optimize_input = Some(pick.clone());
                     }
+                    if *m == Mode::EReader
+                        && self.ere.job.is_none()
+                        && takes_selection(&pick, self.ere.path.as_ref(), self.ere_pick.as_ref())
+                    {
+                        self.ere_pick = Some(pick.clone());
+                        self.ere_input = Some(pick.clone());
+                    }
                     if *m == Mode::Metadata
                         && !self.meta_dirty()
                         && takes_selection(&pick, self.meta_path.as_ref(), self.meta_pick.as_ref())
@@ -1264,7 +1309,7 @@ impl App {
             }
             y += 46.0;
             // A gap after the workflow's four steps sets the tools apart.
-            if i == 3 {
+            if i == 4 {
                 y += 12.0;
             }
         }
@@ -1847,6 +1892,7 @@ impl App {
                                 item(ui, cx.t("open-in-metadata"), RowAct::Metadata);
                                 item(ui, cx.t("open-in-repair"), RowAct::Repair);
                                 item(ui, cx.t("open-in-optimize"), RowAct::Optimize);
+                                item(ui, cx.t("open-in-ereader"), RowAct::EReader);
                             });
                             let painter = ui.painter();
                             painter.hline(
@@ -1966,6 +2012,10 @@ impl App {
                 }
                 RowAct::Optimize => {
                     self.go_to(Mode::Optimize, i);
+                    return;
+                }
+                RowAct::EReader => {
+                    self.go_to(Mode::EReader, i);
                     return;
                 }
             }
@@ -2130,6 +2180,9 @@ impl App {
         } else if m == Mode::Optimize {
             self.opt_pick = Some(path.clone());
             self.optimize_input = Some(path);
+        } else if m == Mode::EReader {
+            self.ere_pick = Some(path.clone());
+            self.ere_input = Some(path);
         } else {
             self.rep_pick = Some(path.clone());
             self.repair_input = Some(path);
@@ -3644,15 +3697,20 @@ impl App {
         let Some(path) = self.opt.path.clone() else {
             return;
         };
-        let choice = self.opt_choice();
+        // Optimize as Settings › Optimize says; eReader as its target needs.
+        let opts = match self.lane {
+            Lane::Optimize => self.opt_choice().options(),
+            Lane::EReader => optimize::kobo_options(self.s.kobo_images == 1),
+        };
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
+        let o = opts.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(OptJob::Done(optimize::preview(&path, &choice)));
+            let _ = tx.send(OptJob::Done(optimize::preview_with(&path, &o)));
             ctx.request_repaint();
         });
         self.opt.job = Some(rx);
-        self.opt.choice = Some(choice);
+        self.opt.opts = Some(opts);
         self.opt.done = None;
         self.opt.temp = None;
         self.opt.saved = None;
@@ -3660,7 +3718,8 @@ impl App {
 
     /// Where Optimize's Save puts the book, as Settings › Optimize says.
     fn opt_out(&self) -> optimize::Out {
-        if self.s.optimize_save == 1 {
+        // An eReader copy is never written over the book.
+        if self.lane == Lane::Optimize && self.s.optimize_save == 1 {
             optimize::Out::Replace
         } else {
             optimize::Out::Copy(
@@ -3672,12 +3731,14 @@ impl App {
 
     /// Save the preview where Settings says: a new copy, or over the book.
     fn opt_save(&mut self) {
-        let (Some(path), Some(choice), Some(t)) =
-            (self.opt.path.clone(), self.opt.choice, self.opt.temp.take())
-        else {
+        let (Some(path), Some(opts), Some(t)) = (
+            self.opt.path.clone(),
+            self.opt.opts.clone(),
+            self.opt.temp.take(),
+        ) else {
             return;
         };
-        let dest = optimize::destination(&path, &choice, &self.opt_out());
+        let dest = optimize::destination_with(&path, &opts, &self.opt_out());
         self.opt.saved = Some(match t.save(&dest) {
             Ok(()) => {
                 self.written.push(dest.clone());
@@ -3725,6 +3786,34 @@ impl App {
     /// Optimize: a valid book upgraded as Settings › Optimize says; a book
     /// with errors is sent to Metadata or Repair first.
     fn optimize_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        self.lane = Lane::Optimize;
+        self.upgrade_screen(ui, cx, main);
+    }
+
+    /// eReader: a copy for a reading device or app (Kobo first), on
+    /// Optimize's screen with its own state.
+    fn ereader_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        std::mem::swap(&mut self.opt, &mut self.ere);
+        std::mem::swap(&mut self.optimize_input, &mut self.ere_input);
+        std::mem::swap(&mut self.opt_pick, &mut self.ere_pick);
+        self.lane = Lane::EReader;
+        self.upgrade_screen(ui, cx, main);
+        self.lane = Lane::Optimize;
+        std::mem::swap(&mut self.opt, &mut self.ere);
+        std::mem::swap(&mut self.optimize_input, &mut self.ere_input);
+        std::mem::swap(&mut self.opt_pick, &mut self.ere_pick);
+    }
+
+    fn upgrade_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        let ere = self.lane == Lane::EReader;
+        // A text of this lane: `opt-…` for Optimize, `ere-…` for eReader.
+        let lk = |k: &str| {
+            if ere {
+                k.replacen("opt-", "ere-", 1)
+            } else {
+                k.to_string()
+            }
+        };
         if let Some(path) = self.optimize_input.take() {
             self.open_optimize(path, ui.ctx());
         }
@@ -3776,7 +3865,8 @@ impl App {
                 c(p.muted),
             );
             let area = Rect::from_min_max(pos2(main.left(), y + 52.0), main.max);
-            let (open, to_validate) = start_card(ui, cx, area.center(), &cx.t("opt-start-hint"));
+            let (open, to_validate) =
+                start_card(ui, cx, area.center(), &cx.t(&lk("opt-start-hint")));
             if open
                 && let Some(f) = rfd::FileDialog::new()
                     .add_filter("EPUB", &["epub"])
@@ -3855,6 +3945,7 @@ impl App {
         let mut go: Option<Mode> = None;
         let mut run = false;
         let (mut save, mut cancel) = (false, false);
+        let mut go_ereader: Option<PathBuf> = None;
         let mut to_settings = false;
         let text_w = (pr.width() - 80.0).min(640.0);
         let heading = |t: String, y: f32| {
@@ -3887,14 +3978,14 @@ impl App {
                 } else {
                     Mode::Metadata
                 };
-                heading(cx.t("opt-blocked-h"), cy);
+                heading(cx.t(&lk("opt-blocked-h")), cy);
                 let h = body(
                     cx.ta(
-                        if first == Mode::Metadata {
+                        &lk(if first == Mode::Metadata {
                             "opt-blocked-meta"
                         } else {
                             "opt-blocked-repair"
-                        },
+                        }),
                         &[("n", Arg::N(b.errors as i64))],
                     ),
                     cy + 24.0,
@@ -3967,7 +4058,12 @@ impl App {
                         optimize::Why::Removed(v) => {
                             cx.ta("why-removed", &[("files", Arg::S(&names(v)))])
                         }
-                        optimize::Why::Changed => cx.t("why-changed"),
+                        // On a Kobo copy the change is mostly Kobo's markup.
+                        optimize::Why::Changed => cx.t(if ere {
+                            "why-changed-kobo"
+                        } else {
+                            "why-changed"
+                        }),
                         optimize::Why::Packaging => cx.t("why-packaging"),
                     };
                     let x0 = pr.center().x - 260.0;
@@ -3997,15 +4093,29 @@ impl App {
                     _ => format!("WebP · {} %", c0.quality),
                 };
                 heading(
-                    format!(
-                        "{} · {}: {}",
-                        if c0.v34 { "EPUB 3.4" } else { "EPUB 3.3" },
-                        cx.t("s-image-format"),
-                        images
-                    ),
+                    if ere {
+                        format!(
+                            "Kobo · {}: {}",
+                            cx.t("s-image-format"),
+                            if self.s.kobo_images == 1 {
+                                "WebP".to_string()
+                            } else {
+                                cx.t("img-keep")
+                            }
+                        )
+                    } else {
+                        format!(
+                            "{} · {}: {}",
+                            if c0.v34 { "EPUB 3.4" } else { "EPUB 3.3" },
+                            cx.t("s-image-format"),
+                            images
+                        )
+                    },
                     cy,
                 );
-                let mut lines = vec![cx.t(if self.s.optimize_save == 1 {
+                let mut lines = vec![cx.t(if ere {
+                    "ere-note"
+                } else if self.s.optimize_save == 1 {
                     "opt-over-note"
                 } else {
                     "opt-copy-note"
@@ -4020,7 +4130,7 @@ impl App {
                         .map(|k| cx.t(k))
                         .collect::<Vec<_>>()
                         .join(", ");
-                    lines.push(cx.ta("opt-missing", &[("fields", Arg::S(&f))]));
+                    lines.push(cx.ta(&lk("opt-missing"), &[("fields", Arg::S(&f))]));
                 }
                 let h = body(lines.join("\n"), cy + 24.0);
                 let ls = cx.t("opt-settings");
@@ -4054,7 +4164,7 @@ impl App {
                 cx.t(if check.is_none() {
                     "opt-checking"
                 } else {
-                    "opt-working"
+                    if ere { "ere-working" } else { "opt-working" }
                 }),
                 Some(p.warn),
             )
@@ -4096,9 +4206,10 @@ impl App {
                     }
                     (t, Some(p.warn))
                 }
-                (Some(Err(optimize::Fail::Worse(n))), _) => {
-                    (cx.ta("opt-worse", &[("n", Arg::N(*n as i64))]), Some(p.err))
-                }
+                (Some(Err(optimize::Fail::Worse(n))), _) => (
+                    cx.ta(&lk("opt-worse"), &[("n", Arg::N(*n as i64))]),
+                    Some(p.err),
+                ),
                 (Some(Err(optimize::Fail::Other(e))), _) => {
                     (cx.ta("save-failed", &[("reason", Arg::S(e))]), Some(p.err))
                 }
@@ -4108,7 +4219,7 @@ impl App {
         if !busy {
             let valid = check.as_ref().is_some_and(|b| b.errors == 0);
             if valid && done.is_none() {
-                let l = cx.t("mode-optimize");
+                let l = cx.t(if ere { "ere-run" } else { "mode-optimize" });
                 let w = key_w(ui, cx, &l, 24.0, true);
                 let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
                 if key(
@@ -4130,7 +4241,7 @@ impl App {
             }
             // The preview: Save (as Settings says) or Cancel.
             if self.opt.temp.is_some() {
-                let l = cx.t(if self.s.optimize_save == 1 {
+                let l = cx.t(if !ere && self.s.optimize_save == 1 {
                     "msave-over"
                 } else {
                     "save-copy"
@@ -4170,6 +4281,28 @@ impl App {
                 .clicked()
                 {
                     cancel = true;
+                }
+                right = r.left() - 12.0;
+            }
+            // The workflow goes on: Optimize's saved book to the eReader.
+            if !ere && let Some(Ok(w)) = &self.opt.saved {
+                let l = cx.t("go-ereader");
+                let kw = key_w(ui, cx, &l, 20.0, true);
+                let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    "opt-go-ere",
+                    &l,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    go_ereader = Some(w.clone());
                 }
                 right = r.left() - 12.0;
             }
@@ -4214,6 +4347,11 @@ impl App {
         }
         if save {
             self.opt_save();
+        }
+        if let Some(w) = go_ereader {
+            self.ere_pick = Some(w.clone());
+            self.ere_input = Some(w);
+            self.mode = Mode::EReader;
         }
         if cancel {
             self.opt_cancel();
@@ -6121,7 +6259,52 @@ impl App {
             &mut self.s.optimize_save,
         );
 
-        let ocr = section(ui, rx, opt.bottom() + 16.0, 1, 0.0, "sec-ocr");
+        // eReader: the target (Kobo for now) and its images.
+        let kobo_imgs = [cx.t("img-keep"), "WebP".to_string()];
+        let kobo_note =
+            (self.s.kobo_images == 1).then(|| note(cx.t("kobo-webp-note"), rx + colw - 16.0 - ix));
+        let ere_extra = kobo_note.as_ref().map_or(0.0, |g| g.size().y + 8.0);
+        let ers = section(ui, rx, opt.bottom() + 16.0, 2, ere_extra, "mode-ereader");
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(ers, 0) + 15.0),
+            &cx.t("s-target"),
+            Align2::LEFT_CENTER,
+        );
+        let mut kobo = 0usize;
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(ers, 0),
+            rseg,
+            "ere-target",
+            &["Kobo".to_string()],
+            &mut kobo,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(ers, 1) + 15.0),
+            &cx.t("s-image-format"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(ers, 1),
+            rseg,
+            "kobo-img",
+            &kobo_imgs,
+            &mut self.s.kobo_images,
+        );
+        if let Some(g) = kobo_note {
+            painter.galley(pos2(ix, row_y(ers, 1) + row + 8.0), g, c(p.muted));
+        }
+
+        let ocr = section(ui, rx, ers.bottom() + 16.0, 1, 0.0, "sec-ocr");
         caps(
             ui,
             cx,

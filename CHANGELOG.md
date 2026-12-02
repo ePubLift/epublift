@@ -137,6 +137,18 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   says (Save as a copy, or Overwrite original); **Cancel** drops it and leaves
   no file anywhere. An unsaved preview is also dropped when another book is
   opened or the app closes. Find more fixes works on the unsaved repair.
+- **eReader**, after Optimize in the menu: a copy of a book for a reading
+  device or app, Kobo the first target (`.kepub.epub` with Kobo's page and
+  reading-statistics markup, through kepubverto, as `epublift --kepub`). The
+  same rules as Optimize (a book with errors goes to Metadata or Repair first;
+  a preview, then Save or Cancel), but always saved as a copy
+  (`<name>_v3.3.kepub.epub`, numbered before `.kepub.epub` when taken, as Kobo
+  needs that ending). Settings › eReader: the target and its images (kept as
+  they are by default; WebP only for a Kobo with the WebP plugin, said there).
+  Opens from Validate's row menu, from Optimize's Continue in eReader, by
+  selection or by dropping a book.
+- Previews a quit left in the temporary folder (Cmd+Q can skip the app's exit
+  hook) are deleted at the next start, unless their run is still open.
 - Settings › Optimize holds the target (EPUB 3.3, or 3.4 with a note that it
   is experimental), the image format (keep as they are, WebP, or JPEG XL under
   3.4), the image quality when images are converted, and On save. Target and

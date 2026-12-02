@@ -7,6 +7,7 @@ mode-validate = Sprawdź
 mode-repair = Napraw
 mode-metadata = Metadane
 mode-optimize = Optymalizuj
+mode-ereader = Czytnik
 mode-archive = Archiwizuj
 mode-restore = Przywróć
 mode-import = Utwórz EPUB
@@ -261,6 +262,7 @@ rep-start-hint = Albo w Sprawdź wybierz książkę z błędami i przejdź do Na
 
 ## Optimize
 open-in-optimize = Otwórz w Optymalizuj
+open-in-ereader = Otwórz w Czytnik
 go-optimize = Przejdź do Optymalizuj
 go-metadata = Przejdź do Metadane
 tile-size = Rozmiar
@@ -286,6 +288,7 @@ why-images-kept = Obrazy: bez zmian, spakowane ponownie
 why-added = Pliki wymagane przez EPUB 3: { $files }
 why-removed = Pliki już niepotrzebne: { $files }
 why-changed = Pliki tekstu, stylów i pakietu dostosowane do EPUB 3
+why-changed-kobo = Pliki tekstu ze znacznikami stron i statystyk Kobo, dostosowane do EPUB 3
 why-packaging = Niezmienione pliki, skompresowane ponownie
 save-copy = Zapisz jako kopię
 cancel = Odrzuć
@@ -305,3 +308,16 @@ about-privacy-h = Prywatność
 about-privacy = ePubLift działa na tym komputerze; Twoje książki nigdy nie są wysyłane. Tylko trzy rzeczy łączą się z siecią: sprawdzanie aktualizacji pyta github.com o nowszą wersję; Uzupełnianie wysyła na Twoje żądanie numer ISBN książki do Open Library lub Google Books; rozpoznawanie tekstu jednorazowo pobiera swoje modele. Żadna z nich nie wysyła Twoich książek.
 about-support-h = Wesprzyj ePubLift
 about-support = ePubLift jest darmowy i taki pozostanie, bez reklam i śledzenia. Jeśli Ci pomaga, możesz wesprzeć jego rozwój.
+
+## eReader
+ere-run = Przygotuj dla Kobo
+ere-note = Tworzy kopię dla Kobo (.kepub.epub) ze znacznikami stron i statystyk czytania Kobo; sama książka zostaje. Nic nie jest zapisywane, dopóki nie zapiszesz.
+ere-blocked-h = Jeszcze nie gotowa na czytnik
+ere-blocked-repair = Ta książka ma { $n } błędów. Książka z błędami nie jest konwertowana na czytnik: może się pogorszyć. Najpierw ją napraw.
+ere-blocked-meta = Ta książka ma { $n } błędów i niepełne podstawowe metadane. Najpierw uzupełnij metadane, potem ją napraw: książka z błędami nie jest konwertowana na czytnik.
+ere-missing = Brakujące metadane: { $fields }. W bibliotece czytnika będą puste; Metadane mogą je uzupełnić.
+ere-worse = Nie zapisano: kopia dla Kobo miałaby { $n } błędów.
+ere-working = Przygotowywanie kopii dla Kobo…
+kobo-webp-note = Kobo wyświetla obrazy WebP tylko z zainstalowaną wtyczką WebP; bez niej są puste. Zostaw je bez zmian, jeśli Twój Kobo jej nie ma.
+ere-start-hint = Albo w Sprawdź wybierz poprawną książkę i przejdź do Czytnik.
+go-ereader = Przejdź do Czytnik

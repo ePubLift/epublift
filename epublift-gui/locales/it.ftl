@@ -7,6 +7,7 @@ mode-validate = Convalida
 mode-repair = Ripara
 mode-metadata = Metadati
 mode-optimize = Ottimizza
+mode-ereader = eReader
 mode-archive = Archivia
 mode-restore = Ripristina
 mode-import = Crea EPUB
@@ -255,6 +256,7 @@ rep-start-hint = Oppure, in Convalida, scegli un libro con errori e passa a Ripa
 
 ## Optimize
 open-in-optimize = Apri in Ottimizza
+open-in-ereader = Apri in eReader
 go-optimize = Continua in Ottimizza
 go-metadata = Continua in Metadati
 tile-size = Dimensione
@@ -280,6 +282,7 @@ why-images-kept = Immagini: lasciate come sono, reimpacchettate
 why-added = File richiesti da EPUB 3: { $files }
 why-removed = File non più necessari: { $files }
 why-changed = File di testo, stile e pacchetto aggiornati a EPUB 3
+why-changed-kobo = File di testo con i marcatori di pagina e statistiche di Kobo, aggiornati a EPUB 3
 why-packaging = File invariati, ricompressi
 save-copy = Salva come copia
 cancel = Annulla
@@ -299,3 +302,16 @@ about-privacy-h = Privacy
 about-privacy = ePubLift funziona su questo computer; i tuoi libri non vengono mai caricati. Solo tre cose vanno in rete: il controllo degli aggiornamenti chiede a github.com se c’è una versione nuova; Completa invia, su tua richiesta, l’ISBN di un libro a Open Library o Google Books; il riconoscimento del testo scarica i suoi modelli una volta. Nessuna invia i tuoi libri.
 about-support-h = Sostieni ePubLift
 about-support = ePubLift è gratuito e resterà tale, senza pubblicità né tracciamento. Se ti è utile, puoi sostenerne lo sviluppo.
+
+## eReader
+ere-run = Prepara per Kobo
+ere-note = Crea una copia Kobo (.kepub.epub) con i marcatori di pagina e statistiche di lettura di Kobo; il libro resta com’è. Nulla viene scritto finché non salvi.
+ere-blocked-h = Non ancora pronto per un eReader
+ere-blocked-repair = Questo libro ha { $n } errori. Un libro con errori non viene convertito per un eReader: può peggiorarlo. Riparalo prima.
+ere-blocked-meta = Questo libro ha { $n } errori e i metadati essenziali sono incompleti. Completa prima i metadati, poi riparalo: un libro con errori non viene convertito per un eReader.
+ere-missing = Metadati mancanti: { $fields }. Risultano vuoti nella libreria del lettore; Metadati può aggiungerli.
+ere-worse = Non salvato: la copia Kobo avrebbe avuto { $n } errori.
+ere-working = Preparazione della copia Kobo…
+kobo-webp-note = Kobo mostra le immagini WebP solo con il plugin WebP installato; senza, restano vuote. Lasciale come sono se il tuo Kobo non lo ha.
+ere-start-hint = Oppure, in Convalida, scegli un libro valido e passa a eReader.
+go-ereader = Continua in eReader

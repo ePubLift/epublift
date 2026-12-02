@@ -7,6 +7,7 @@ mode-validate = 検証
 mode-repair = 修復
 mode-metadata = メタデータ
 mode-optimize = 最適化
+mode-ereader = 電子書籍リーダー
 mode-archive = アーカイブ
 mode-restore = 復元
 mode-import = EPUB を作成
@@ -237,6 +238,7 @@ rep-start-hint = または検証でエラーのある本を選び、修復に切
 
 ## Optimize
 open-in-optimize = 最適化で開く
+open-in-ereader = 電子書籍リーダーで開く
 go-optimize = 最適化に進む
 go-metadata = メタデータに進む
 tile-size = サイズ
@@ -262,6 +264,7 @@ why-images-kept = 画像：そのまま、再パッケージ
 why-added = EPUB 3 に必要なファイル：{ $files }
 why-removed = 不要になったファイル：{ $files }
 why-changed = EPUB 3 に合わせたテキスト・スタイル・パッケージファイル
+why-changed-kobo = Kobo のページ・統計マークアップを加え、EPUB 3 に合わせたテキストファイル
 why-packaging = 変更のないファイルを再圧縮
 save-copy = コピーとして保存
 cancel = 破棄
@@ -281,3 +284,16 @@ about-privacy-h = プライバシー
 about-privacy = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは次の三つだけです。更新の確認は github.com に新しいバージョンがあるか問い合わせます。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。文字認識はモデルを一度だけダウンロードします。いずれも本そのものは送りません。
 about-support-h = ePubLift を支援
 about-support = ePubLift は無料で、これからも無料です。広告やトラッキングはありません。役に立ったら開発を支援していただけます。
+
+## eReader
+ere-run = Kobo 用に準備
+ere-note = Kobo のページと読書統計のマークアップを加えた Kobo 用コピー（.kepub.epub）を作ります。元の本はそのまま残ります。保存するまで何も書き込みません。
+ere-blocked-h = まだ電子書籍リーダー用に準備できません
+ere-blocked-repair = この本には { $n } 件のエラーがあります。エラーのある本は電子書籍リーダー用に変換しません。悪化することがあるためです。先に修復してください。
+ere-blocked-meta = この本には { $n } 件のエラーがあり、基本メタデータも不足しています。先にメタデータを補い、次に修復してください。エラーのある本は電子書籍リーダー用に変換しません。
+ere-missing = 不足しているメタデータ：{ $fields }。リーダーのライブラリでは空欄になります。メタデータで追加できます。
+ere-worse = 保存されませんでした：Kobo 用コピーに { $n } 件のエラーが生じるためです。
+ere-working = Kobo 用コピーを準備しています…
+kobo-webp-note = Kobo は WebP プラグインが入っている場合だけ WebP 画像を表示します。ない場合は空白になります。プラグインがなければ「そのまま」を選んでください。
+ere-start-hint = または検証で有効な本を選び、電子書籍リーダーに切り替えます。
+go-ereader = 電子書籍リーダーに進む

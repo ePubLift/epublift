@@ -9,6 +9,7 @@ mode-validate = Doğrula
 mode-repair = Onar
 mode-metadata = Üst veri
 mode-optimize = İyileştir
+mode-ereader = E-okuyucu
 mode-archive = Arşivle
 mode-restore = Geri yükle
 mode-import = EPUB Oluştur
@@ -239,6 +240,7 @@ rep-start-hint = Ya da Doğrula'da hatalı bir kitap seçip Onar'a geçin.
 
 ## Optimize
 open-in-optimize = İyileştir'de aç
+open-in-ereader = E-okuyucu'da aç
 go-optimize = İyileştir'e geç
 go-metadata = Üst veri'ye geç
 tile-size = Boyut
@@ -264,6 +266,7 @@ why-images-kept = Görseller: olduğu gibi korundu, yeniden paketlendi
 why-added = EPUB 3’ün gerektirdiği dosyalar: { $files }
 why-removed = Artık gerekmeyen dosyalar: { $files }
 why-changed = EPUB 3’e uyarlanan metin, stil ve paket dosyaları
+why-changed-kobo = Kobo’nun sayfa ve istatistik işaretleri eklenen, EPUB 3’e uyarlanan metin dosyaları
 why-packaging = Değişmeyen dosyalar, yeniden sıkıştırıldı
 save-copy = Kopya olarak kaydet
 cancel = Vazgeç
@@ -283,3 +286,16 @@ about-privacy-h = Gizlilik
 about-privacy = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca üç şey internete çıkar: güncelleme denetimi github.com’a yeni bir sürüm olup olmadığını sorar; Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir; metin tanıma modellerini bir kez indirir. Hiçbiri kitaplarınızı göndermez.
 about-support-h = ePubLift’i destekleyin
 about-support = ePubLift ücretsizdir ve öyle kalacak; reklam ya da izleme yoktur. İşinize yarıyorsa geliştirilmesine destek olabilirsiniz.
+
+## eReader
+ere-run = Kobo için hazırla
+ere-note = Kobo’ya özel sayfa ve okuma istatistiği işaretleriyle bir Kobo kopyası (.kepub.epub) hazırlar; kitabın kendisi korunur. Kaydedene kadar hiçbir şey yazılmaz.
+ere-blocked-h = Henüz e-okuyucu için hazırlanamaz
+ere-blocked-repair = Bu kitapta { $n } hata var. Hatalı bir kitap e-okuyucu için dönüştürülmez: dönüştürmek onu daha da bozabilir. Önce onarın.
+ere-blocked-meta = Bu kitapta { $n } hata var ve temel üst verisi eksik. Önce üst veriyi tamamlayın, sonra onarın: hatalı bir kitap e-okuyucu için dönüştürülmez.
+ere-missing = Eksik üst veri: { $fields }. Okuyucunun kitaplığında boş görünür; Üst veri ekleyebilir.
+ere-worse = Kaydedilmedi: Kobo kopyasında { $n } hata olacaktı.
+ere-working = Kobo kopyası hazırlanıyor…
+kobo-webp-note = Kobo WebP görselleri yalnızca WebP eklentisi kuruluysa gösterir; eklenti yoksa görseller boş görünür. Kobo’nuzda yoksa "Olduğu gibi koru"yu seçin.
+ere-start-hint = Ya da Doğrula'da geçerli bir kitap seçip E-okuyucu'ye geçin.
+go-ereader = E-okuyucu'ya geç

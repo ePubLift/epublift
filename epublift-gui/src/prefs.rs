@@ -27,6 +27,8 @@ pub struct Prefs {
     pub quality: u8,
     /// Optimize writes: 0 a copy (the original kept), 1 over the original.
     pub optimize_save: usize,
+    /// eReader › Kobo's images: 0 as they are, 1 WebP (needs the plugin).
+    pub kobo_images: usize,
     pub open_library: bool,
     pub google_books: bool,
     pub cores: usize,
@@ -53,6 +55,7 @@ impl Default for Prefs {
             images: 0,
             quality: 80,
             optimize_save: 0,
+            kobo_images: 0,
             open_library: true,
             google_books: true,
             cores: crate::engine::default_workers(),
@@ -88,6 +91,9 @@ impl Prefs {
         }
         if self.optimize_save > 1 {
             self.optimize_save = d.optimize_save;
+        }
+        if self.kobo_images > 1 {
+            self.kobo_images = d.kobo_images;
         }
         if self.images > 2 {
             self.images = d.images;

@@ -53,6 +53,50 @@ impl TempBook {
     }
 }
 
+/// Delete the previews earlier runs left behind: a quit that skips the
+/// app's exit hook (Cmd+Q on macOS can) leaves them in the temporary folder.
+/// A file whose process still runs (a second window) is left alone.
+pub fn sweep_stale() -> usize {
+    let me = std::process::id();
+    let Ok(dir) = std::fs::read_dir(std::env::temp_dir()) else {
+        return 0;
+    };
+    let mut n = 0;
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let Some(pid) = name
+            .strip_prefix("epublift-preview-")
+            .and_then(|r| r.split('-').next())
+            .and_then(|p| p.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if pid != me && !alive(pid) && std::fs::remove_file(e.path()).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Whether process `pid` runs: `kill -0` on Unix, `tasklist` on Windows.
+fn alive(pid: u32) -> bool {
+    use std::process::{Command, Stdio};
+    if cfg!(windows) {
+        Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
+            .unwrap_or(true)
+    } else {
+        Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(true)
+    }
+}
+
 impl Drop for TempBook {
     fn drop(&mut self) {
         if let Some(p) = &self.path {
@@ -64,6 +108,18 @@ impl Drop for TempBook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_of_ended_runs_are_swept_others_kept() {
+        let mine = TempBook::new();
+        std::fs::write(mine.path(), b"x").unwrap();
+        // A pid no process has (above the usual limits).
+        let gone = std::env::temp_dir().join("epublift-preview-4194000-0.epub");
+        std::fs::write(&gone, b"x").unwrap();
+        sweep_stale();
+        assert!(!gone.exists());
+        assert!(mine.path().exists());
+    }
 
     #[test]
     fn dropped_is_deleted_saved_is_moved() {

@@ -7,6 +7,7 @@ mode-validate = 校验
 mode-repair = 修复
 mode-metadata = 元数据
 mode-optimize = 优化
+mode-ereader = 电子阅读器
 mode-archive = 归档
 mode-restore = 还原
 mode-import = 创建 EPUB
@@ -237,6 +238,7 @@ rep-start-hint = 或在校验中选择有错误的书，再切换到修复。
 
 ## Optimize
 open-in-optimize = 在优化中打开
+open-in-ereader = 在电子阅读器中打开
 go-optimize = 继续优化
 go-metadata = 前往元数据
 tile-size = 大小
@@ -262,6 +264,7 @@ why-images-kept = 图片：保持原样，重新打包
 why-added = EPUB 3 要求的文件：{ $files }
 why-removed = 不再需要的文件：{ $files }
 why-changed = 为 EPUB 3 更新的文本、样式和包文件
+why-changed-kobo = 加入 Kobo 分页和统计标记、并更新为 EPUB 3 的文本文件
 why-packaging = 未改动的文件重新压缩
 save-copy = 另存为副本
 cancel = 放弃
@@ -281,3 +284,16 @@ about-privacy-h = 隐私
 about-privacy = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有三件事会联网：检查更新会向 github.com 询问是否有新版本；补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books；文字识别会下载一次模型。它们都不会发送你的书。
 about-support-h = 支持 ePubLift
 about-support = ePubLift 免费，并将一直免费，没有广告和跟踪。如果它对你有帮助，欢迎支持它的开发。
+
+## eReader
+ere-run = 为 Kobo 准备
+ere-note = 生成带有 Kobo 分页和阅读统计标记的 Kobo 副本（.kepub.epub），原书保留不变。保存前不会写入任何内容。
+ere-blocked-h = 暂不能为电子阅读器准备
+ere-blocked-repair = 这本书有 { $n } 个错误。有错误的书不会为电子阅读器转换：转换可能让它更糟。请先修复。
+ere-blocked-meta = 这本书有 { $n } 个错误，且核心元数据不完整。请先补全元数据，再修复：有错误的书不会为电子阅读器转换。
+ere-missing = 缺少元数据：{ $fields }。在阅读器书库中会显示为空；元数据可以补上。
+ere-worse = 未保存：Kobo 副本会有 { $n } 个错误。
+ere-working = 正在准备 Kobo 副本…
+kobo-webp-note = Kobo 仅在安装 WebP 插件后才显示 WebP 图片，否则显示为空白。若你的 Kobo 未安装，请保持原样。
+ere-start-hint = 或在校验中选择一本有效的书，再切换到电子阅读器。
+go-ereader = 继续到电子阅读器

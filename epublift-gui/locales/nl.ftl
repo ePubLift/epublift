@@ -8,6 +8,7 @@ mode-validate = Valideren
 mode-repair = Repareren
 mode-metadata = Metadata
 mode-optimize = Optimaliseren
+mode-ereader = E-reader
 mode-archive = Archiveren
 mode-restore = Herstellen
 mode-import = EPUB maken
@@ -256,6 +257,7 @@ rep-start-hint = Of kies in Valideren een boek met fouten en ga naar Repareren.
 
 ## Optimize
 open-in-optimize = Openen in Optimaliseren
+open-in-ereader = Openen in E-reader
 go-optimize = Verder in Optimaliseren
 go-metadata = Verder in Metadata
 tile-size = Grootte
@@ -281,6 +283,7 @@ why-images-kept = Afbeeldingen: ongewijzigd, opnieuw verpakt
 why-added = Bestanden die EPUB 3 vereist: { $files }
 why-removed = Niet meer nodige bestanden: { $files }
 why-changed = Tekst-, stijl- en pakketbestanden bijgewerkt naar EPUB 3
+why-changed-kobo = Tekstbestanden met Kobo’s pagina- en statistiekmarkering, bijgewerkt naar EPUB 3
 why-packaging = Ongewijzigde bestanden, opnieuw gecomprimeerd
 save-copy = Opslaan als kopie
 cancel = Verwerpen
@@ -300,3 +303,16 @@ about-privacy-h = Privacy
 about-privacy = ePubLift werkt op deze computer; je boeken worden nooit geüpload. Slechts drie dingen gaan online: de updatecontrole vraagt github.com of er een nieuwere versie is; Lege velden vullen stuurt op verzoek het ISBN van een boek naar Open Library of Google Books; tekstherkenning downloadt zijn modellen één keer. Geen van drieën verstuurt je boeken.
 about-support-h = Steun ePubLift
 about-support = ePubLift is gratis en blijft dat, zonder advertenties of tracking. Heb je er iets aan, dan kun je de ontwikkeling steunen.
+
+## eReader
+ere-run = Voorbereiden voor Kobo
+ere-note = Maakt een Kobo-kopie (.kepub.epub) met Kobo’s pagina- en leesstatistiekmarkering; het boek zelf blijft. Er wordt niets geschreven tot je opslaat.
+ere-blocked-h = Nog niet klaar voor een e-reader
+ere-blocked-repair = Dit boek heeft { $n } fouten. Een boek met fouten wordt niet omgezet voor een e-reader: dat kan het erger maken. Repareer het eerst.
+ere-blocked-meta = Dit boek heeft { $n } fouten en de kernmetadata zijn onvolledig. Vul eerst de metadata aan en repareer het dan: een boek met fouten wordt niet omgezet voor een e-reader.
+ere-missing = Ontbrekende metadata: { $fields }. Die blijven leeg in de bibliotheek van de lezer; Metadata kan ze toevoegen.
+ere-worse = Niet opgeslagen: de Kobo-kopie zou { $n } fouten hebben gehad.
+ere-working = Kobo-kopie wordt voorbereid…
+kobo-webp-note = Kobo toont WebP-afbeeldingen alleen met de WebP-plug-in; zonder blijven ze leeg. Laat ze ongewijzigd als je Kobo die niet heeft.
+ere-start-hint = Of kies in Valideren een geldig boek en ga naar E-reader.
+go-ereader = Verder in E-reader

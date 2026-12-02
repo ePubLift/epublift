@@ -7,6 +7,7 @@ mode-validate = Validar
 mode-repair = Reparar
 mode-metadata = Metadatos
 mode-optimize = Optimizar
+mode-ereader = Lector electrónico
 mode-archive = Archivar
 mode-restore = Restaurar
 mode-import = Crear EPUB
@@ -255,6 +256,7 @@ rep-start-hint = O, en Validar, elige un libro con errores y pasa a Reparar.
 
 ## Optimize
 open-in-optimize = Abrir en Optimizar
+open-in-ereader = Abrir en Lector electrónico
 go-optimize = Seguir en Optimizar
 go-metadata = Seguir en Metadatos
 tile-size = Tamaño
@@ -280,6 +282,7 @@ why-images-kept = Imágenes: sin cambios, empaquetadas de nuevo
 why-added = Archivos que exige EPUB 3: { $files }
 why-removed = Archivos que ya no hacen falta: { $files }
 why-changed = Archivos de texto, estilo y paquete adaptados a EPUB 3
+why-changed-kobo = Archivos de texto con las marcas de páginas y estadísticas de Kobo, adaptados a EPUB 3
 why-packaging = Archivos sin cambios, comprimidos de nuevo
 save-copy = Guardar como copia
 cancel = Descartar
@@ -299,3 +302,16 @@ about-privacy-h = Privacidad
 about-privacy = ePubLift funciona en este equipo; tus libros nunca se suben. Solo tres cosas usan Internet: la comprobación de actualizaciones pregunta a github.com si hay una versión nueva; Completar envía, cuando lo pides, el ISBN de un libro a Open Library o Google Books; el reconocimiento de texto descarga sus modelos una vez. Ninguna envía tus libros.
 about-support-h = Apoya ePubLift
 about-support = ePubLift es gratuito y seguirá siéndolo, sin anuncios ni rastreo. Si te resulta útil, puedes apoyar su desarrollo.
+
+## eReader
+ere-run = Preparar para Kobo
+ere-note = Crea una copia para Kobo (.kepub.epub) con las marcas de páginas y estadísticas de lectura de Kobo; el libro original se conserva. No se escribe nada hasta que guardes.
+ere-blocked-h = Aún no está listo para un lector
+ere-blocked-repair = Este libro tiene { $n } errores. Un libro con errores no se convierte para un lector: puede empeorarlo. Repáralo primero.
+ere-blocked-meta = Este libro tiene { $n } errores y sus metadatos básicos están incompletos. Completa primero los metadatos y luego repáralo: un libro con errores no se convierte para un lector.
+ere-missing = Faltan metadatos: { $fields }. Aparecen vacíos en la biblioteca del lector; Metadatos puede añadirlos.
+ere-worse = No guardado: la copia para Kobo habría tenido { $n } errores.
+ere-working = Preparando la copia para Kobo…
+kobo-webp-note = Kobo solo muestra imágenes WebP con el complemento WebP instalado; sin él aparecen en blanco. Déjalas como están si tu Kobo no lo tiene.
+ere-start-hint = O, en Validar, elige un libro válido y pasa a Lector electrónico.
+go-ereader = Seguir en Lector electrónico

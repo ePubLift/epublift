@@ -181,9 +181,11 @@ pub enum Fail {
     Other(String),
 }
 
-/// The name an optimized copy of `input` gets, in `dir` or beside the book.
-pub fn output_for(input: &Path, choice: &Choice, dir: Option<&Path>) -> PathBuf {
-    let default = epublift::default_output_path(input, &choice.options());
+/// The name an optimized copy of `input` gets, in `dir` or beside the book;
+/// `-2`, `-3` … when taken, before `.kepub.epub` for a Kobo copy (Kobo knows
+/// a kepub by that ending).
+fn output_with(input: &Path, opts: &epublift::Options, dir: Option<&Path>) -> PathBuf {
+    let default = epublift::default_output_path(input, opts);
     let dir = dir
         .map(Path::to_path_buf)
         .or_else(|| default.parent().map(Path::to_path_buf))
@@ -192,32 +194,52 @@ pub fn output_for(input: &Path, choice: &Choice, dir: Option<&Path>) -> PathBuf 
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let (base, ext) = match stem.strip_suffix(".kepub") {
+        Some(b) => (b.to_string(), ".kepub.epub"),
+        None => (stem, ".epub"),
+    };
     (1..)
         .map(|n| {
             dir.join(if n == 1 {
-                format!("{stem}.epub")
+                format!("{base}{ext}")
             } else {
-                format!("{stem}-{n}.epub")
+                format!("{base}-{n}{ext}")
             })
         })
         .find(|p| !p.exists() && p != input)
         .expect("a free name")
 }
 
-/// Where `out` puts the optimized copy of `input`.
-pub fn destination(input: &Path, choice: &Choice, out: &Out) -> PathBuf {
+/// Where `out` puts the optimized copy of `input` (a Kobo `.kepub.epub` too).
+pub fn destination_with(input: &Path, opts: &epublift::Options, out: &Out) -> PathBuf {
     match out {
-        Out::Copy(dir) => output_for(input, choice, dir.as_deref()),
+        Out::Copy(dir) => output_with(input, opts, dir.as_deref()),
         Out::Replace => input.to_path_buf(),
     }
 }
 
-/// Optimize the (valid) book at `input` as `choice` says into a temporary
+/// The options for a Kobo `.kepub.epub` of `input` (eReader › Kobo): EPUB 3.3
+/// with Kobo's markup, images kept unless `webp` (a Kobo with the WebP plugin).
+pub fn kobo_options(webp: bool) -> epublift::Options {
+    epublift::Options {
+        target_version: epublift::EpubVersion::V3_3,
+        kepub: true,
+        kepub_webp: webp,
+        image_strategy: if webp {
+            epublift::ImageStrategy::WebP
+        } else {
+            epublift::ImageStrategy::KeepOriginal
+        },
+        ..Default::default()
+    }
+}
+
+/// Optimize the (valid) book at `input` as `opts` say into a temporary
 /// file, and check the result: a valid one comes back with what changed, to
 /// be saved or dropped by the user; an invalid one is deleted.
-pub fn preview(input: &Path, choice: &Choice) -> Result<(Preview, TempBook), Fail> {
+pub fn preview_with(input: &Path, opts: &epublift::Options) -> Result<(Preview, TempBook), Fail> {
     let tmp = TempBook::new();
-    let mut opts = choice.options();
+    let mut opts = opts.clone();
     opts.output = Some(tmp.path().to_path_buf());
     let report =
         epublift::convert(input, &opts, |_| {}).map_err(|e| Fail::Other(format!("{e:#}")))?;
@@ -300,7 +322,7 @@ mod tests {
             images: 0,
             quality: 80,
         };
-        let (pv, tmp) = preview(&book, &c).unwrap();
+        let (pv, tmp) = preview_with(&book, &c.options()).unwrap();
         // Nothing is written beside the book until saved.
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
         // EPUB 3's navigation document is added, and the parts add up.
@@ -313,24 +335,25 @@ mod tests {
         );
         let sum: i64 = pv.why.iter().map(|(_, d)| d).sum();
         assert_eq!(sum, pv.after as i64 - pv.before as i64);
-        let dest = destination(&book, &c, &Out::Copy(None));
+        let dest = destination_with(&book, &c.options(), &Out::Copy(None));
         assert_eq!(dest, d.join("old_v3.3.epub"));
         tmp.save(&dest).unwrap();
         let md = epublift::read_metadata(&dest).unwrap();
         assert!(md.epub_version.unwrap().starts_with('3'));
         // Again: a free name, the first copy untouched.
-        let (_, tmp) = preview(&book, &c).unwrap();
-        let dest2 = destination(&book, &c, &Out::Copy(None));
+        let (_, tmp) = preview_with(&book, &c.options()).unwrap();
+        let dest2 = destination_with(&book, &c.options(), &Out::Copy(None));
         assert_eq!(dest2, d.join("old_v3.3-2.epub"));
         tmp.save(&dest2).unwrap();
         // Cancelled: nothing anywhere.
-        let (_, tmp) = preview(&book, &c).unwrap();
+        let (_, tmp) = preview_with(&book, &c.options()).unwrap();
         let gone = tmp.path().to_path_buf();
         drop(tmp);
         assert!(!gone.exists());
         // Over the book.
-        let (_, tmp) = preview(&book, &c).unwrap();
-        tmp.save(&destination(&book, &c, &Out::Replace)).unwrap();
+        let (_, tmp) = preview_with(&book, &c.options()).unwrap();
+        tmp.save(&destination_with(&book, &c.options(), &Out::Replace))
+            .unwrap();
         assert!(
             epublift::read_metadata(&book)
                 .unwrap()
@@ -344,6 +367,26 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["old.epub", "old_v3.3-2.epub", "old_v3.3.epub"]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_kobo_copy_is_valid_and_named_kepub() {
+        let d = tmp("kobo");
+        let book = epub2(&d);
+        let opts = kobo_options(false);
+        let (pv, tmp) = preview_with(&book, &opts).unwrap();
+        assert!(pv.after > 0);
+        let dest = destination_with(&book, &opts, &Out::Copy(None));
+        assert_eq!(dest, d.join("old_v3.3.kepub.epub"));
+        tmp.save(&dest).unwrap();
+        // Taken: the number goes before `.kepub.epub`, which Kobo needs.
+        assert_eq!(
+            destination_with(&book, &opts, &Out::Copy(None)),
+            d.join("old_v3.3-2.kepub.epub")
+        );
+        let opf = epublift::read_opf_text(&dest).unwrap();
+        assert!(opf.contains("version=\"3.0\""), "{opf}");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
