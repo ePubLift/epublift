@@ -299,7 +299,7 @@ about-third-party = Licenze di terze parti
 about-third-party-n = Licenze di terze parti ({ $n })
 about-source = Codice sorgente
 about-privacy-h = Privacy
-about-privacy = ePubLift funziona su questo computer; i tuoi libri non vengono mai caricati. Solo tre cose vanno in rete: il controllo degli aggiornamenti chiede a github.com se c’è una versione nuova; Completa invia, su tua richiesta, l’ISBN di un libro a Open Library o Google Books; il riconoscimento del testo scarica i suoi modelli una volta. Nessuna invia i tuoi libri.
+about-privacy = ePubLift funziona su questo computer; i tuoi libri non vengono mai caricati. Solo due cose vanno in rete: il controllo degli aggiornamenti chiede a github.com se c’è una versione nuova; Completa invia, su tua richiesta, l’ISBN di un libro a Open Library o Google Books. Nessuna invia i tuoi libri.
 about-support-h = Sostieni ePubLift
 about-support = ePubLift è gratuito e resterà tale, senza pubblicità né tracciamento. Se ti è utile, puoi sostenerne lo sviluppo.
 
@@ -339,3 +339,8 @@ arc-working-archive = Archiviazione e verifica…
 arc-working-restore = Ripristino…
 open-in-archive = Apri in Archivio
 arc-drop-restore = Trascina qui un archivio .eparc
+about-engines-h = Motori
+eng-epubveri = Validatore: controlla il libro secondo la specifica EPUB
+eng-epubsana = Riparatore: propone correzioni e applica quelle scelte
+eng-imagoverto = Immagini: le converte e mantiene l’originale se è migliore
+eng-kepubverto = Kobo: prepara la copia per l’eReader (.kepub.epub)

@@ -12,6 +12,9 @@ publish = false
 epublift = { path = "..", default-features = false, features = ["metadata", "epub34", "archival"] }
 epubveri = "0.51.2"
 epubsana = "0.47.0"
+# For their versions on the About screen (both come with epublift already).
+imagoverto = "0.1.5"
+kepubverto = "0.6.1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 egui = "0.37"
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence", "clipboard"] }

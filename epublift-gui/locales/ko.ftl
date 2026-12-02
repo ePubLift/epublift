@@ -281,7 +281,7 @@ about-third-party = 타사 라이선스
 about-third-party-n = 타사 라이선스 ({ $n })
 about-source = 소스 코드
 about-privacy-h = 개인정보
-about-privacy = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 세 가지뿐입니다: 업데이트 확인은 github.com에 새 버전이 있는지 묻고, 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library나 Google Books로 보내며, 텍스트 인식은 모델을 한 번 내려받습니다. 어느 것도 책을 보내지 않습니다.
+about-privacy = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 두 가지뿐입니다: 업데이트 확인은 github.com에 새 버전이 있는지 묻고, 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library나 Google Books로 보냅니다. 어느 것도 책을 보내지 않습니다.
 about-support-h = ePubLift 후원
 about-support = ePubLift는 무료이며 앞으로도 무료입니다. 광고나 추적이 없습니다. 도움이 되었다면 개발을 후원할 수 있습니다.
 
@@ -321,3 +321,8 @@ arc-working-archive = 보관하고 확인하는 중…
 arc-working-restore = 복원하는 중…
 open-in-archive = 보관에서 열기
 arc-drop-restore = .eparc 보관 파일을 여기에 놓으세요
+about-engines-h = 엔진
+eng-epubveri = 검증기: EPUB 명세에 따라 책을 확인합니다
+eng-epubsana = 복구기: 수정을 제안하고 선택한 것을 적용합니다
+eng-imagoverto = 이미지: 변환하되 원본이 더 나으면 원본을 유지합니다
+eng-kepubverto = Kobo: 전자책 단말기용 사본(.kepub.epub)을 만듭니다

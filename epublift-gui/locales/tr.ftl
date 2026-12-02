@@ -283,7 +283,7 @@ about-third-party = Üçüncü taraf lisansları
 about-third-party-n = Üçüncü taraf lisansları ({ $n })
 about-source = Kaynak kodu
 about-privacy-h = Gizlilik
-about-privacy = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca üç şey internete çıkar: güncelleme denetimi github.com’a yeni bir sürüm olup olmadığını sorar; Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir; metin tanıma modellerini bir kez indirir. Hiçbiri kitaplarınızı göndermez.
+about-privacy = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca iki şey internete çıkar: güncelleme denetimi github.com’a yeni bir sürüm olup olmadığını sorar; Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir. İkisi de kitaplarınızı göndermez.
 about-support-h = ePubLift’i destekleyin
 about-support = ePubLift ücretsizdir ve öyle kalacak; reklam ya da izleme yoktur. İşinize yarıyorsa geliştirilmesine destek olabilirsiniz.
 
@@ -323,3 +323,8 @@ arc-working-archive = Arşivleniyor ve denetleniyor…
 arc-working-restore = Geri yükleniyor…
 open-in-archive = Arşiv’de aç
 arc-drop-restore = Bir .eparc arşivini buraya bırakın
+about-engines-h = Motorlar
+eng-epubveri = Doğrulayıcı: kitabı EPUB belirtimine göre denetler
+eng-epubsana = Onarıcı: düzeltmeleri önerir, seçtiklerinizi uygular
+eng-imagoverto = Görseller: dönüştürür, orijinal daha iyiyse onu korur
+eng-kepubverto = Kobo: e-okuyucu kopyasını hazırlar (.kepub.epub)

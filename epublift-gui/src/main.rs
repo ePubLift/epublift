@@ -3628,13 +3628,7 @@ impl App {
         );
         y += 34.0;
         y += para(
-            format!(
-                "{} {} · epubveri {} · epubsana {}",
-                cx.t("about-desktop"),
-                env!("CARGO_PKG_VERSION"),
-                engine::EPUBVERI_VERSION,
-                epubsana::VERSION
-            ),
+            format!("{} {}", cx.t("about-desktop"), env!("CARGO_PKG_VERSION")),
             y,
             c(p.muted),
             12.0,
@@ -3677,6 +3671,60 @@ impl App {
             kx += kw + 12.0;
         }
         y += 32.0 + 28.0;
+        // The family's engines the app runs on: name (to its page), version
+        // (the one built in), what it does here.
+        painter.text(
+            pos2(x, y + 8.0),
+            Align2::LEFT_CENTER,
+            cx.t("about-engines-h"),
+            cx.f(13.0, Weight::Semibold),
+            c(p.ink),
+        );
+        y += 26.0;
+        let engines = [
+            ("epubveri", engine::EPUBVERI_VERSION, "eng-epubveri"),
+            ("epubsana", epubsana::VERSION, "eng-epubsana"),
+            ("imagoverto", imagoverto::VERSION, "eng-imagoverto"),
+            ("kepubverto", kepubverto::VERSION, "eng-kepubverto"),
+        ];
+        let name_w = engines
+            .iter()
+            .map(|(n, _, _)| key_w(ui, cx, n, 14.0, false))
+            .fold(0.0, f32::max);
+        for (name, ver, role) in engines {
+            if key(
+                ui,
+                cx,
+                Rect::from_min_size(pos2(x, y), vec2(name_w, 28.0)),
+                ("ab-engine", name),
+                name,
+                KeyKind::Plain,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked()
+            {
+                open_url(&format!("https://github.com/veripublica/{name}"));
+            }
+            painter.text(
+                pos2(x + name_w + 12.0, y + 14.0),
+                Align2::LEFT_CENTER,
+                ver,
+                egui::FontId::monospace(11.0 * cx.scale),
+                c(p.muted),
+            );
+            draw::text_clip(
+                &painter,
+                pos2(x + name_w + 80.0, y + 14.0),
+                &cx.t(role),
+                cx.f(12.0, Weight::Regular),
+                c(p.ink),
+                (w - name_w - 80.0).max(1.0),
+            );
+            y += 34.0;
+        }
+        y += 20.0;
         // Privacy.
         painter.text(
             pos2(x, y + 8.0),

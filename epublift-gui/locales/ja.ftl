@@ -281,7 +281,7 @@ about-third-party = サードパーティのライセンス
 about-third-party-n = サードパーティのライセンス（{ $n }）
 about-source = ソースコード
 about-privacy-h = プライバシー
-about-privacy = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは次の三つだけです。更新の確認は github.com に新しいバージョンがあるか問い合わせます。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。文字認識はモデルを一度だけダウンロードします。いずれも本そのものは送りません。
+about-privacy = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは次の二つだけです。更新の確認は github.com に新しいバージョンがあるか問い合わせます。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。どちらも本そのものは送りません。
 about-support-h = ePubLift を支援
 about-support = ePubLift は無料で、これからも無料です。広告やトラッキングはありません。役に立ったら開発を支援していただけます。
 
@@ -321,3 +321,8 @@ arc-working-archive = アーカイブして確認中…
 arc-working-restore = 復元中…
 open-in-archive = アーカイブで開く
 arc-drop-restore = .eparc アーカイブをここにドロップ
+about-engines-h = エンジン
+eng-epubveri = 検証器：EPUB 仕様に照らして本を確認します
+eng-epubsana = 修復器：修正を提案し、選んだものを適用します
+eng-imagoverto = 画像：変換し、元の方が良ければ元を残します
+eng-kepubverto = Kobo：電子書籍リーダー用のコピー（.kepub.epub）を作ります

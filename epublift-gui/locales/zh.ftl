@@ -281,7 +281,7 @@ about-third-party = 第三方许可证
 about-third-party-n = 第三方许可证（{ $n }）
 about-source = 源代码
 about-privacy-h = 隐私
-about-privacy = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有三件事会联网：检查更新会向 github.com 询问是否有新版本；补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books；文字识别会下载一次模型。它们都不会发送你的书。
+about-privacy = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有两件事会联网：检查更新会向 github.com 询问是否有新版本；补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books。它们都不会发送你的书。
 about-support-h = 支持 ePubLift
 about-support = ePubLift 免费，并将一直免费，没有广告和跟踪。如果它对你有帮助，欢迎支持它的开发。
 
@@ -321,3 +321,8 @@ arc-working-archive = 正在归档并核对…
 arc-working-restore = 正在还原…
 open-in-archive = 在归档中打开
 arc-drop-restore = 将 .eparc 归档拖到这里
+about-engines-h = 引擎
+eng-epubveri = 验证器：按照 EPUB 规范检查书籍
+eng-epubsana = 修复器：提出修复建议，并应用您选择的修复
+eng-imagoverto = 图片：转换图片，原图更好时保留原图
+eng-kepubverto = Kobo：准备阅读器副本（.kepub.epub）

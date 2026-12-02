@@ -173,6 +173,13 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - Settings in two columns by meaning: the whole app on the left (Appearance,
   Updates, Processing, Output), the modes on the right in the menu's order
   (Validation, Metadata, Repair, Optimize, eReader).
+- About lists the family's engines the app runs on, each with its built-in
+  version, what it does here and a link to its page: epubveri (validator),
+  epubsana (repairer), imagoverto (images), kepubverto (Kobo). The version
+  line under the name now shows only the app's own.
+- About's privacy note says two things go online (the update check and Fill
+  gaps): with Create EPUB hidden, the app downloads no text recognition
+  models. The third comes back with it.
 - Previews a quit left in the temporary folder (Cmd+Q can skip the app's exit
   hook) are deleted at the next start, unless their run is still open.
 - Settings › Optimize holds the target (EPUB 3.3, or 3.4 with a note that it
