@@ -10,6 +10,38 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Fixed (CLI and web service)
+- Replacing a metadata field also removes what referred to the old one
+  (`refines`), so no reference to a missing element stays behind.
+- Replacing translators keeps the sort name of those who stay.
+
+## [gui-v0.2.2] - 2026-12-04
+
+Metadata grows: fields can be emptied, three more can be edited, and Previous
+and Next go through a library book by book. New books can be named by title and
+author.
+
+### Added (desktop app)
+- Metadata edits the subtitle (EPUB 3 books; EPUB 2 has no field for it),
+  editors and illustrators.
+- An emptied field is taken out of the book. Before, it was left as it was. The
+  line beside Save names what will go; title and language cannot be emptied,
+  nor an ISBN that is also the book's identifier. A filled field has a × under
+  the pointer, the calendar a Clear key.
+- Previous and Next (‹ ›) step through the books of Validate's table, in its
+  order and with its filter and search.
+- Settings › Output names new books by title and author (either first, with the
+  ISBN at the end if wanted) instead of the file's name, and can write ASCII
+  letters only (Işık → Isik). A book written over is renamed in place.
+
+### Fixed (desktop app)
+- Edits not saved yet are no longer lost when another book is opened in
+  Metadata or selected in Validate: the form asks to save or revert first.
+- A new ISBN replaces the old one instead of standing beside it.
+- WebP and JPEG XL covers are shown; they read "No cover".
+- Replacing translators keeps the sort name of those who stay, and a replaced
+  field leaves no reference (`refines`) to the old one behind.
+
 ### Changed (desktop app)
 - Validate, Repair, Optimize and eReader run epubveri 0.55.0, epubsana 0.49.0,
   kepubverto 0.6.2 and imagoverto 0.1.6, the same as cli-v7.0.0.

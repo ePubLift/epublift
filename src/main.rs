@@ -1254,7 +1254,10 @@ fn run_meta_set(s: &MetaSetArgs) -> Result<()> {
         isbn: s.isbn.clone(),
         // Not in this form yet: the book's own are kept.
         translators: None,
+        editors: None,
+        illustrators: None,
         author_sort: None,
+        remove: Vec::new(),
         unique_identifier: match (&s.unique_identifier, s.new_unique_identifier) {
             (Some(value), _) => Some(UniqueIdentifier::Existing(value.clone())),
             (None, true) => Some(UniqueIdentifier::New),

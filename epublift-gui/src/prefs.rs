@@ -27,6 +27,13 @@ pub struct Prefs {
     pub save_to: usize,
     /// The folder "This folder" writes to; empty until one is chosen.
     pub out_dir: String,
+    /// New books are named by: 0 the file's name, 1 title - author,
+    /// 2 author - title.
+    pub name_by: usize,
+    /// The ISBN at the end of a title-and-author name.
+    pub name_isbn: bool,
+    /// ASCII letters only in new books' names (Işık → Isik).
+    pub name_ascii: bool,
     pub target: usize,
     /// Optimize's images: 0 as they are, 1 WebP, 2 JPEG XL (3.4 only).
     pub images: usize,
@@ -61,6 +68,9 @@ impl Default for Prefs {
             skip: String::new(),
             save_to: 0,
             out_dir: String::new(),
+            name_by: 0,
+            name_isbn: false,
+            name_ascii: false,
             target: 0,
             images: 0,
             quality: 80,
@@ -78,6 +88,15 @@ impl Default for Prefs {
 }
 
 impl Prefs {
+    /// How new books are named.
+    pub fn naming(&self) -> crate::naming::Naming {
+        crate::naming::Naming {
+            by: self.name_by,
+            isbn: self.name_isbn,
+            ascii: self.name_ascii,
+        }
+    }
+
     /// Clamp what a hand-edited or older file may hold.
     fn sane(mut self) -> Self {
         let d = Prefs::default();
@@ -95,6 +114,9 @@ impl Prefs {
         }
         if self.save_to > 1 {
             self.save_to = d.save_to;
+        }
+        if self.name_by > 2 {
+            self.name_by = d.name_by;
         }
         if self.meta_save > 1 {
             self.meta_save = d.meta_save;

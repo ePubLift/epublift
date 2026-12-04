@@ -7,6 +7,7 @@
 //!
 //! Everything here runs on a worker thread and hands back plain data.
 
+use crate::naming::{self, Naming};
 use crate::temp::TempBook;
 use std::path::{Path, PathBuf};
 
@@ -188,22 +189,11 @@ pub fn apply(
 }
 
 /// The name a repaired copy of `input` gets: `<stem>_repaired.epub`, then
-/// `<stem>_repaired-2.epub` … in `dir` (or beside the book).
-pub fn output_for(input: &Path, dir: Option<&Path>) -> PathBuf {
-    let dir = dir
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default());
-    let stem = epublift::output_stem(input, false);
-    (1..)
-        .map(|n| {
-            dir.join(if n == 1 {
-                format!("{stem}_repaired.epub")
-            } else {
-                format!("{stem}_repaired-{n}.epub")
-            })
-        })
-        .find(|p| !p.exists() && p != input)
-        .expect("a free name")
+/// `<stem>_repaired-2.epub` … in `dir` (or beside the book). `fixed` is the
+/// repaired book, whose metadata may name it.
+pub fn output_for(input: &Path, fixed: &Path, naming: Naming, dir: Option<&Path>) -> PathBuf {
+    let stem = naming.stem(input, fixed);
+    naming::free(input, dir, &format!("{stem}_repaired"), ".epub")
 }
 
 #[cfg(test)]
@@ -265,7 +255,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
         assert!(done.outcomes.contains(&FixOutcome::Skipped));
         assert!(done.outcomes.contains(&FixOutcome::Applied));
-        let out = output_for(&book, None);
+        let out = output_for(&book, &book, Naming::default(), None);
         assert_eq!(out, d.join("broken_repaired.epub"));
         temp.unwrap().save(&out).unwrap();
         // Every fix on the copy, saved over the copy itself: valid.

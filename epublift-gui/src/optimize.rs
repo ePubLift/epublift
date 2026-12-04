@@ -10,6 +10,7 @@
 //!
 //! Runs on a worker thread and hands back plain data.
 
+use crate::naming::{self, Naming};
 use crate::temp::TempBook;
 use std::path::{Path, PathBuf};
 
@@ -59,7 +60,7 @@ impl Choice {
 pub enum Out {
     /// `<name>_v3.3.epub` beside the book (or in this folder); `-2`, `-3` …
     /// when the name is taken.
-    Copy(Option<PathBuf>),
+    Copy(Naming, Option<PathBuf>),
     /// Over the book itself.
     Replace,
 }
@@ -229,41 +230,25 @@ pub enum Fail {
     Other(String),
 }
 
-/// The name an optimized copy of `input` gets, in `dir` or beside the book;
-/// `-2`, `-3` … when taken, before `.kepub.epub` for a Kobo copy (Kobo knows
-/// a kepub by that ending).
-fn output_with(input: &Path, opts: &epublift::Options, dir: Option<&Path>) -> PathBuf {
-    let default = epublift::default_output_path(input, opts);
-    let dir = dir
-        .map(Path::to_path_buf)
-        .or_else(|| default.parent().map(Path::to_path_buf))
-        .unwrap_or_default();
-    let stem = default
+/// Where `out` puts the optimized copy of `input` (a Kobo `.kepub.epub` too):
+/// `-2`, `-3` … when the name is taken, before `.kepub.epub` for a Kobo copy
+/// (Kobo knows a kepub by that ending). `made` is the optimized book, whose
+/// metadata may name it.
+pub fn destination_with(input: &Path, made: &Path, opts: &epublift::Options, out: &Out) -> PathBuf {
+    let Out::Copy(naming, dir) = out else {
+        return input.to_path_buf();
+    };
+    // The library adds the version's ending to the name we chose.
+    let named = input.with_file_name(format!("{}.epub", naming.stem(input, made)));
+    let stem = epublift::default_output_path(&named, opts)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let (base, ext) = match stem.strip_suffix(".kepub") {
-        Some(b) => (b.to_string(), ".kepub.epub"),
-        None => (stem, ".epub"),
+        Some(b) => (b, ".kepub.epub"),
+        None => (stem.as_str(), ".epub"),
     };
-    (1..)
-        .map(|n| {
-            dir.join(if n == 1 {
-                format!("{base}{ext}")
-            } else {
-                format!("{base}-{n}{ext}")
-            })
-        })
-        .find(|p| !p.exists() && p != input)
-        .expect("a free name")
-}
-
-/// Where `out` puts the optimized copy of `input` (a Kobo `.kepub.epub` too).
-pub fn destination_with(input: &Path, opts: &epublift::Options, out: &Out) -> PathBuf {
-    match out {
-        Out::Copy(dir) => output_with(input, opts, dir.as_deref()),
-        Out::Replace => input.to_path_buf(),
-    }
+    naming::free(input, dir.as_deref(), base, ext)
 }
 
 /// The options for a Kobo `.kepub.epub` of `input` (eReader › Kobo): EPUB 3.3
@@ -419,14 +404,24 @@ mod tests {
         );
         let sum: i64 = pv.why.iter().map(|(_, d)| d).sum();
         assert_eq!(sum, pv.after as i64 - pv.before as i64);
-        let dest = destination_with(&book, &c.options(), &Out::Copy(None));
+        let dest = destination_with(
+            &book,
+            &book,
+            &c.options(),
+            &Out::Copy(Naming::default(), None),
+        );
         assert_eq!(dest, d.join("old_v3.3.epub"));
         tmp.save(&dest).unwrap();
         let md = epublift::read_metadata(&dest).unwrap();
         assert!(md.epub_version.unwrap().starts_with('3'));
         // Again: a free name, the first copy untouched.
         let (_, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
-        let dest2 = destination_with(&book, &c.options(), &Out::Copy(None));
+        let dest2 = destination_with(
+            &book,
+            &book,
+            &c.options(),
+            &Out::Copy(Naming::default(), None),
+        );
         assert_eq!(dest2, d.join("old_v3.3-2.epub"));
         tmp.save(&dest2).unwrap();
         // Cancelled: nothing anywhere.
@@ -436,7 +431,7 @@ mod tests {
         assert!(!gone.exists());
         // Over the book.
         let (_, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
-        tmp.save(&destination_with(&book, &c.options(), &Out::Replace))
+        tmp.save(&destination_with(&book, &book, &c.options(), &Out::Replace))
             .unwrap();
         assert!(
             epublift::read_metadata(&book)
@@ -461,12 +456,12 @@ mod tests {
         let opts = kobo_options(false);
         let (pv, tmp) = preview_with(&book, &opts, Gate::Valid).unwrap();
         assert!(pv.after > 0);
-        let dest = destination_with(&book, &opts, &Out::Copy(None));
+        let dest = destination_with(&book, &book, &opts, &Out::Copy(Naming::default(), None));
         assert_eq!(dest, d.join("old_v3.3.kepub.epub"));
         tmp.save(&dest).unwrap();
         // Taken: the number goes before `.kepub.epub`, which Kobo needs.
         assert_eq!(
-            destination_with(&book, &opts, &Out::Copy(None)),
+            destination_with(&book, &book, &opts, &Out::Copy(Naming::default(), None)),
             d.join("old_v3.3-2.kepub.epub")
         );
         let opf = epublift::read_opf_text(&dest).unwrap();

@@ -1637,7 +1637,10 @@ async fn meta_write(
         isbn: nonempty(&fields, "isbn"),
         // Not in this form yet: the book's own are kept.
         translators: None,
+        editors: None,
+        illustrators: None,
         author_sort: None,
+        remove: Vec::new(),
         unique_identifier: match (
             nonempty(&fields, "unique_identifier"),
             field_on(&fields, "new_unique_identifier"),

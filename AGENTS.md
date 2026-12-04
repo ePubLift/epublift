@@ -150,7 +150,7 @@ the system.
   the screens. Each mode's work without UI has its file: `repair.rs`,
   `optimize.rs` (Optimize and eReader), `archive.rs` (the only file that
   touches `.eparc`), `update.rs` (with `update_ui.rs` for its screens);
-  `temp.rs` holds results waiting for Save.
+  `temp.rs` holds results waiting for Save, `naming.rs` the names new books get.
 - The UI speaks the web app's 13 languages: one Fluent file per language in
   `locales/` (`en.ftl` is the source; a test holds every file to its ids, so
   there is no English fallback). It follows the system language unless

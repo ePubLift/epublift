@@ -1,6 +1,7 @@
 //! The GUI's engine side, free of any UI type: scan, validate on a worker
 //! pool, metadata + cover, the reference palette and the bead-blasted grain.
 
+use crate::naming::{self, Naming};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -446,11 +447,15 @@ pub struct MetaForm {
     pub epub_version: String,
     pub size: u64,
     pub title: String,
+    /// EPUB 3 only: EPUB 2 has no subtitle field.
+    pub subtitle: String,
     pub author: String,
     /// The first author's sort name (`file-as`): "Surname, Name".
     pub sort_as: String,
     /// The translators, "; "-separated like the authors.
     pub translators: String,
+    pub editors: String,
+    pub illustrators: String,
     pub language: String,
     pub date: String,
     pub publisher: String,
@@ -458,6 +463,9 @@ pub struct MetaForm {
     pub series: String,
     pub series_pos: String,
     pub isbn: String,
+    /// The ISBN shown is also the package's unique identifier, or the only
+    /// identifier it has: it can be replaced but not emptied.
+    pub isbn_required: bool,
     /// The package's unique identifier; empty when the book names none.
     pub identifier: String,
     /// Every non-empty `dc:identifier` (value, scheme): the unique one's
@@ -478,6 +486,11 @@ pub struct MetaForm {
 }
 
 impl MetaForm {
+    /// Whether the book can hold a subtitle (EPUB 3).
+    pub fn has_subtitle_field(&self) -> bool {
+        self.epub_version.trim_start().starts_with('3')
+    }
+
     pub fn missing(&self) -> usize {
         [
             &self.title,
@@ -501,15 +514,18 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
             .is_some_and(epublift::meta::is_translator_role)
     };
     let author = m.creators.iter().find(|c| !is_trl(c));
-    let isbn = m
-        .identifiers
-        .iter()
-        .find(|i| {
+    // The ISBN shown: one that is not the unique identifier if there is one,
+    // as that is the one Save can replace or remove.
+    let isbns = || {
+        m.identifiers.iter().filter(|i| {
             i.scheme
                 .as_deref()
                 .is_some_and(|s| s.eq_ignore_ascii_case("isbn"))
                 || i.value.to_ascii_lowercase().starts_with("urn:isbn:")
         })
+    };
+    let isbn_id = isbns().find(|i| !i.unique).or_else(|| isbns().next());
+    let isbn = isbn_id
         .map(|i| i.value.trim_start_matches("urn:isbn:").to_string())
         .unwrap_or_default();
     let identifier = m
@@ -546,11 +562,8 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
             .unwrap_or_default(),
         epub_version: m.epub_version.clone().unwrap_or_default(),
         size: std::fs::metadata(path).map(|x| x.len()).unwrap_or(0),
-        title: m
-            .titles
-            .first()
-            .map(|t| t.value.clone())
-            .unwrap_or_default(),
+        title: m.main_title().unwrap_or_default().to_string(),
+        subtitle: m.subtitle().unwrap_or_default().to_string(),
         // Every creator, so saving the field never drops a co-author.
         author: m
             .creators
@@ -561,6 +574,8 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
             .join("; "),
         sort_as: author.and_then(|a| a.file_as.clone()).unwrap_or_default(),
         translators: m.translators().join("; "),
+        editors: m.editors().join("; "),
+        illustrators: m.illustrators().join("; "),
         language: m.languages.first().cloned().unwrap_or_default(),
         date: m.date.clone().unwrap_or_default(),
         publisher: m.publisher.clone().unwrap_or_default(),
@@ -577,6 +592,11 @@ pub fn read_form(path: &Path) -> Result<MetaForm, String> {
             .map(|p| p.trim().strip_suffix(".0").unwrap_or(p.trim()).to_string())
             .unwrap_or_default(),
         isbn,
+        isbn_required: isbn_id.is_some_and(|s| {
+            let digits = |v: &str| v.trim_start_matches("urn:isbn:").replace(['-', ' '], "");
+            m.identifiers.len() == 1
+                || isbns().any(|i| i.unique && digits(&i.value) == digits(&s.value))
+        }),
         identifier,
         identifiers,
         uid: UidChoice::Keep,
@@ -609,6 +629,10 @@ pub enum UidChoice {
 pub enum SaveError {
     /// No field differs from the book and no new cover.
     Nothing,
+    /// An emptied field EPUB requires (its label key): title or language.
+    Required(&'static str),
+    /// The emptied ISBN is also the unique identifier.
+    IsbnIsIdentifier,
     /// The ISBN field holds something that is not an ISBN-10 or ISBN-13.
     BadIsbn,
     /// A series number that is not a number (`4`, `2.5`, `1-6`), or a number
@@ -639,8 +663,37 @@ fn list(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// The fields `now` empties (their label keys): Save takes them out of the
+/// book, and the form says so before.
+pub fn emptied(orig: &MetaForm, now: &MetaForm) -> Vec<&'static str> {
+    let gone = |a: &str, b: &str| !a.trim().is_empty() && b.trim().is_empty();
+    [
+        ("f-title", &orig.title, &now.title),
+        ("f-subtitle", &orig.subtitle, &now.subtitle),
+        ("f-series", &orig.series, &now.series),
+        ("f-author", &orig.author, &now.author),
+        ("f-sort-as", &orig.sort_as, &now.sort_as),
+        ("f-translator", &orig.translators, &now.translators),
+        ("f-editor", &orig.editors, &now.editors),
+        ("f-illustrator", &orig.illustrators, &now.illustrators),
+        ("f-publisher", &orig.publisher, &now.publisher),
+        ("f-language", &orig.language, &now.language),
+        ("f-published", &orig.date, &now.date),
+        ("f-isbn", &orig.isbn, &now.isbn),
+        ("f-subjects", &orig.subjects, &now.subjects),
+        ("f-description", &orig.description, &now.description),
+    ]
+    .into_iter()
+    // The sort name goes with its author.
+    .filter(|(k, _, _)| *k != "f-sort-as" || !now.author.trim().is_empty())
+    .filter(|(_, a, b)| gone(a, b))
+    .map(|(k, _, _)| k)
+    .collect()
+}
+
 /// The fields of `now` that differ from `orig`, as a library update. An emptied
-/// field is left as it is in the book: clearing is not a save.
+/// field is taken out of the book, except the title and the language, which
+/// EPUB requires.
 pub fn update_from(
     orig: &MetaForm,
     now: &MetaForm,
@@ -649,14 +702,36 @@ pub fn update_from(
         let b = b.trim();
         (a.trim() != b && !b.is_empty()).then(|| b.to_string())
     };
+    // An empty list takes the field out.
     let changed_list = |a: &str, b: &str| {
         let (a, b) = (list(a), list(b));
-        (a != b && !b.is_empty()).then_some(b)
+        (a != b).then_some(b)
     };
+    let mut remove = vec![];
+    for key in emptied(orig, now) {
+        use epublift::meta::Field;
+        remove.push(match key {
+            "f-title" | "f-language" => return Err(SaveError::Required(key)),
+            "f-isbn" if orig.isbn_required => return Err(SaveError::IsbnIsIdentifier),
+            "f-subtitle" => Field::Subtitle,
+            "f-sort-as" => Field::AuthorSort,
+            "f-publisher" => Field::Publisher,
+            "f-published" => Field::Date,
+            "f-description" => Field::Description,
+            "f-series" => Field::Series,
+            "f-isbn" => Field::Isbn(orig.isbn.clone()),
+            _ => continue, // the lists: written empty
+        });
+    }
     let isbn = match changed(&orig.isbn, &now.isbn) {
         Some(v) if epublift::unique_id::isbn13(&v).is_none() => return Err(SaveError::BadIsbn),
         other => other,
     };
+    // A new ISBN takes the old one's place (the library leaves the unique
+    // identifier as it is).
+    if isbn.is_some() && !orig.isbn.trim().is_empty() {
+        remove.push(epublift::meta::Field::Isbn(orig.isbn.clone()));
+    }
     // The series is written whole: its name, and the number when given.
     let (name, pos) = (now.series.trim(), now.series_pos.trim());
     let series_changed = name != orig.series.trim() || pos != orig.series_pos.trim();
@@ -670,7 +745,7 @@ pub fn update_from(
     } else if !pos.is_empty() && (name.is_empty() || !number_ok(pos)) {
         return Err(SaveError::BadSeries);
     } else if name.is_empty() {
-        None // emptied: left as it is in the book
+        None // emptied: in `remove`
     } else {
         Some(epublift::meta::Series {
             name: name.to_string(),
@@ -679,8 +754,11 @@ pub fn update_from(
     };
     Ok(epublift::meta::MetadataUpdate {
         title: changed(&orig.title, &now.title),
+        subtitle: changed(&orig.subtitle, &now.subtitle),
         authors: changed_list(&orig.author, &now.author),
         translators: changed_list(&orig.translators, &now.translators),
+        editors: changed_list(&orig.editors, &now.editors),
+        illustrators: changed_list(&orig.illustrators, &now.illustrators),
         author_sort: changed(&orig.sort_as, &now.sort_as),
         language: changed(&orig.language, &now.language),
         publisher: changed(&orig.publisher, &now.publisher),
@@ -699,7 +777,7 @@ pub fn update_from(
         },
         isbn,
         series,
-        ..Default::default()
+        remove,
     })
 }
 
@@ -708,26 +786,6 @@ pub fn update_from(
 /// a random v4 will be made at save.
 pub fn new_uid_preview(form: &MetaForm) -> Option<String> {
     epublift::unique_id::isbn13(&form.isbn).map(|d| epublift::unique_id::new_value(Some(&d)))
-}
-
-/// A free output path: `<name>_meta.epub` in `dir` (default: next to the
-/// book), then `<name>_meta-2.epub`, … Never the input, never an existing file.
-pub fn output_for(input: &Path, dir: Option<&Path>) -> PathBuf {
-    let dir = dir
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default());
-    let stem = epublift::output_stem(input, false);
-    (1..)
-        .map(|n| {
-            let name = if n == 1 {
-                format!("{stem}_meta.epub")
-            } else {
-                format!("{stem}_meta-{n}.epub")
-            };
-            dir.join(name)
-        })
-        .find(|p| !p.exists() && p != input)
-        .expect("a free name")
 }
 
 fn error_count(p: &Path) -> usize {
@@ -740,7 +798,7 @@ fn error_count(p: &Path) -> usize {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SaveTo<'a> {
     /// A new book beside the input (or in the folder): `<stem>_meta.epub`.
-    Copy(Option<&'a Path>),
+    Copy(Naming, Option<&'a Path>),
     /// Over the input itself: the original, or the copy this session made.
     Replace,
 }
@@ -766,7 +824,10 @@ pub fn save_form(
         return Err(SaveError::Nothing);
     }
     let out = match to {
-        SaveTo::Copy(dir) => output_for(input, dir),
+        SaveTo::Copy(naming, dir) => {
+            let stem = naming.stem_of(input, &now.title, &now.author, &now.isbn);
+            naming::free(input, dir, &format!("{stem}_meta"), ".epub")
+        }
         SaveTo::Replace => temp_for(input),
     };
     let before = error_count(input);
@@ -782,7 +843,7 @@ pub fn save_form(
         return Err(SaveError::Worse { before, after });
     }
     let path = match to {
-        SaveTo::Copy(_) => out,
+        SaveTo::Copy(..) => out,
         SaveTo::Replace => {
             if let Err(e) = std::fs::rename(&out, input) {
                 let _ = std::fs::remove_file(&out);
@@ -999,7 +1060,16 @@ pub fn sort_name_for(name: &str) -> String {
 
 /// Decode an encoded image to straight RGBA8 (for frameworks that want pixels).
 pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
-    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let img = image::load_from_memory(bytes)
+        .ok()
+        .or_else(|| {
+            // `image` is built for JPEG and PNG: WebP and JPEG XL covers (as
+            // Optimize writes them) come through imagoverto.
+            let png = imagoverto::Options::new(imagoverto::Format::Png);
+            let png = imagoverto::convert(bytes, &png).ok()?.bytes;
+            image::load_from_memory(&png).ok()
+        })?
+        .to_rgba8();
     Some((img.width(), img.height(), img.into_raw()))
 }
 
@@ -1355,7 +1425,14 @@ mod tests {
         let mut now = orig.clone();
         now.title = "Tiny Book, Revised".into();
         now.isbn = "978-0-306-40615-7".into();
-        let saved = save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap();
+        let saved = save_form(
+            &book,
+            &orig,
+            &now,
+            None,
+            SaveTo::Copy(Naming::default(), None),
+        )
+        .unwrap();
         assert_eq!(saved.path, d.join("tiny_meta.epub"));
         assert_eq!(std::fs::read(&book).unwrap(), orig_bytes, "input untouched");
         let back = read_form(&saved.path).unwrap();
@@ -1370,7 +1447,14 @@ mod tests {
         assert_eq!(validate_one(0, &book, None).missing, ["f-isbn"]);
         assert!(validate_one(0, &saved.path, None).missing.is_empty());
         // A second save does not overwrite the first.
-        let again = save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap();
+        let again = save_form(
+            &book,
+            &orig,
+            &now,
+            None,
+            SaveTo::Copy(Naming::default(), None),
+        )
+        .unwrap();
         assert_eq!(again.path, d.join("tiny_meta-2.epub"));
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -1386,7 +1470,14 @@ mod tests {
         now.isbn = "978-0-306-40615-7".into();
         now.uid = UidChoice::New;
         let want = new_uid_preview(&now).unwrap();
-        let saved = save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap();
+        let saved = save_form(
+            &book,
+            &orig,
+            &now,
+            None,
+            SaveTo::Copy(Naming::default(), None),
+        )
+        .unwrap();
         let back = read_form(&saved.path).unwrap();
         assert_eq!(back.identifier, want);
         assert!(
@@ -1396,13 +1487,27 @@ mod tests {
         // Back to the old one: an existing identifier.
         let mut again = back.clone();
         again.uid = UidChoice::Existing("urn:uuid:1".into());
-        let s2 = save_form(&saved.path, &back, &again, None, SaveTo::Copy(None)).unwrap();
+        let s2 = save_form(
+            &saved.path,
+            &back,
+            &again,
+            None,
+            SaveTo::Copy(Naming::default(), None),
+        )
+        .unwrap();
         assert_eq!(read_form(&s2.path).unwrap().identifier, "urn:uuid:1");
         // Choosing the current one is no change.
         let mut same = orig.clone();
         same.uid = UidChoice::Existing("urn:uuid:1".into());
         assert_eq!(
-            save_form(&book, &orig, &same, None, SaveTo::Copy(None)).unwrap_err(),
+            save_form(
+                &book,
+                &orig,
+                &same,
+                None,
+                SaveTo::Copy(Naming::default(), None)
+            )
+            .unwrap_err(),
             SaveError::Nothing
         );
         std::fs::remove_dir_all(&d).unwrap();
@@ -1414,18 +1519,40 @@ mod tests {
         let book = tiny_epub(&d);
         let orig = read_form(&book).unwrap();
         assert_eq!(
-            save_form(&book, &orig, &orig, None, SaveTo::Copy(None)).unwrap_err(),
+            save_form(
+                &book,
+                &orig,
+                &orig,
+                None,
+                SaveTo::Copy(Naming::default(), None)
+            )
+            .unwrap_err(),
             SaveError::Nothing
         );
         let mut now = orig.clone();
-        now.title = String::new(); // emptied: not a change
+        now.title = String::new(); // EPUB requires a title
         assert_eq!(
-            save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap_err(),
-            SaveError::Nothing
+            save_form(
+                &book,
+                &orig,
+                &now,
+                None,
+                SaveTo::Copy(Naming::default(), None)
+            )
+            .unwrap_err(),
+            SaveError::Required("f-title")
         );
+        now.title = orig.title.clone();
         now.isbn = "12345".into();
         assert_eq!(
-            save_form(&book, &orig, &now, None, SaveTo::Copy(None)).unwrap_err(),
+            save_form(
+                &book,
+                &orig,
+                &now,
+                None,
+                SaveTo::Copy(Naming::default(), None)
+            )
+            .unwrap_err(),
             SaveError::BadIsbn
         );
         assert!(!d.join("tiny_meta.epub").exists());
@@ -1470,7 +1597,7 @@ mod tests {
             &orig,
             &orig,
             Some(b"not an image"),
-            SaveTo::Copy(None),
+            SaveTo::Copy(Naming::default(), None),
         );
         assert!(matches!(r, Err(SaveError::BadCover(_))));
         std::fs::remove_dir_all(&d).unwrap();
@@ -1603,11 +1730,258 @@ mod tests {
             update_from(&MetaForm::default(), &none).unwrap_err(),
             SaveError::BadSeries
         );
-        // Emptied: not a change.
-        let mut emptied = orig.clone();
-        emptied.series.clear();
-        emptied.series_pos.clear();
-        assert!(update_from(&orig, &emptied).unwrap().series.is_none());
+        // Emptied: taken out of the book.
+        let mut gone = orig.clone();
+        gone.series.clear();
+        gone.series_pos.clear();
+        let u = update_from(&orig, &gone).unwrap();
+        assert!(u.series.is_none());
+        assert_eq!(u.remove, [epublift::meta::Field::Series]);
+        // A number without its series is still a mistake.
+        gone.series_pos = "4".into();
+        assert_eq!(update_from(&orig, &gone).unwrap_err(), SaveError::BadSeries);
+    }
+
+    #[test]
+    fn emptied_fields_leave_the_book_and_the_rest_stays() {
+        let d = tmp("emptied");
+        let book = tiny_epub(&d);
+        let orig = read_form(&book).unwrap();
+        let mut full = orig.clone();
+        full.subtitle = "A Subtitle".into();
+        full.author = "Ada Author".into();
+        full.sort_as = "Author, Ada".into();
+        full.translators = "Tr One; Tr Two".into();
+        full.editors = "Ed One".into();
+        full.illustrators = "Il One".into();
+        full.publisher = "House".into();
+        full.date = "2020-01-02".into();
+        full.series = "Set".into();
+        full.series_pos = "2".into();
+        full.isbn = "9789751026569".into();
+        full.subjects = "a; b".into();
+        full.description = "Text".into();
+        let a = save_form(
+            &book,
+            &orig,
+            &full,
+            None,
+            SaveTo::Copy(Naming::default(), None),
+        )
+        .unwrap();
+        let read = read_form(&a.path).unwrap();
+        assert!(emptied(&full, &read).is_empty());
+        assert_eq!(read.subtitle, "A Subtitle");
+        assert_eq!(
+            (read.editors.as_str(), read.illustrators.as_str()),
+            ("Ed One", "Il One")
+        );
+        // One ISBN replaces the other.
+        let mut now = read.clone();
+        now.isbn = "9780140328721".into();
+        save_form(&a.path, &read, &now, None, SaveTo::Replace).unwrap();
+        let read = read_form(&a.path).unwrap();
+        assert_eq!(read.isbn, "9780140328721");
+        assert!(
+            !read
+                .identifiers
+                .iter()
+                .any(|(v, _)| v.contains("9789751026569"))
+        );
+        // Everything that may go, goes; the required fields stay.
+        let now = MetaForm {
+            title: read.title.clone(),
+            language: read.language.clone(),
+            ..Default::default()
+        };
+        assert_eq!(emptied(&read, &now).len(), 11);
+        save_form(&a.path, &read, &now, None, SaveTo::Replace).unwrap();
+        let end = read_form(&a.path).unwrap();
+        assert_eq!((&end.title, &end.language), (&orig.title, &orig.language));
+        assert_eq!(end.identifier, orig.identifier);
+        for (k, v) in [
+            ("subtitle", &end.subtitle),
+            ("author", &end.author),
+            ("sort_as", &end.sort_as),
+            ("translators", &end.translators),
+            ("editors", &end.editors),
+            ("illustrators", &end.illustrators),
+            ("publisher", &end.publisher),
+            ("date", &end.date),
+            ("series", &end.series),
+            ("isbn", &end.isbn),
+            ("subjects", &end.subjects),
+            ("description", &end.description),
+        ] {
+            assert_eq!(v, "", "{k}");
+        }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_webp_cover_is_shown() {
+        let img =
+            image::RgbImage::from_fn(40, 60, |x, y| image::Rgb([x as u8 * 6, y as u8 * 4, 90]));
+        let mut png = std::io::Cursor::new(vec![]);
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let webp = imagoverto::convert(
+            png.get_ref(),
+            &imagoverto::Options::new(imagoverto::Format::WebP),
+        )
+        .unwrap();
+        let (w, h, px) = decode_rgba(&webp.bytes).unwrap();
+        assert_eq!((w, h, px.len()), (40, 60, 40 * 60 * 4));
+    }
+
+    /// Fill every field, then empty every field, on real books: each save must
+    /// hold and add no error. `EPUBLIFT_SHELF=<dir> cargo test --release -p
+    /// epublift-gui shelf_fill -- --ignored --nocapture` (reads the shelf,
+    /// writes to the temp folder).
+    #[test]
+    #[ignore]
+    fn shelf_fill_and_empty() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let shelf = PathBuf::from(std::env::var_os("EPUBLIFT_SHELF").expect("EPUBLIFT_SHELF"));
+        let books = scan(&shelf);
+        let d = tmp("shelf-fill");
+        let (next, ok, unread) = (
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+        );
+        let bad = std::sync::Mutex::new(vec![]);
+        let one = |n: usize, book: &Path| -> Result<bool, String> {
+            let Ok(orig) = read_form(book) else {
+                return Ok(false);
+            };
+            let mut full = orig.clone();
+            if full.has_subtitle_field() {
+                full.subtitle = "Sub".into();
+            }
+            full.title = format!("{} x", orig.title);
+            full.language = "en".into();
+            full.author = "Ada Author; Bo Writer".into();
+            full.sort_as = "Author, Ada".into();
+            full.translators = "Tr One; Tr Two".into();
+            full.editors = "Ed One".into();
+            full.illustrators = "Il One".into();
+            full.publisher = "House".into();
+            full.date = "2020-01-02".into();
+            (full.series, full.series_pos) = ("Set".into(), "2".into());
+            full.isbn = "9789751026569".into();
+            full.subjects = "a; b".into();
+            full.description = "Text".into();
+            let copy = d.join(format!("{n}.epub"));
+            std::fs::copy(book, &copy).map_err(|e| e.to_string())?;
+            let run = || {
+                save_form(&copy, &orig, &full, None, SaveTo::Replace)
+                    .map_err(|e| format!("fill: {e:?}"))?;
+                let read = read_form(&copy).map_err(|e| format!("read: {e}"))?;
+                for (k, a, b) in [
+                    ("subtitle", &read.subtitle, &full.subtitle),
+                    ("author", &read.author, &full.author),
+                    ("sort", &read.sort_as, &full.sort_as),
+                    ("translators", &read.translators, &full.translators),
+                    ("editors", &read.editors, &full.editors),
+                    ("illustrators", &read.illustrators, &full.illustrators),
+                    ("series", &read.series, &full.series),
+                    ("isbn", &read.isbn.replace('-', ""), &full.isbn),
+                ] {
+                    if a != b {
+                        return Err(format!("fill {k}: {a:?}"));
+                    }
+                }
+                let now = MetaForm {
+                    title: read.title.clone(),
+                    language: read.language.clone(),
+                    isbn: if read.isbn_required {
+                        read.isbn.clone()
+                    } else {
+                        String::new()
+                    },
+                    ..Default::default()
+                };
+                save_form(&copy, &read, &now, None, SaveTo::Replace)
+                    .map_err(|e| format!("empty: {e:?}"))?;
+                let end = read_form(&copy).map_err(|e| format!("read: {e}"))?;
+                // A second ISBN of the book may show once the first is gone.
+                let left: Vec<_> = emptied(&end, &now)
+                    .into_iter()
+                    .filter(|k| *k != "f-isbn" || end.isbn == read.isbn)
+                    .collect();
+                if !left.is_empty() {
+                    return Err(format!("left: {left:?}"));
+                }
+                Ok(true)
+            };
+            let r = run();
+            let _ = std::fs::remove_file(&copy);
+            r
+        };
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        std::thread::scope(|s| {
+            for _ in 0..cores.saturating_sub(2).max(1) {
+                s.spawn(|| {
+                    while let Some((n, b)) = {
+                        let n = next.fetch_add(1, Ordering::Relaxed);
+                        books.get(n).map(|b| (n, b))
+                    } {
+                        match one(n, b) {
+                            Ok(true) => ok.fetch_add(1, Ordering::Relaxed),
+                            Ok(false) => unread.fetch_add(1, Ordering::Relaxed),
+                            Err(e) => {
+                                bad.lock().unwrap().push(format!("{}: {e}", b.display()));
+                                0
+                            }
+                        };
+                    }
+                });
+            }
+        });
+        std::fs::remove_dir_all(&d).unwrap();
+        let bad = bad.into_inner().unwrap();
+        println!(
+            "books {} ok {ok:?} unreadable {unread:?} bad {}",
+            books.len(),
+            bad.len()
+        );
+        for b in &bad {
+            println!("  {b}");
+        }
+        assert!(bad.is_empty());
+    }
+
+    #[test]
+    fn a_copy_is_named_by_what_was_saved() {
+        let d = tmp("named");
+        let book = tiny_epub(&d);
+        let orig = read_form(&book).unwrap();
+        let mut now = orig.clone();
+        now.title = "Işık: Doğudan".into();
+        let by = Naming {
+            by: 1,
+            isbn: false,
+            ascii: true,
+        };
+        let s = save_form(&book, &orig, &now, None, SaveTo::Copy(by, None)).unwrap();
+        assert_eq!(s.path, d.join("Isik_-_Dogudan_-_Ada_Lovelace_meta.epub"));
+        assert!(book.exists());
+        // The next step names it anew: endings do not pile up.
+        assert_eq!(by.stem(&s.path, &s.path), "Isik_-_Dogudan_-_Ada_Lovelace");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn an_isbn_that_is_the_identifier_cannot_be_emptied() {
+        let orig = MetaForm {
+            isbn: "9789751026569".into(),
+            isbn_required: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            update_from(&orig, &MetaForm::default()).unwrap_err(),
+            SaveError::IsbnIsIdentifier
+        );
     }
 
     #[test]

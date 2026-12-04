@@ -15,6 +15,7 @@ mod engine;
 mod i18n;
 mod langtags;
 mod library;
+mod naming;
 mod optimize;
 mod prefs;
 mod repair;
@@ -220,6 +221,9 @@ struct Validate {
     sort: Option<(usize, bool)>,
     /// Title / file search.
     query: String,
+    /// The books the table showed last, in its order (its filter, search and
+    /// sort applied): what Metadata steps through.
+    order: Vec<usize>,
     /// A folder (remembered, rescanned) rather than picked files.
     library: bool,
     /// Rules changed in a large library: every book waits for the user's OK.
@@ -320,6 +324,14 @@ struct App {
     /// The open book is the copy this session's Save made: later saves
     /// update it instead of making another.
     meta_is_copy: bool,
+    /// Every such copy of this session: coming back to one updates it, too.
+    meta_copies: std::collections::HashSet<PathBuf>,
+    /// The books Previous and Next step through: Validate's table as it was
+    /// when a book was opened from it (empty for a book opened by itself),
+    /// and the open book's place in it. A copy Save made takes its
+    /// original's place.
+    meta_list: Vec<PathBuf>,
+    meta_at: usize,
     /// The palette egui's own widgets (menus, text selection) were last set to
     /// (light/dark and body colour: the light themes differ only in colour).
     visuals_for: Option<(bool, engine::Rgba)>,
@@ -383,6 +395,7 @@ impl App {
                 show: 0,
                 sort: None,
                 query: String::new(),
+                order: vec![],
                 library: false,
                 pending_rules: None,
             },
@@ -436,6 +449,9 @@ impl App {
             rep_apply_pending: false,
             meta_saved: None,
             meta_is_copy: false,
+            meta_copies: Default::default(),
+            meta_list: vec![],
+            meta_at: 0,
             visuals_for: None,
             grain: None,
             stats: Stats {
@@ -547,6 +563,25 @@ impl App {
         if let Some(b) = std::env::var_os("SPIKE_REPAIR") {
             app.repair_input = Some(PathBuf::from(b));
         }
+        // SPIKE_META_AT=<i>[,<steps>]: open SPIKE_LIBRARY's book i in Metadata,
+        // then step (measurement).
+        if let Ok(v) = std::env::var("SPIKE_META_AT") {
+            let mut n = v.split(',').map(|x| x.parse::<usize>().unwrap_or(0));
+            if let Some(b) = n.next().and_then(|i| app.v.paths.get(i).cloned()) {
+                app.open_meta_listed(b);
+                for _ in 0..n.next().unwrap_or(0) {
+                    app.step_meta(1);
+                }
+            }
+        }
+        // SPIKE_META_EMPTY=1: empty the series and the publisher (measurement).
+        if std::env::var_os("SPIKE_META_EMPTY").is_some()
+            && let Some(m) = app.meta.as_mut()
+        {
+            m.series.clear();
+            m.series_pos.clear();
+            m.publisher.clear();
+        }
         app.mode = match std::env::var("SPIKE_MODE").as_deref() {
             Ok("metadata") => Mode::Metadata,
             Ok("settings") => Mode::Settings,
@@ -598,6 +633,7 @@ impl App {
         self.v.library = true;
         self.v.folder = Some(dir.clone());
         self.v.paths = plan.paths;
+        self.v.order.clear();
         let find = |p: &Option<PathBuf>, paths: &[PathBuf]| {
             p.as_ref().and_then(|p| paths.iter().position(|x| x == p))
         };
@@ -641,6 +677,7 @@ impl App {
             ..Default::default()
         };
         self.v.selected = None;
+        self.v.order.clear();
     }
 
     /// Check every book from scratch (the Validate key).
@@ -793,8 +830,78 @@ impl App {
         self.new_cover = None;
         self.meta_msg = None;
         self.meta_saved = None;
-        self.meta_is_copy = false;
+        self.meta_is_copy = self.meta_copies.contains(&path);
         self.meta_path = Some(path);
+    }
+
+    /// Whether opening `path` would lose edits not saved yet. They stay, and
+    /// the form says why it did not move.
+    fn holds_edits(&mut self, path: &std::path::Path) -> bool {
+        let held = self.meta_dirty();
+        if held && self.meta_path.as_deref() != Some(path) {
+            self.meta_msg = Some((Lamp::Warn, self.i18n.t("step-unsaved")));
+        }
+        held
+    }
+
+    /// Open a book by itself (Open book…, a drop): no list to step through.
+    fn open_meta_alone(&mut self, path: PathBuf) {
+        if self.holds_edits(&path) {
+            return;
+        }
+        self.meta_list.clear();
+        self.open_meta(path);
+    }
+
+    /// Open a book from Validate's table, and keep the table as the list
+    /// Previous and Next step through.
+    fn open_meta_listed(&mut self, path: PathBuf) {
+        if self.holds_edits(&path) {
+            return;
+        }
+        let shown: Vec<PathBuf> = self
+            .v
+            .order
+            .iter()
+            .filter_map(|&i| self.v.paths.get(i).cloned())
+            .collect();
+        // A selection the filter hides: the whole library.
+        let list = if shown.contains(&path) {
+            shown
+        } else {
+            self.v.paths.clone()
+        };
+        match list.iter().position(|p| *p == path) {
+            Some(at) => {
+                self.meta_at = at;
+                self.meta_list = list;
+            }
+            None => self.meta_list.clear(),
+        }
+        self.meta_pick = Some(path.clone());
+        self.open_meta(path);
+    }
+
+    /// Previous (-1) or next (1) book of the list. Edits not saved yet stay:
+    /// the form says so and does not move.
+    fn step_meta(&mut self, d: isize) {
+        let Some((at, path)) = self
+            .meta_at
+            .checked_add_signed(d)
+            .and_then(|at| Some((at, self.meta_list.get(at)?.clone())))
+        else {
+            return;
+        };
+        if self.holds_edits(&path) {
+            return;
+        }
+        self.meta_at = at;
+        // Validate follows, so going back there shows this book.
+        if let Some(sel) = self.v.paths.iter().position(|p| *p == path) {
+            self.v.selected = Some(sel);
+        }
+        self.meta_pick = Some(path.clone());
+        self.open_meta(path);
     }
 
     /// The Metadata form holds edits not saved yet (a field or a new cover).
@@ -822,11 +929,16 @@ impl App {
         let to = if self.s.meta_save == 1 || self.meta_is_copy {
             engine::SaveTo::Replace
         } else {
-            engine::SaveTo::Copy(out_dir.as_deref())
+            engine::SaveTo::Copy(self.s.naming(), out_dir.as_deref())
         };
         let cover = self.new_cover.as_ref().map(|(b, _)| b.as_slice());
-        let msg = match engine::save_form(path, orig, now, cover, to) {
-            Ok(saved) => {
+        let path = path.clone();
+        let over = self.s.meta_save == 1;
+        let msg = match engine::save_form(&path, orig, now, cover, to) {
+            Ok(mut saved) => {
+                if over {
+                    saved.path = self.rename_over(&saved.path);
+                }
                 let file = saved
                     .path
                     .file_name()
@@ -843,14 +955,40 @@ impl App {
                 } else {
                     "save-done"
                 };
-                let copy = self.meta_is_copy || matches!(to, engine::SaveTo::Copy(_));
+                if matches!(to, engine::SaveTo::Copy(..)) {
+                    self.meta_copies.insert(saved.path.clone());
+                    if let Some(p) = self.meta_list.get_mut(self.meta_at) {
+                        *p = saved.path.clone();
+                    }
+                }
                 self.written.push(saved.path.clone());
                 self.open_meta(saved.path.clone());
-                self.meta_is_copy = copy;
                 self.meta_saved = Some(saved.path);
                 (lamp, i.ta(key, &[("file", Arg::S(&file))]))
             }
-            Err(engine::SaveError::Nothing) => (Lamp::Warn, i.t("save-nothing")),
+            Err(engine::SaveError::Nothing) => {
+                // No edit, but the file may still want its new name.
+                let named = if over {
+                    self.rename_over(&path)
+                } else {
+                    path.clone()
+                };
+                if named == path {
+                    (Lamp::Warn, i.t("save-nothing"))
+                } else {
+                    let file = named
+                        .file_name()
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    self.written.push(named);
+                    (Lamp::Ok, i.ta("save-renamed", &[("file", Arg::S(&file))]))
+                }
+            }
+            Err(engine::SaveError::Required(k)) => (
+                Lamp::Err,
+                i.ta("save-required", &[("field", Arg::S(&i.t(k)))]),
+            ),
+            Err(engine::SaveError::IsbnIsIdentifier) => (Lamp::Err, i.t("save-isbn-uid")),
             Err(engine::SaveError::BadIsbn) => (Lamp::Err, i.t("save-bad-isbn")),
             Err(engine::SaveError::BadSeries) => (Lamp::Err, i.t("save-bad-series")),
             Err(engine::SaveError::BadCover(_)) => (Lamp::Err, i.t("save-bad-cover")),
@@ -991,6 +1129,36 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// SPIKE_POINTER=<x>,<y>[,click]: hold the pointer there, and click once
+    /// (measurement).
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let Ok(v) = std::env::var("SPIKE_POINTER") else {
+            return;
+        };
+        let mut n = v.split(',');
+        let mut xy = || n.next().and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0);
+        let pos = pos2(xy(), xy());
+        raw.events.retain(|e| {
+            !matches!(
+                e,
+                egui::Event::PointerMoved(_)
+                    | egui::Event::PointerGone
+                    | egui::Event::PointerButton { .. }
+            )
+        });
+        raw.events.push(egui::Event::PointerMoved(pos));
+        let frame = ctx.cumulative_frame_nr();
+        if v.ends_with(",click") && (frame == 3 || frame == 4) {
+            raw.events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: frame == 3,
+                modifiers: Default::default(),
+            });
+        }
+        ctx.request_repaint();
+    }
+
     fn persist_egui_memory(&self) -> bool {
         false
     }
@@ -1060,7 +1228,7 @@ impl eframe::App for App {
                 .is_some_and(|e| e.eq_ignore_ascii_case("epub"));
         if self.mode == Mode::Metadata && one_epub {
             // Metadata works on one book: it opens here.
-            self.open_meta(dropped[0].clone());
+            self.open_meta_alone(dropped[0].clone());
         } else if self.mode == Mode::Repair && one_epub {
             self.repair_input = Some(dropped[0].clone());
         } else if self.mode == Mode::Optimize && one_epub {
@@ -1374,8 +1542,7 @@ impl App {
                         && !self.meta_dirty()
                         && takes_selection(&pick, self.meta_path.as_ref(), self.meta_pick.as_ref())
                     {
-                        self.meta_pick = Some(pick.clone());
-                        self.open_meta(pick);
+                        self.open_meta_listed(pick);
                     }
                 }
             }
@@ -1700,6 +1867,7 @@ impl App {
                 if rev { o.reverse() } else { o }
             });
         }
+        self.v.order.clone_from(&order);
         let ptext = if self.s.profile > 0 {
             format!(
                 "{} · {}",
@@ -2061,7 +2229,6 @@ impl App {
         );
         if let Some(i) = clicked {
             self.v.selected = Some(i);
-            self.meta = None;
         }
         if let Some(i) = double {
             self.open_report(i);
@@ -2253,8 +2420,7 @@ impl App {
     fn go_to(&mut self, m: Mode, i: usize) {
         let path = self.v.paths[i].clone();
         if m == Mode::Metadata {
-            self.meta_pick = Some(path.clone());
-            self.open_meta(path);
+            self.open_meta_listed(path);
         } else if m == Mode::Optimize {
             self.opt_pick = Some(path.clone());
             self.optimize_input = Some(path);
@@ -2269,6 +2435,56 @@ impl App {
             self.repair_input = Some(path);
         }
         self.mode = m;
+    }
+
+    /// The book at `path` was just written over: give it the name Settings ›
+    /// Output asks for, and tell every mode that holds it. When the system
+    /// refuses, the book stays, saved, under its old name.
+    fn rename_over(&mut self, path: &std::path::Path) -> PathBuf {
+        let to = self.s.naming().over(path);
+        if to == path || std::fs::rename(path, &to).is_err() {
+            return path.to_path_buf();
+        }
+        for p in [
+            &mut self.meta_path,
+            &mut self.meta_pick,
+            &mut self.meta_saved,
+            &mut self.rep.path,
+            &mut self.rep_pick,
+            &mut self.repair_input,
+            &mut self.opt.path,
+            &mut self.opt_pick,
+            &mut self.optimize_input,
+            &mut self.ere.path,
+            &mut self.ere_pick,
+            &mut self.ere_input,
+            &mut self.arc.path,
+            &mut self.arc_pick,
+            &mut self.arc_input,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(&mut self.meta_list)
+        .chain(&mut self.v.paths)
+        {
+            if p == path {
+                p.clone_from(&to);
+            }
+        }
+        for r in self.v.shared.lock().unwrap().results.iter_mut().flatten() {
+            if r.path == path {
+                r.path.clone_from(&to);
+            }
+        }
+        if self.meta_copies.remove(path) {
+            self.meta_copies.insert(to.clone());
+        }
+        if self.meta_path.as_ref() == Some(&to)
+            && let (Some(m), Some(n)) = (&mut self.meta, to.file_name())
+        {
+            m.file_name = n.to_string_lossy().into_owned();
+        }
+        to
     }
 
     /// A book another mode just wrote: when it lies in Validate's library,
@@ -2771,15 +2987,65 @@ impl App {
                 .add_filter("EPUB", &["epub"])
                 .pick_file()
         {
-            self.open_meta(f);
+            self.open_meta_alone(f);
         }
-        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(orr.left() - 12.0, y + 36.0));
+        // Previous and Next, for a book that came from Validate's table.
+        let mut bar_right = orr.left() - 12.0;
+        let n_list = self.meta_list.len();
+        if n_list > 1 {
+            let mut step = 0;
+            for (d, id, label, tip) in [
+                (1, "meta-next", "›", "next-book"),
+                (-1, "meta-prev", "‹", "prev-book"),
+            ] {
+                let kr = Rect::from_min_size(pos2(bar_right - 36.0, y), vec2(36.0, 36.0));
+                // At the list's end the key is down: nothing further.
+                let end = if d > 0 {
+                    self.meta_at + 1 >= n_list
+                } else {
+                    self.meta_at == 0
+                };
+                let resp = key(
+                    ui,
+                    cx,
+                    kr,
+                    id,
+                    label,
+                    KeyKind::Plain,
+                    end,
+                    Lead::None,
+                    false,
+                )
+                .on_hover_text(cx.t(tip));
+                if resp.clicked() && !end {
+                    step = d;
+                }
+                bar_right = kr.left() - if d > 0 { 6.0 } else { 12.0 };
+            }
+            if step != 0 {
+                self.step_meta(step);
+            }
+        }
+        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(bar_right, y + 36.0));
         well(&painter, p, wr, 6.0, c(p.well));
         draw::file_icon(
             &painter,
             Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
             c(p.ink),
         );
+        let count_left = if n_list > 1 {
+            painter
+                .text(
+                    pos2(wr.right() - 14.0, wr.center().y),
+                    Align2::RIGHT_CENTER,
+                    format!("{} / {n_list}", self.meta_at + 1),
+                    cx.f(12.0, Weight::Medium),
+                    c(p.muted),
+                )
+                .left()
+        } else {
+            wr.right()
+        };
         if self.cover_tex.is_none()
             && let Some(m) = &self.meta
             && let Some(bytes) = self.new_cover.as_ref().map(|(b, _)| b).or(m.cover.as_ref())
@@ -2807,23 +3073,30 @@ impl App {
             self.meta_start(ui, cx, main, y + 36.0 + 16.0);
             return;
         };
+        // A long file name gives way to the version, the size and the place.
+        let info = cx.ta(
+            "meta-file",
+            &[
+                ("version", Arg::S(&m.epub_version)),
+                ("mb", Arg::S(&cx.i.dec(m.size as f64 / 1e6, 2))),
+            ],
+        );
+        let info_w = draw::text_width(ui, &info, cx.f(12.0, Weight::Regular));
+        let name_max = (count_left - 14.0 - info_w - 6.0 - wr.left() - 36.0).max(40.0);
+        let name = middle_cut(&m.file_name, name_max, |t| {
+            draw::text_width(ui, t, cx.f(12.0, Weight::Regular))
+        });
         let fr = painter.text(
             pos2(wr.left() + 36.0, wr.center().y),
             Align2::LEFT_CENTER,
-            &m.file_name,
+            name,
             cx.f(12.0, Weight::Regular),
             c(p.ink),
         );
         painter.text(
             pos2(fr.right() + 6.0, wr.center().y),
             Align2::LEFT_CENTER,
-            cx.ta(
-                "meta-file",
-                &[
-                    ("version", Arg::S(&m.epub_version)),
-                    ("mb", Arg::S(&cx.i.dec(m.size as f64 / 1e6, 2))),
-                ],
-            ),
+            info,
             cx.f(12.0, Weight::Regular),
             c(p.muted),
         );
@@ -2889,15 +3162,23 @@ impl App {
         // The ISBN label may carry a lamp: 14 px more.
         let lw1 = lab_w(&[
             "f-title",
+            "f-subtitle",
             "f-author",
             "f-translator",
+            "f-illustrator",
             "f-language",
-            "f-publisher",
             "f-subjects",
             "f-description",
         ])
         .max(caps_w(ui, cx, &cx.t("f-isbn")) + 14.0);
-        let lw2 = lab_w(&["f-sort-as", "f-published", "f-identifier", "f-series"]);
+        let lw2 = lab_w(&[
+            "f-series",
+            "f-sort-as",
+            "f-editor",
+            "f-publisher",
+            "f-published",
+            "f-identifier",
+        ]);
         let gap = 16.0;
         let inner = frm.shrink(20.0);
         let half = (inner.width() - lw1 - lw2 - 3.0 * gap) / 2.0;
@@ -2906,7 +3187,7 @@ impl App {
         let x_l2 = x_i1 + half + gap;
         let x_i2 = x_l2 + lw2 + gap;
         let mut yy = inner.top();
-        let row = 34.0;
+        let (row, pitch) = meta_rows(inner.height());
         let missing_isbn = m.isbn.trim().is_empty();
         let uid_menu_open = self.uid_open.is_some();
         let mut toggle_uid = false;
@@ -2914,9 +3195,14 @@ impl App {
         let mut toggle_blang = false;
         let date_menu_open = self.date_open.is_some();
         let mut toggle_date = false;
+        // Returns whether its × emptied it.
         let input =
             |ui: &mut egui::Ui, r: Rect, s: &mut String, id: &str, mono: bool, multi: bool| {
                 let painter = ui.painter().clone();
+                // A × at the right while the pointer is on a filled field
+                // (not the title's: EPUB requires one).
+                let can_clear = id != "title" && !s.is_empty() && ui.rect_contains_pointer(r);
+                let clear_w = if can_clear && !multi { 16.0 } else { 0.0 };
                 well(&painter, p, r, 6.0, c(p.field));
                 painter.rect_stroke(r, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
                 let f = if mono {
@@ -2936,11 +3222,14 @@ impl App {
                     .frame(egui::Frame::NONE)
                     .font(f)
                     .text_color(if editable { c(p.ink) } else { c(p.muted) })
-                    .desired_width(r.width() - 20.0);
+                    .desired_width(r.width() - 20.0 - clear_w);
                 let inner = if multi {
                     r.shrink2(vec2(10.0, 8.0))
                 } else {
-                    Rect::from_center_size(r.center(), vec2(r.width() - 20.0, 18.0 * cx.scale))
+                    let mut i =
+                        Rect::from_center_size(r.center(), vec2(r.width() - 20.0, 18.0 * cx.scale));
+                    i.max.x -= clear_w;
+                    i
                 };
                 let layout = if multi {
                     egui::Layout::top_down(egui::Align::Min)
@@ -2966,6 +3255,33 @@ impl App {
                         }
                     },
                 );
+                if !can_clear {
+                    return false;
+                }
+                let k = Rect::from_center_size(
+                    pos2(
+                        r.right() - 13.0,
+                        if multi { r.top() + 15.0 } else { r.center().y },
+                    ),
+                    vec2(20.0, 20.0),
+                );
+                let resp = ui
+                    .interact(k, ui.scope_id().with((id, "clear")), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(cx.t("date-clear"));
+                if multi {
+                    // Over the text: on the field's own colour.
+                    painter.rect_filled(k, 4, c(p.field));
+                }
+                let ink = if resp.hovered() { c(p.ink) } else { c(p.muted) };
+                let (m, a) = (k.center(), 3.5);
+                for d in [vec2(a, a), vec2(a, -a)] {
+                    painter.line_segment([m - d, m + d], Stroke::new(1.5, ink));
+                }
+                if resp.clicked() {
+                    s.clear();
+                }
+                resp.clicked()
             };
         let lab = |ui: &egui::Ui, x: f32, y: f32, id: &str| {
             caps(
@@ -2985,7 +3301,61 @@ impl App {
             false,
             false,
         );
-        yy += row + 12.0;
+        yy += pitch;
+        lab(ui, x_l1, yy, "f-subtitle");
+        let sub_r = Rect::from_min_size(pos2(x_i1, yy), vec2(half, row));
+        if m.has_subtitle_field() {
+            input(ui, sub_r, &mut m.subtitle, "subtitle", false, false);
+        } else {
+            // EPUB 2 has no subtitle: an outline that says so.
+            painter.rect_stroke(
+                sub_r,
+                6,
+                Stroke::new(1.0, c(p.key_edge)),
+                StrokeKind::Inside,
+            );
+            draw::text_clip(
+                &painter,
+                pos2(sub_r.left() + 10.0, sub_r.center().y),
+                &cx.t("subtitle-epub3"),
+                cx.f(12.0, Weight::Regular),
+                c(p.muted),
+                sub_r.width() - 20.0,
+            );
+        }
+        // Series and the book's number in it ("#" before the number).
+        lab(ui, x_l2, yy, "f-series");
+        let pos_w = 56f32.min((inner.right() - x_i2 - 22.0) * 0.4);
+        let series_gone = input(
+            ui,
+            Rect::from_min_size(
+                pos2(x_i2, yy),
+                vec2(inner.right() - x_i2 - pos_w - 22.0, row),
+            ),
+            &mut m.series,
+            "series",
+            false,
+            false,
+        );
+        if series_gone {
+            m.series_pos.clear(); // a number means nothing without its series
+        }
+        painter.text(
+            pos2(inner.right() - pos_w - 11.0, yy + row / 2.0),
+            Align2::CENTER_CENTER,
+            "#",
+            cx.f(12.0, Weight::Regular),
+            c(p.muted),
+        );
+        input(
+            ui,
+            Rect::from_min_size(pos2(inner.right() - pos_w, yy), vec2(pos_w, row)),
+            &mut m.series_pos,
+            "seriespos",
+            false,
+            false,
+        );
+        yy += pitch;
         lab(ui, x_l1, yy, "f-author");
         input(
             ui,
@@ -3021,17 +3391,45 @@ impl App {
         if m.sort_as != sort_before {
             self.sort_edited = true;
         }
-        yy += row + 12.0;
+        yy += pitch;
         lab(ui, x_l1, yy, "f-translator");
         input(
             ui,
-            Rect::from_min_size(pos2(x_i1, yy), vec2(inner.right() - x_i1, row)),
+            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
             &mut m.translators,
             "translators",
             false,
             false,
         );
-        yy += row + 12.0;
+        lab(ui, x_l2, yy, "f-editor");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
+            &mut m.editors,
+            "editors",
+            false,
+            false,
+        );
+        yy += pitch;
+        lab(ui, x_l1, yy, "f-illustrator");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
+            &mut m.illustrators,
+            "illustrators",
+            false,
+            false,
+        );
+        lab(ui, x_l2, yy, "f-publisher");
+        input(
+            ui,
+            Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row)),
+            &mut m.publisher,
+            "pub",
+            false,
+            false,
+        );
+        yy += pitch;
         // The book's language: a key opening the list of tags (see
         // `langtags`); a value the list does not know is shown as it is.
         lab(ui, x_l1, yy, "f-language");
@@ -3130,46 +3528,7 @@ impl App {
             c(p.muted),
         );
         let date_anchor = dr;
-        yy += row + 12.0;
-        lab(ui, x_l1, yy, "f-publisher");
-        input(
-            ui,
-            Rect::from_min_size(pos2(x_i1, yy), vec2(half, row)),
-            &mut m.publisher,
-            "pub",
-            false,
-            false,
-        );
-        // Series and the book's number in it ("#" before the number).
-        lab(ui, x_l2, yy, "f-series");
-        let pos_w = 56.0;
-        input(
-            ui,
-            Rect::from_min_size(
-                pos2(x_i2, yy),
-                vec2(inner.right() - x_i2 - pos_w - 22.0, row),
-            ),
-            &mut m.series,
-            "series",
-            false,
-            false,
-        );
-        painter.text(
-            pos2(inner.right() - pos_w - 11.0, yy + row / 2.0),
-            Align2::CENTER_CENTER,
-            "#",
-            cx.f(12.0, Weight::Regular),
-            c(p.muted),
-        );
-        input(
-            ui,
-            Rect::from_min_size(pos2(inner.right() - pos_w, yy), vec2(pos_w, row)),
-            &mut m.series_pos,
-            "seriespos",
-            false,
-            false,
-        );
-        yy += row + 12.0;
+        yy += pitch;
         let lx = if missing_isbn {
             lamp(&painter, pos2(x_l1 + 4.0, yy + row / 2.0), 8.0, c(p.warn));
             x_l1 + 14.0
@@ -3240,7 +3599,7 @@ impl App {
             c(p.muted),
         );
         let uid_anchor = ur;
-        yy += row + 12.0;
+        yy += pitch;
         lab(ui, x_l1, yy, "f-subjects");
         input(
             ui,
@@ -3250,7 +3609,7 @@ impl App {
             false,
             false,
         );
-        yy += row + 12.0;
+        yy += pitch;
         caps(
             ui,
             cx,
@@ -3286,6 +3645,21 @@ impl App {
         // Bottom row.
         let by = main.bottom() - 36.0;
         let missing = m.missing();
+        // Written over, the file may get a new name, too.
+        let renames = self
+            .meta_path
+            .as_ref()
+            .filter(|_| self.s.meta_save == 1)
+            .and_then(|b| {
+                let to = self.s.naming().over_of(b, &m.title, &m.author, &m.isbn);
+                (to != *b).then(|| to.file_name().map(|f| f.to_string_lossy().into_owned()))?
+            });
+        // Emptied fields: what Save would take out, or may not.
+        let gone = self
+            .meta_orig
+            .as_ref()
+            .map(|o| engine::emptied(o, m))
+            .unwrap_or_default();
         // Named after the catalogue asked first.
         let lf = if !self.s.open_library && self.google_books() {
             cx.t("fill-gaps-google")
@@ -3309,6 +3683,27 @@ impl App {
             && !filling;
         // The last save's outcome, else how many fields are empty.
         let mut tx = main.left() + fw + 12.0;
+        let msg = match msg {
+            None | Some((Lamp::Ok, _)) if !gone.is_empty() => {
+                match gone
+                    .iter()
+                    .find(|k| matches!(**k, "f-title" | "f-language"))
+                {
+                    Some(k) => Some((
+                        Lamp::Err,
+                        cx.ta("save-required", &[("field", Arg::S(&cx.t(k)))]),
+                    )),
+                    None => {
+                        let names: Vec<String> = gone.iter().map(|k| cx.t(k)).collect();
+                        Some((
+                            Lamp::Warn,
+                            cx.ta("save-removes", &[("fields", Arg::S(&names.join(", ")))]),
+                        ))
+                    }
+                }
+            }
+            msg => msg,
+        };
         let line = match &msg {
             Some((kind, text)) => {
                 let col = match kind {
@@ -3323,7 +3718,10 @@ impl App {
             None if self.s.meta_save == 1 => format!(
                 "{} · {}",
                 cx.ta("missing", &[("n", Arg::N(missing as i64))]),
-                cx.t("save-over-note")
+                match &renames {
+                    Some(f) => cx.ta("save-over-name", &[("file", Arg::S(f))]),
+                    None => cx.t("save-over-note"),
+                }
             ),
             None => cx.ta("missing", &[("n", Arg::N(missing as i64))]),
         };
@@ -3385,6 +3783,12 @@ impl App {
             c(p.muted),
             (text_end - tx).max(1.0),
         );
+        // Cut short (a low window, a long list): the whole line on hover.
+        if draw::text_width(ui, &line, cx.f(11.0, Weight::Regular)) > text_end - tx {
+            let r = Rect::from_min_max(pos2(tx, by), pos2(text_end.max(tx + 1.0), by + 36.0));
+            ui.interact(r, ui.scope_id().with("meta-line"), Sense::hover())
+                .on_hover_text(&line);
+        }
         if go_repair {
             self.repair_input = self.meta_saved.clone();
             self.mode = Mode::Repair;
@@ -3480,27 +3884,36 @@ impl App {
         };
         let lw1 = lw(&[
             "f-title",
+            "f-subtitle",
             "f-author",
             "f-translator",
+            "f-illustrator",
             "f-language",
-            "f-publisher",
             "f-isbn",
             "f-subjects",
             "f-description",
         ]);
-        let lw2 = lw(&["f-sort-as", "f-published", "f-series", "f-identifier"]);
+        let lw2 = lw(&[
+            "f-series",
+            "f-sort-as",
+            "f-editor",
+            "f-publisher",
+            "f-published",
+            "f-identifier",
+        ]);
         let gap = 16.0;
         let half = (inner.width() - lw1 - lw2 - 3.0 * gap) / 2.0;
         let x_i1 = inner.left() + lw1 + gap;
         let x_l2 = x_i1 + half + gap;
         let x_i2 = x_l2 + lw2 + gap;
-        let row = 34.0;
-        let rows: [(&str, Option<&str>); 7] = [
+        let (row, pitch) = meta_rows(inner.height());
+        let rows: [(&str, Option<&str>); META_ROWS] = [
             ("f-title", None),
+            ("f-subtitle", Some("f-series")),
             ("f-author", Some("f-sort-as")),
-            ("f-translator", None),
+            ("f-translator", Some("f-editor")),
+            ("f-illustrator", Some("f-publisher")),
             ("f-language", Some("f-published")),
-            ("f-publisher", Some("f-series")),
             ("f-isbn", Some("f-identifier")),
             ("f-subjects", None),
         ];
@@ -3534,7 +3947,7 @@ impl App {
                     pos2(inner.right(), yy + row),
                 )),
             }
-            yy += row + 12.0;
+            yy += pitch;
         }
         lab(inner.left(), yy, "f-description");
         field(Rect::from_min_max(
@@ -3550,7 +3963,7 @@ impl App {
                 .add_filter("EPUB", &["epub"])
                 .pick_file()
         {
-            self.open_meta(f);
+            self.open_meta_alone(f);
         }
         if to_validate {
             self.mode = Mode::Validate;
@@ -3864,6 +4277,7 @@ impl App {
             optimize::Out::Replace
         } else {
             optimize::Out::Copy(
+                self.s.naming(),
                 (self.s.save_to == 1 && !self.s.out_dir.is_empty())
                     .then(|| PathBuf::from(&self.s.out_dir)),
             )
@@ -3879,9 +4293,13 @@ impl App {
         ) else {
             return;
         };
-        let dest = optimize::destination_with(&path, &opts, &self.opt_out());
+        let out = self.opt_out();
+        let mut dest = optimize::destination_with(&path, t.path(), &opts, &out);
         self.opt.saved = Some(match t.save(&dest) {
             Ok(()) => {
+                if matches!(out, optimize::Out::Replace) {
+                    dest = self.rename_over(&dest);
+                }
                 self.written.push(dest.clone());
                 Ok(dest)
             }
@@ -5016,7 +5434,7 @@ impl App {
         if let Some(m) = go {
             if m == Mode::Metadata {
                 self.meta_pick = Some(path.clone());
-                self.open_meta(path);
+                self.open_meta_alone(path);
             } else {
                 self.rep_pick = Some(path.clone());
                 self.repair_input = Some(path);
@@ -5073,11 +5491,13 @@ impl App {
             return;
         };
         let over = self.rep.own_copy || self.s.repair_save == 1;
-        let dest = if over {
+        let mut dest = if over {
             path
         } else {
             repair::output_for(
                 &path,
+                t.path(),
+                self.s.naming(),
                 (self.s.save_to == 1 && !self.s.out_dir.is_empty())
                     .then(|| std::path::Path::new(&self.s.out_dir)),
             )
@@ -5085,6 +5505,9 @@ impl App {
         self.rep.saved = Some(match t.save(&dest) {
             Ok(()) => {
                 self.rep.own_copy |= !over;
+                if self.s.repair_save == 1 {
+                    dest = self.rename_over(&dest);
+                }
                 self.rep.path = Some(dest.clone());
                 self.written.push(dest.clone());
                 Ok(dest)
@@ -5650,8 +6073,7 @@ impl App {
     }
 
     /// The Published calendar: month and year (typed) with steps, a month
-    /// grid, then "Year only" (no "Clear": an emptied field is not a
-    /// change). A picked day is written `YYYY-MM-DD`; nothing changes until
+    /// grid, then "Year only" and "Clear". A picked day is written `YYYY-MM-DD`; nothing changes until
     /// something is picked.
     fn date_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
         let p = cx.p;
@@ -5872,6 +6294,25 @@ impl App {
                 .clicked()
                 {
                     picked = Some(format!("{:04}", view.0));
+                }
+                if !m.date.trim().is_empty() {
+                    let lc = cx.t("date-clear");
+                    let cw = key_w(ui, cx, &lc, 12.0, false);
+                    if key(
+                        ui,
+                        cx,
+                        Rect::from_min_size(pos2(x0 + grid_w - cw, y), vec2(cw, 30.0)),
+                        "cal-clear",
+                        &lc,
+                        KeyKind::Plain,
+                        false,
+                        Lead::None,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        picked = Some(String::new());
+                    }
                 }
             })
             .response;
@@ -6256,6 +6697,9 @@ impl App {
             "s-cores",
             "s-save-to",
             "s-folder",
+            "s-file-name",
+            "f-isbn",
+            "s-ascii",
             "s-target",
             "s-image-format",
             "s-quality",
@@ -6612,8 +7056,79 @@ impl App {
             c(p.muted),
         );
 
-        // Validation: the extension profile.
-        let o = section(ui, lx, pr.bottom() + 16.0, 2, 0.0, "sec-output");
+        // Output: where new books go, and what they are called.
+        let names = ["name-keep", "name-title-author", "name-author-title"].map(|k| cx.t(k));
+        let ndy = (seg_lines(ui, cx, ix_l, lseg, &names) - 1) as f32 * SEG_LINE;
+        // The ISBN belongs to a name made of metadata.
+        let isbn_row = usize::from(self.s.name_by > 0);
+        let sample = self.s.naming().stem_of(
+            std::path::Path::new("Père Goriot.epub"),
+            "Père Goriot",
+            "Honoré de Balzac",
+            "9782070409341",
+        );
+        let name_note = note(
+            cx.ta(
+                "name-example",
+                &[("file", Arg::S(&format!("{sample}_v3.3.epub")))],
+            ),
+            lmax - ix_l,
+        );
+        let o = section(
+            ui,
+            lx,
+            pr.bottom() + 16.0,
+            4 + isbn_row,
+            ndy + 8.0 + name_note.size().y,
+            "sec-output",
+        );
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, row_y(o, 2) + 15.0),
+            &cx.t("s-file-name"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix_l,
+            row_y(o, 2),
+            lseg,
+            "name-by",
+            &names,
+            &mut self.s.name_by,
+        );
+        if isbn_row == 1 {
+            let y = row_y(o, 3) + ndy;
+            caps(
+                ui,
+                cx,
+                pos2(lx + 16.0, y + 15.0),
+                &cx.t("f-isbn"),
+                Align2::LEFT_CENTER,
+            );
+            let l = cx.t("name-isbn");
+            switch(ui, cx, ix_l, y, "name-isbn", &l, &mut self.s.name_isbn);
+        }
+        let y = row_y(o, 3 + isbn_row) + ndy;
+        caps(
+            ui,
+            cx,
+            pos2(lx + 16.0, y + 15.0),
+            &cx.t("s-ascii"),
+            Align2::LEFT_CENTER,
+        );
+        switch(
+            ui,
+            cx,
+            ix_l,
+            y,
+            "name-ascii",
+            "Işık → Isik",
+            &mut self.s.name_ascii,
+        );
+        painter.galley(pos2(ix_l, y + row + 8.0), name_note, c(p.muted));
         caps(
             ui,
             cx,
@@ -7320,6 +7835,17 @@ fn middle_cut(s: &str, max_w: f32, width: impl Fn(&str) -> f32) -> String {
     ch[..lo].iter().collect::<String>().trim_end().to_string() + "…" + &tail
 }
 
+/// Metadata's one-line rows above the description.
+const META_ROWS: usize = 8;
+
+/// A row's height and the step to the next one in a form `h` high: the usual
+/// 34 and 46, closer together in a low window, so that the description keeps
+/// about four lines.
+fn meta_rows(h: f32) -> (f32, f32) {
+    let pitch = ((h - 96.0) / META_ROWS as f32).clamp(35.0, 46.0);
+    (34f32.min(pitch - 5.0), pitch)
+}
+
 fn start_card(ui: &mut egui::Ui, cx: &Ctx, center: egui::Pos2, hint: &str) -> (bool, bool) {
     start_card_as(ui, cx, center, "meta-drop", "open-book", true, hint)
 }
@@ -7559,10 +8085,18 @@ const GOOGLE_BOOKS: bool = false;
 
 fn main() -> eframe::Result {
     let started = Instant::now();
+    // SPIKE_SIZE=<w>x<h>: the window's first size (measurement).
+    let size = std::env::var("SPIKE_SIZE")
+        .ok()
+        .and_then(|v| {
+            let (w, h) = v.split_once('x')?;
+            Some([w.parse().ok()?, h.parse().ok()?])
+        })
+        .unwrap_or([1280.0f32, 800.0]);
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("ePubLift")
-            .with_inner_size([1280.0, 800.0])
+            .with_inner_size(size)
             .with_min_inner_size([980.0, 640.0])
             .with_fullsize_content_view(true)
             .with_titlebar_shown(false)

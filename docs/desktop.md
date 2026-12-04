@@ -56,7 +56,7 @@ metadata, repair it, then optimize it.
 | Mode | What it does | What it writes |
 |---|---|---|
 | **Validate** | Checks a folder or files against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator), on all cores but two. Remembers the folder and checks only what changed. Each book's report opens with a double-click and saves as JSON or text. | nothing (reports when you save one) |
-| **Metadata** | Shows and edits title, authors, translators, series, language, dates, ISBN, publisher, description and cover. **Fill gaps** looks up missing fields by the book's ISBN on Open Library (Google Books follows once it is tested here). | `<name>_meta.epub` |
+| **Metadata** | Shows and edits title, subtitle (EPUB 3), authors, translators, editors, illustrators, series, language, date, ISBN, identifier, publisher, subjects, description and cover. Emptying a field (its **×**, or deleting the text) takes it out of the book; the line beside **Save** names what will go (title and language must stay). **‹ ›** step through the books as Validate's table shows them. **Fill gaps** looks up missing fields by the book's ISBN on Open Library (Google Books follows once it is tested here). | `<name>_meta.epub` |
 | **Repair** | Lists what the [epubsana](https://github.com/veripublica/epubsana) repairer can fix, then fixes it. Says when nothing is left to fix. | `<name>_repaired.epub` |
 | **Optimize** | Converts to EPUB 3.3 (or 3.4), packs it smaller and can convert images (WebP; JPEG XL for 3.4). A valid book only, or one whose errors Repair cannot fix as long as none gets worse. | `<name>_v3.3.epub` |
 | **eReader** | Optimize for a Kobo: a `.kepub.epub` that Kobo's own reader shows with page numbers and statistics. Keeps images as they are unless you turn WebP on (Kobo shows WebP only with a plugin). | `<name>_v3.3.kepub.epub` |
@@ -64,10 +64,20 @@ metadata, repair it, then optimize it.
 
 A name that is taken gets `-2`, `-3` …; nothing is written over another file.
 
+`<name>` is the book's file name, or its title and author: **Settings › Output ›
+File name** offers *Title - Author* and *Author - Title*, with the ISBN at the
+end if you like. With several authors the first one is used; a book without a
+title keeps its file name; characters a system refuses (`: / ?` …) are taken
+out and long names shortened. **ASCII names** writes plain letters (`Işık` →
+`Isik`) for readers that need them. A book
+written over (**On save › Overwrite original**) is renamed too, without an
+ending, so there is one file; in Metadata, **Save** does that even when no field
+changed. Archives keep the book's name.
+
 **Settings** holds the theme (light, dark, rose gold, gold, or the system's),
-text size, language (13 languages), updates, cores, where output goes, and
-each mode's choices. **About** shows the version, the engines it runs on and
-the licenses.
+text size, language (13 languages), updates, cores, where output goes, how new
+books are named, and each mode's choices. **About** shows the version, the
+engines it runs on and the licenses.
 
 ## Updates
 
