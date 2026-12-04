@@ -158,11 +158,10 @@ brotli = { version = "9", optional = true }
 # gated behind `ceiling-bench`, keeps Guiding Principle #1 (pure Rust, no C).
 xz2 = { version = "0.1", optional = true }
 rustls = { version = "0.23.40", default-features = false, features = ["std", "tls12", "logging"], optional = true }
-# Pinned to an unreleased commit of RustCrypto/rustls-rustcrypto: the last
-# release (0.0.2-alpha, 2024-04) pulls rustls-webpki 0.102 and its four
-# advisories; master no longer does. Back to a crates.io version once one is cut
-# (tracked upstream in RustCrypto/rustls-rustcrypto#107).
-rustls-rustcrypto = { git = "https://github.com/RustCrypto/rustls-rustcrypto", rev = "70f76c039e587192688af18a80d5d6435dedaf22", optional = true }
+# The RustCrypto provider for rustls. A pre-release, pinned exactly: the last
+# plain release (0.0.2-alpha, 2024-04) pulls rustls-webpki 0.102 and its four
+# advisories, and rsa before 0.10.0 (RUSTSEC-2023-0071).
+rustls-rustcrypto = { version = "=0.1.0-pre.0", optional = true }
 webpki-roots = { version = "1.0.10", optional = true }
 # Catalogue subjects arrive in mixed Unicode forms (NFC/NFD); folding them is
 # how duplicates are found. Already linked through epubveri and epubsana.

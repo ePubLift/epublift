@@ -15,6 +15,12 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   (`refines`), so no reference to a missing element stays behind.
 - Replacing translators keeps the sort name of those who stay.
 
+### Security
+- `rsa` 0.10.0 (GHSA-c38w-74pg-36hr, RUSTSEC-2023-0071), through
+  `rustls-rustcrypto` 0.1.0-pre.0 from crates.io instead of a pinned commit.
+  epublift was not affected: the flaw can leak an RSA private key, and epublift
+  only checks servers' signatures and holds none.
+
 ## [gui-v0.2.2] - 2026-12-04
 
 Metadata grows: fields can be emptied, three more can be edited, and Previous
