@@ -190,7 +190,8 @@ epublift meta enrich --isbn 9780… [--assume-language tr] \  # auto-fill missin
 Readers use the package's unique identifier to tell one book from another. A
 book can name an empty one, or none, and a book that passed through calibre often
 holds several real candidates with nothing to say which is right. epublift doesn't
-guess, so you choose:
+guess, so you choose (an upgrade only fills in a missing one, see the
+[usage guide](usage.md#a-book-without-a-unique-identifier)):
 
 ```
 epublift meta show -i book.epub                                  # [unique] marks the current one

@@ -2,6 +2,7 @@
 //! legacy `toc.ncx`, including a `landmarks` block built from the OPF `<guide>`.
 
 use crate::opf::GuideRef;
+use crate::toc_targets::{Mended, Targets};
 use anyhow::{Context, Result};
 use quick_xml::escape::escape;
 use regex::Regex;
@@ -22,14 +23,22 @@ struct NavPoint {
     children: Vec<NavPoint>,
 }
 
-/// Parse `toc.ncx` and write a valid EPUB 3 Navigation Document to `out_path`.
-pub fn generate_nav_xhtml(ncx_path: &Path, out_path: &Path, guide_refs: &[GuideRef]) -> Result<()> {
+/// Parse `toc.ncx` (in the archive folder `ncx_dir`) and write a valid EPUB 3
+/// Navigation Document to `out_path`, in the package document's folder. Links
+/// that lead nowhere in `targets` are mended or left out.
+pub fn generate_nav_xhtml(
+    ncx_path: &Path,
+    ncx_dir: &str,
+    out_path: &Path,
+    guide_refs: &[GuideRef],
+    targets: &Targets,
+) -> Result<Mended> {
     let raw = fs::read_to_string(ncx_path).context("Failed to read toc.ncx")?;
     let xml = strip_doctype(&raw);
     let doc = crate::util::parse_xml(&xml).context("Failed to parse toc.ncx")?;
 
     // Document title.
-    let title_text = doc
+    let doc_title = doc
         .descendants()
         .find(|n| n.is_element() && n.tag_name().name() == "docTitle")
         .and_then(|d| {
@@ -40,14 +49,37 @@ pub fn generate_nav_xhtml(ncx_path: &Path, out_path: &Path, guide_refs: &[GuideR
         .map(|s| s.to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Table of Contents".to_string());
-    let title_text = escape(&title_text);
+    let title_text = escape(&doc_title);
 
     // Navigation tree.
+    let mut mended = Mended::default();
     let toc_items = doc
         .descendants()
         .find(|n| n.is_element() && n.tag_name().name() == "navMap")
         .map(|nav_map| parse_nav_points(nav_map))
         .unwrap_or_default();
+    let mut toc_items = mend_points(toc_items, ncx_dir, targets, &mut mended);
+    if toc_items.is_empty() {
+        // A nav needs at least one entry: the book's headings, or its start.
+        toc_items = targets
+            .contents()
+            .into_iter()
+            .map(|(title, href)| NavPoint {
+                title,
+                href,
+                children: Vec::new(),
+            })
+            .collect();
+    }
+    if toc_items.is_empty()
+        && let Some(href) = targets.first()
+    {
+        toc_items.push(NavPoint {
+            title: doc_title.clone(),
+            href,
+            children: Vec::new(),
+        });
+    }
 
     let mut out: Vec<String> = Vec::new();
     out.push(r#"<?xml version="1.0" encoding="utf-8"?>"#.to_string());
@@ -78,13 +110,20 @@ pub fn generate_nav_xhtml(ncx_path: &Path, out_path: &Path, guide_refs: &[GuideR
     out.push("  </nav>".to_string());
 
     // Landmarks derived from the legacy <guide>.
-    if !guide_refs.is_empty() {
+    let landmarks: Vec<(&GuideRef, String)> = guide_refs
+        .iter()
+        .filter_map(|r| {
+            let mut lost = Mended::default();
+            let href = targets.mend(targets.package_dir(), &r.href, None, &mut lost)?;
+            Some((r, nav_href(&href)))
+        })
+        .collect();
+    if !landmarks.is_empty() {
         out.push("\n  <nav epub:type=\"landmarks\" id=\"landmarks\" hidden=\"\">".to_string());
         out.push("    <h2>Guide Landmarks</h2>".to_string());
         out.push("    <ol>".to_string());
         let mut seen = std::collections::HashSet::new();
-        for r in guide_refs {
-            let href = nav_href(&r.href);
+        for (r, href) in landmarks {
             let mapped = map_landmark_type(&r.ref_type);
             // EPUB 3 forbids two landmarks with the same type and target.
             if !seen.insert((mapped.clone(), href.clone())) {
@@ -111,7 +150,31 @@ pub fn generate_nav_xhtml(ncx_path: &Path, out_path: &Path, guide_refs: &[GuideR
     out.push("</html>".to_string());
 
     fs::write(out_path, out.join("\n"))?;
-    Ok(())
+    Ok(mended)
+}
+
+/// The entries with links that lead somewhere. One that has none stays as a
+/// heading when it has entries of its own, and goes when it has not.
+fn mend_points(
+    items: Vec<NavPoint>,
+    ncx_dir: &str,
+    targets: &Targets,
+    mended: &mut Mended,
+) -> Vec<NavPoint> {
+    items
+        .into_iter()
+        .filter_map(|p| {
+            let href = targets
+                .mend(ncx_dir, &p.href, Some(&p.title), mended)
+                .unwrap_or_default();
+            let children = mend_points(p.children, ncx_dir, targets, mended);
+            (!href.is_empty() || !children.is_empty()).then_some(NavPoint {
+                title: p.title,
+                href,
+                children,
+            })
+        })
+        .collect()
 }
 
 /// Recursively collect `<navPoint>` children of `parent`.
@@ -212,6 +275,65 @@ fn map_landmark_type(ref_type: &str) -> String {
 mod tests {
     use super::*;
 
+    const SPLIT: &str = "Gurur Ve_split_004.html";
+
+    fn targets(dir: &Path, files: &[&str]) -> Targets {
+        let (mut items, mut refs) = (String::new(), String::new());
+        for f in files {
+            let body = format!("<html><title>T {f}</title><p id=\"p 1\"/></html>");
+            fs::write(dir.join(f), body).unwrap();
+            items += &format!("<item id=\"{f}\" href=\"{f}\"/>");
+            refs += &format!("<itemref idref=\"{f}\"/>");
+        }
+        let opf = format!("<package><manifest>{items}</manifest><spine>{refs}</spine></package>");
+        let names = files.iter().map(|f| f.to_string()).collect();
+        Targets::new(dir, names, "content.opf", &opf)
+    }
+
+    #[test]
+    fn dead_entries_are_mended_or_left_out() {
+        let nav = |points: &str, guide: &[GuideRef]| {
+            let dir = tempfile::tempdir().unwrap();
+            let ncx = dir.path().join("toc.ncx");
+            let xml = format!(
+                "<ncx><docTitle><text>Book</text></docTitle><navMap>{points}</navMap></ncx>"
+            );
+            fs::write(&ncx, xml).unwrap();
+            let t = targets(dir.path(), &["a.xhtml", "b.xhtml"]);
+            let out = dir.path().join("nav.xhtml");
+            let m = generate_nav_xhtml(&ncx, "", &out, guide, &t).unwrap();
+            let nav = fs::read_to_string(&out).unwrap();
+            crate::util::parse_xml(&strip_doctype(&nav)).unwrap();
+            (nav, m)
+        };
+        let p = |label: &str, src: &str, inner: &str| {
+            format!(
+                "<navPoint><navLabel><text>{label}</text></navLabel>\
+                 <content src=\"{src}\"/>{inner}</navPoint>"
+            )
+        };
+        let gone = GuideRef {
+            ref_type: "cover".into(),
+            href: "gone.xhtml".into(),
+            title: String::new(),
+        };
+        let points = p("Part", "gone.xhtml", &p("A", "a.xhtml#nope", ""))
+            + &p("T b.xhtml", "gone.xhtml", "")
+            + &p("Lost", "gone.xhtml", "");
+        let (n, m) = nav(&points, std::slice::from_ref(&gone));
+        assert!(n.contains("<span>Part</span>"), "{n}");
+        assert!(n.contains(r#"<a href="a.xhtml">A</a>"#));
+        assert!(n.contains(r#"<a href="b.xhtml">T b.xhtml</a>"#));
+        assert!(!n.contains("Lost") && !n.contains("landmarks"));
+        assert_eq!((m.to_file, m.by_label, m.dropped), (1, 1, 2));
+        // Nothing left, or nothing to begin with: the documents' own titles.
+        for points in [p("Start", "gone.xhtml", ""), String::new()] {
+            let (n, _) = nav(&points, &[]);
+            assert!(n.contains(r#"<a href="a.xhtml">T a.xhtml</a>"#), "{n}");
+            assert!(n.contains(r#"<a href="b.xhtml">T b.xhtml</a>"#));
+        }
+    }
+
     #[test]
     fn labels_and_hrefs_are_escaped() {
         let dir = tempfile::tempdir().unwrap();
@@ -231,7 +353,8 @@ mod tests {
             title: "Start & go".into(),
         }];
         let out = dir.path().join("nav.xhtml");
-        generate_nav_xhtml(&ncx, &out, &guide).unwrap();
+        let targets = targets(dir.path(), &["a.xhtml", "b.xhtml", "c.xhtml", SPLIT]);
+        generate_nav_xhtml(&ncx, "", &out, &guide, &targets).unwrap();
         let nav = fs::read_to_string(&out).unwrap();
         assert!(nav.contains("<title>Tom &amp; Jerry</title>"));
         assert!(nav.contains(r#"<a href="a.xhtml?x=1&amp;y=2">Yazar &amp; &lt;Çevirmen&gt;</a>"#));
@@ -265,7 +388,8 @@ mod tests {
             r("text", "a.xhtml", "Text"),
         ];
         let out = dir.path().join("nav.xhtml");
-        generate_nav_xhtml(&ncx, &out, &guide).unwrap();
+        let targets = targets(dir.path(), &["a.xhtml", "b.xhtml", "c.xhtml", SPLIT]);
+        generate_nav_xhtml(&ncx, "", &out, &guide, &targets).unwrap();
         let nav = fs::read_to_string(&out).unwrap();
         assert!(nav.contains(r#"<a href="a.xhtml">Untitled</a>"#));
         assert!(nav.contains(r#"<a href="Gurur%20Ve_split_004.html#p%201">Two</a>"#));

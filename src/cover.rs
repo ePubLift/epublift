@@ -182,7 +182,7 @@ pub(crate) fn resolve(base_dir: &str, href: &str) -> Option<String> {
 
 /// The href that leads from a document in `from_dir` to entry `to`,
 /// percent-encoded as an href.
-fn relative(from_dir: &str, to: &str) -> String {
+pub(crate) fn relative(from_dir: &str, to: &str) -> String {
     let from: Vec<&str> = from_dir.split('/').filter(|s| !s.is_empty()).collect();
     let to_parts: Vec<&str> = to.split('/').collect();
     let (to_dirs, file) = to_parts.split_at(to_parts.len() - 1);

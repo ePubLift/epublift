@@ -14,6 +14,12 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - Replacing a metadata field also removes what referred to the old one
   (`refines`), so no reference to a missing element stays behind.
 - Replacing translators keeps the sort name of those who stay.
+- The upgrade no longer copies dead links from `toc.ncx` into the navigation
+  document. An entry whose anchor is gone opens its file; one whose file is gone
+  opens the document with that title, or is left out. A table of contents with
+  no working entry is made again from the book's headings.
+- The upgrade gives a book without a unique identifier the one its `toc.ncx`
+  still carries, or a new UUID. EPUB 3 requires one.
 
 ### Security
 - `rsa` 0.10.0 (GHSA-c38w-74pg-36hr, RUSTSEC-2023-0071), through

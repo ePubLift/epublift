@@ -210,6 +210,30 @@ A validator stops at that label, so the rest of the book has not been checked. T
 upgrade repairs such a book first, the same as `epublift repair -y` followed by the
 upgrade, and the result is an EPUB 3.3. For any other book, repair stays your choice.
 
+### Dead links in the table of contents
+
+EPUB 3 wants a navigation document, which the upgrade writes from the book's
+`toc.ncx`. Nothing checked the links of that file in EPUB 2, and many books carry
+dead ones: an editor renamed or split a file, or dropped an anchor. They are not
+copied:
+
+- The file is there but the anchor is not: the entry opens the start of the file.
+- The file is gone: the entry opens the one document whose title or first heading
+  is exactly the entry's label. With no such document, or several, the entry is
+  left out, or stays as a plain heading if it has working entries below it.
+- No entry is left: the list is made from the documents' own headings and titles,
+  else it is one link to the start of the book.
+
+The run says how many entries each case touched. `toc.ncx` itself stays as it was.
+
+### A book without a unique identifier
+
+EPUB 3 requires one. When the package names none, the upgrade puts back the one the
+book's `toc.ncx` still carries (`dtb:uid`), or makes a new `urn:uuid:` if there is
+none there either. A book with obfuscated fonts is left alone, since their key comes
+from the identifier. To choose it yourself see
+[The unique identifier](metadata.md#the-unique-identifier).
+
 ### Presentational attributes: written as CSS
 
 EPUB 2 books are XHTML 1.1, which still allowed layout attributes that HTML,

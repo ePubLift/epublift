@@ -92,13 +92,15 @@ output or flags is a CLI major.
 1. Extract into a system temporary directory, under the limits below. Entry names
    come back as the book had them, and a book with two files differing only in
    case is refused where the file system cannot hold both.
-2. Find and parse the OPF.
+2. Find and parse the OPF. A package without a unique identifier gets the NCX's
+   `dtb:uid`, else a new UUID.
 3. With `--webp` or `--target 3.4`, re-encode images and rewrite references in
    XHTML, CSS, SVG and the manifest.
 4. Raise the package to 3.0, translate EPUB 2 metadata to `<meta refines>`, add
    `dcterms:modified`.
 5. Build `nav.xhtml` from `toc.ncx`, which stays for old readers; turn `<guide>`
-   into landmarks.
+   into landmarks. Links that lead nowhere are mended or left out
+   (`docs/usage.md`).
 6. Set HTML5 DOCTYPEs.
 7. Write presentational attributes and obsolete elements as CSS, where the book's
    own CSS does not set the property (`docs/usage.md`).
@@ -277,6 +279,7 @@ are for development.
 src/lib.rs             convert(), Options, Report, limits
 src/main.rs            the CLI
 src/opf.rs nav.rs      package document, navigation
+src/toc_targets.rs     which links of a table of contents lead somewhere
 src/images.rs          image conversion and its size and quality rules
 src/presentational.rs  attributes to CSS, guarded by the cascade
 src/upgrade_fixes.rs   the upgrade's epubsana pass

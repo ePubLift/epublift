@@ -305,6 +305,40 @@ pub(crate) fn apply_to_opf(opf: &str, value: &str) -> Result<String> {
     Ok(apply_edits(opf, edits))
 }
 
+/// The identifier for a package that has none, which EPUB 3 does not allow: the
+/// one its NCX still carries (`dtb:uid` is the package's unique identifier by
+/// definition), else a new one. `None` when the package names its identifier,
+/// when it has just one to name (epubsana attaches that), or when it has
+/// several and the NCX does not say which book this is.
+pub(crate) fn missing_value(opf: &str, ncx: Option<&str>) -> Option<String> {
+    let md = crate::meta::parse_metadata(opf).ok()?;
+    let real: Vec<_> = md
+        .identifiers
+        .iter()
+        .filter(|i| !i.value.trim().is_empty())
+        .collect();
+    if real.len() == 1 || real.iter().any(|i| i.unique) {
+        return None;
+    }
+    match ncx.and_then(ncx_uid) {
+        Some(uid) => Some(uid),
+        None if real.is_empty() => Some(new_value(None)),
+        None => None,
+    }
+}
+
+/// The NCX's `dtb:uid`, unless it is too short to tell one book from another
+/// (`0`, `unknown`).
+fn ncx_uid(ncx: &str) -> Option<String> {
+    let doc = parse_xml_with_dtd(ncx).ok()?;
+    let uid = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "meta" && n.attribute("name") == Some("dtb:uid"))?
+        .attribute("content")?
+        .trim();
+    (uid.len() >= 8 && uid.contains(|c: char| c.is_ascii_digit())).then(|| uid.to_string())
+}
+
 /// The archive name of the book's NCX, from the manifest.
 pub(crate) fn ncx_entry_name(opf: &str, opf_name: &str) -> Option<String> {
     let doc = parse_xml(opf).ok()?;
@@ -390,6 +424,37 @@ mod tests {
   <spine/>
 </package>"#
         )
+    }
+
+    #[test]
+    fn a_missing_identifier_comes_from_the_ncx() {
+        let ncx = |uid: &str| {
+            format!("<ncx><head><meta name=\"dtb:uid\" content=\"{uid}\"/></head></ncx>")
+        };
+        let uid = "{40E549F2-A2AD-4997-BDFE-202FA902A2F0}";
+        let none = opf("", "");
+        assert_eq!(missing_value(&none, Some(&ncx(uid))).as_deref(), Some(uid));
+        let fixed = apply_to_opf(&none, uid).unwrap();
+        assert_eq!(unique(&fixed).as_deref(), Some(uid));
+        assert_eq!(missing_value(&fixed, Some(&ncx(uid))), None);
+        for ncx in [
+            None,
+            Some(ncx("0")),
+            Some(ncx("")),
+            Some(ncx("unknown-book")),
+        ] {
+            let v = missing_value(&none, ncx.as_deref()).unwrap();
+            assert!(v.starts_with("urn:uuid:"), "{v}");
+        }
+        // One identifier is epubsana's to attach; of two, the NCX must tell.
+        let one = opf("<dc:identifier>A1</dc:identifier>", "");
+        assert_eq!(missing_value(&one, Some(&ncx(uid))), None);
+        let two = opf(
+            "<dc:identifier>A1</dc:identifier><dc:identifier>B2</dc:identifier>",
+            "",
+        );
+        assert_eq!(missing_value(&two, None), None);
+        assert_eq!(missing_value(&two, Some(&ncx(uid))).as_deref(), Some(uid));
     }
 
     fn unique(xml: &str) -> Option<String> {

@@ -40,6 +40,7 @@ mod opf;
 #[cfg(feature = "pdf")]
 pub mod pdf;
 mod presentational;
+mod toc_targets;
 pub mod unique_id;
 mod upgrade_fixes;
 // AI "Smart Import": cloud OCR (PDF → Markdown) feeding the offline Markdown core.
@@ -600,7 +601,27 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
     ));
     let package_dir = opf_path.parent().unwrap_or(temp_path).to_path_buf();
 
-    let opf_xml = fs::read_to_string(&opf_path).context("Failed to read OPF package document")?;
+    let mut opf_xml =
+        fs::read_to_string(&opf_path).context("Failed to read OPF package document")?;
+    let opf_name = entry_names.archive_name(&relative_name(temp_path, &opf_path)?);
+    let ncx_name = unique_id::ncx_entry_name(&opf_xml, &opf_name);
+    if !fonts_obfuscated(source)? {
+        let ncx_path = ncx_name.as_ref().map(|n| temp_path.join(n));
+        let ncx = ncx_path.as_ref().and_then(|p| fs::read_to_string(p).ok());
+        if let Some(value) = unique_id::missing_value(&opf_xml, ncx.as_deref())
+            && let Ok(new_opf) = unique_id::apply_to_opf(&opf_xml, &value)
+        {
+            opf_xml = new_opf;
+            if let (Some(path), Some(ncx)) = (&ncx_path, &ncx)
+                && let Some(ncx) = unique_id::sync_ncx(ncx, &value)
+            {
+                fs::write(path, ncx)?;
+            }
+            progress(&format!(
+                "  [+] The book named no unique identifier; it is now {value}"
+            ));
+        }
+    }
     let info = opf::parse_opf_info(&opf_xml)?;
 
     // Step 3: Optimize images — unless we're keeping originals. Kobo `.kepub`
@@ -659,13 +680,27 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
         let ncx_path = package_dir.join(util::unquote(ncx_href));
         if ncx_path.exists() {
             progress("[+] Creating mandatory EPUB 3 Navigation Document from toc.ncx...");
+            let targets =
+                toc_targets::Targets::new(temp_path, file_names(source)?, &opf_name, &opf_xml);
             match nav::generate_nav_xhtml(
                 &ncx_path,
+                ncx_name
+                    .as_deref()
+                    .and_then(|n| n.rsplit_once('/'))
+                    .map_or("", |(dir, _)| dir),
                 &package_dir.join("nav.xhtml"),
                 &info.guide_refs,
+                &targets,
             ) {
-                Ok(()) => {
+                Ok(mended) => {
                     add_nav = true;
+                    if mended != toc_targets::Mended::default() {
+                        progress(&format!(
+                            "  [!] Table of contents entries that led nowhere: {} now open the \
+                             start of their file, {} the chapter with that title, {} left out.",
+                            mended.to_file, mended.by_label, mended.dropped
+                        ));
+                    }
                     progress(
                         "  [+] Registered nav.xhtml with properties='nav' in package document.",
                     );
@@ -876,6 +911,17 @@ impl EntryNames {
             .cloned()
             .unwrap_or_else(|| name.to_string())
     }
+}
+
+/// The archive's file names.
+fn file_names(epub: &Path) -> Result<HashSet<String>> {
+    let zip = ZipArchive::new(File::open(epub)?)?;
+    Ok(zip
+        .file_names()
+        .flatten()
+        .filter(|n| !n.ends_with('/'))
+        .map(|n| n.replace('\\', "/"))
+        .collect())
 }
 
 /// `path` as an archive name relative to `root`.
