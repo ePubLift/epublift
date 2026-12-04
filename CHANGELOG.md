@@ -10,7 +10,17 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
-### Changed (CLI, breaking: the next CLI release is a major)
+### Changed (desktop app)
+- Validate, Repair, Optimize and eReader run epubveri 0.55.0, epubsana 0.49.0,
+  kepubverto 0.6.2 and imagoverto 0.1.6, the same as cli-v7.0.0.
+
+## [cli-v7.0.0] - 2026-12-04
+
+The command line meets the whole of the veripublica conventions, which changes
+what scripts see: read the first section before updating one. `check` finds
+more, and `repair` no longer loses letters in files that are not UTF-8.
+
+### Changed (breaking)
 - **The command line now meets all of veripublica conventions v0.7**, as its
   help has said since 5.0. `docs/usage.md` ("Moving from 6.x to 7.0") lists what
   scripts notice.
@@ -34,7 +44,21 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - `--ascii`'s help names `--report`, not the removed `-r`. The crate now
   includes `AGENTS.md`.
 
-### Changed (CLI and web)
+### Changed
+- **`check` follows epubveri 0.55, which checks more of HTML, XHTML 1.1 and the
+  EPUB specifications**, so a book that passed may now fail with a fault that
+  was always in it. Most likely to be met: in EPUB 2, `target` on a link and
+  text that is not in Unicode Normalization Form C; in EPUB 3, a web address
+  whose host is not valid, such as a mail address written as
+  `http://name@example.com`, and attribute values HTML does not allow. On our
+  574-book shelf 7 books that were valid no longer are; `repair -y` makes all 7
+  valid again. Messages say more, and every finding on the shelf that had no
+  `rule` in the JSON report has one now.
+- **`repair` has two new repairs** (epubsana 0.49.0): `target` is removed from
+  a link where the book's EPUB version has no such attribute (asked about
+  first), and EPUB 2 text is written in Normalization Form C, which looks the
+  same (not asked about). On our shelf, 385 books are valid after `repair -y`
+  instead of 374.
 - An ISBN is written as ISBN-13 digits, the form ONIX and retailers use:
   `978-975-10-2656-9` and the ISBN-10 `975-10-2656-3` are both stored as
   `urn:isbn:9789751026569` (EPUB 2: `9789751026569` with `opf:scheme="ISBN"`).
@@ -43,8 +67,6 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   no change, and an ISBN the book already holds is never rewritten unless the
   field is edited. `meta set --unique-identifier` with an ISBN names the
   identifier holding that ISBN however it is written.
-
-### Changed (CLI and web)
 - Every book the library writes (the upgrade, a metadata or cover save, an
   import) is deflated at the strongest level. At the default level an
   upgraded book grew even where nothing in it changed: fonts and text were
@@ -52,8 +74,22 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   kept: output +0.02% → −0.67% of the input in all, 484 → 316 books larger
   than their input, 555 books smaller than before; time the same; every
   validation result identical.
+- Dependencies for the family's update round of 2026-12-03: epubveri 0.55.0,
+  epubsana 0.49.0, kepubverto 0.6.2, imagoverto 0.1.6, paginaverto 0.3.6 and
+  others. The upgrade gives the same book as before from the same input.
 
-### Fixed (CLI and web)
+### Fixed
+- **`repair` replaced letters it could not read.** Any repair that edited a
+  file holding a byte that is not UTF-8 wrote `�` over it: `café` in
+  Latin-1 came back as `caf�`, and the error about it disappeared. The byte is
+  now kept and the error stays. Affected: cli-v3.0.0 to cli-v6.1.0. If you
+  repaired a book that had an `RSC-028` error, look for `�` in it and repair
+  the original again.
+- `repair`, renaming an invalid `id`, left behind the references that name it
+  without a `#`: a table cell's `headers`, a label's `for`, `aria-labelledby`
+  and the like. They are renamed with it.
+- `--kepub` made a valid EPUB 3 book invalid when it held an `rp` (Japanese
+  ruby) or a `time` without `datetime`: their text no longer gets Kobo spans.
 - A translator listed as a creator is no longer lost when `meta set --author`
   or the web form gives an author list without them: it is written back as a
   translator.
@@ -61,6 +97,49 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   date ("October 1, 1988") into `dc:date`, which takes a W3C date. The date is
   now written `1988-10-01` (or `1988-10`, `1988`), as `docs/metadata.md`
   already said; one that cannot be read is left out.
+
+### Security
+- sha2 0.11.2 → 0.11.3 (GHSA-3wc7-wpgp-g7qq, wrong SHA-384 and SHA-512 on
+  32-bit RISC-V only, which we publish no build for).
+
+## [web-v1.41.0] - 2026-12-04
+
+### Changed
+- **Validate and Repair run epubveri 0.55.0 and epubsana 0.49.0** in the
+  browser, the same as cli-v7.0.0. Validate checks more of HTML, XHTML 1.1 and
+  the EPUB specifications, so a book that passed may now fail with a fault that
+  was always in it; its messages say more. Repair has two new repairs: `target`
+  removed from a link where the book's EPUB version has no such attribute, and
+  EPUB 2 text written in Unicode Normalization Form C. On our 574-book shelf,
+  both grade and repair every book exactly as the CLI does.
+- An ISBN is written as ISBN-13 digits, the form ONIX and retailers use:
+  `978-975-10-2656-9` and the ISBN-10 `975-10-2656-3` are both stored as
+  `urn:isbn:9789751026569` (EPUB 2: `9789751026569` with `opf:scheme="ISBN"`).
+  It may still be typed or pasted with hyphens, spaces or as ISBN-10, and an
+  ISBN the book already holds is never rewritten unless the field is edited.
+- A book written by Optimize, Metadata or Create EPUB is compressed at the
+  strongest level: on our shelf, with images kept, the books come out 0.67%
+  smaller than they went in, instead of 0.02% larger.
+- Optimize, .kepub and Create EPUB run cli-v7.0.0's engine.
+
+### Fixed
+- **Repair replaced letters it could not read.** Any repair that edited a file
+  holding a byte that is not UTF-8 wrote `�` over it. The byte is now kept,
+  and the error about it stays. If you repaired a book that had an `RSC-028`
+  error, look for `�` in it and repair the original again.
+- Repair, renaming an invalid `id`, also renames the references that name it
+  without a `#`, such as a table cell's `headers`.
+- A .kepub of a valid EPUB 3 book holding an `rp` (Japanese ruby) or a `time`
+  without `datetime` was invalid: their text no longer gets Kobo spans.
+- Metadata: a translator listed as a creator is no longer lost when the form
+  gives an author list without them.
+- Metadata's lookup wrote Open Library's free-text date ("October 1, 1988") as
+  it was; it is now written `1988-10-01` (or `1988-10`, `1988`), and one that
+  cannot be read is left out.
+
+### Security
+- sha2 0.11.2 → 0.11.3 (GHSA-3wc7-wpgp-g7qq, 32-bit RISC-V only; our images are
+  amd64 and arm64).
 
 ## [gui-v0.2.1] - 2026-12-02
 

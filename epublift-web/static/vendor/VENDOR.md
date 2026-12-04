@@ -8,18 +8,18 @@ copied verbatim from npm; only its tiny entry file is replaced by ours.
 
 | | |
 | --- | --- |
-| Package | [`@veripublica/epubveri-wasm`](https://www.npmjs.com/package/@veripublica/epubveri-wasm) **0.51.2** |
-| npm integrity | `sha512-jvjU8RTtLVDBryFBRkRQZM4Jrz+JQA2TNDo3cEfOf2d9RlbcwpBsX46X4VSZ2JbnkDfd9XJpVx+L1pntrBBI0Q==` |
-| Built from | [veripublica/epubveri](https://github.com/veripublica/epubveri) tag `v0.51.2`, commit `602297daa58512028795c8f0590c516d3f9eb742`, by its `publish-npm.yml` workflow (SLSA provenance attestation on the npm release) |
+| Package | [`@veripublica/epubveri-wasm`](https://www.npmjs.com/package/@veripublica/epubveri-wasm) **0.55.0** |
+| npm integrity | `sha512-uwFw4JB34XjJGPU/XKSLd1f9UuJiZlSkXbAGwfZ6NSc8INKLQmGY5uvNk3GgTPHyugLqqxkb6BTTRuWpgEwZbw==` |
+| Built from | [veripublica/epubveri](https://github.com/veripublica/epubveri) tag `v0.55.0`, commit `365f411a3653a92b7dce164d0ae44f5b008997a2`, by its `publish-npm.yml` workflow (SLSA provenance attestation on the npm release) |
 | Must match | the `epubveri` version in the root `Cargo.toml` — the CLI's `epublift check` and this browser build have to agree about the same book |
 
 ### Files
 
 | File | Origin | SHA-256 |
 | --- | --- | --- |
-| `epubveri_bg.wasm` | verbatim from the package | `7d7d6b0cd8aef9e51c4ba8ad433f23e808da64f39f136a3468cad5fbedb3c7d6` |
+| `epubveri_bg.wasm` | verbatim from the package | `18322af8dada570f12e9e965893a4d51b831ebdc636aa7a91a48d21273246155` |
 | `epubveri_bg.js` | verbatim from the package (wasm-bindgen glue) | `ab0ddf49e971e56befa03d12bc97bca54fc49fc261a0a5567121b36ddf9cb311` |
-| `epubveri-LICENSE`, `epubveri-LICENSE.COMMERCIAL.md`, `epubveri-LICENSE-THIRD-PARTY.txt` | the package's `LICENSE`, `LICENSE.COMMERCIAL.md` and `LICENSE-THIRD-PARTY.txt` | — |
+| `epubveri-LICENSE`, `epubveri-LICENSE-COMMERCIAL.md`, `epubveri-LICENSE-THIRD-PARTY.txt` | the package's `LICENSE`, `LICENSE-COMMERCIAL.md` and `LICENSE-THIRD-PARTY.txt` | — |
 | `epubveri.js` | **ours** — the browser loader | — |
 
 The package is built for bundlers: its own entry file does
@@ -38,7 +38,7 @@ npm view @veripublica/epubveri-wasm@<version> gitHead
 tar xzf veripublica-epubveri-wasm-<version>.tgz
 cp package/epubveri_bg.wasm package/epubveri_bg.js epublift-web/static/vendor/
 cp package/LICENSE epublift-web/static/vendor/epubveri-LICENSE
-cp package/LICENSE.COMMERCIAL.md epublift-web/static/vendor/epubveri-LICENSE.COMMERCIAL.md
+cp package/LICENSE-COMMERCIAL.md epublift-web/static/vendor/epubveri-LICENSE-COMMERCIAL.md
 cp package/LICENSE-THIRD-PARTY.txt epublift-web/static/vendor/epubveri-LICENSE-THIRD-PARTY.txt
 shasum -a 256 epublift-web/static/vendor/epubveri_bg.*
 ```
@@ -52,9 +52,9 @@ Update the table above, check that the package still imports only from
 
 | | |
 | --- | --- |
-| Package | [`@veripublica/epubsana-wasm`](https://www.npmjs.com/package/@veripublica/epubsana-wasm) **0.47.0** |
-| npm integrity | `sha512-3DxUP+Tug38aSd3jmhsIPn6vy1jRZLbrbdw6CCEPqGLPmnb1Yk2muhzFXfWlt6TMDyYyLRfj70sFePbwJA7oiA==` |
-| Built from | [veripublica/epubsana](https://github.com/veripublica/epubsana) tag `v0.47.0`, commit `14ac45eddc1bf94f96b1d389f62717a03b7aa306` |
+| Package | [`@veripublica/epubsana-wasm`](https://www.npmjs.com/package/@veripublica/epubsana-wasm) **0.49.0** |
+| npm integrity | `sha512-po9QcZhgzIucvySaiOsCZrP3Go8DC+RBX45604BAoVbYg+eam9hW/luURRBmyCRuS7CHZAxC0l2Oowj+8Mb+5Q==` |
+| Built from | [veripublica/epubsana](https://github.com/veripublica/epubsana) tag `v0.49.0`, commit `ed3e822f7b64b06b878a095439a8c4a0dffa5940` |
 | Must match | the `epubsana` version in the root `Cargo.toml` — `epublift repair` and this browser build run the same `repair()`, so one pass over the same book with the same fixes approved comes back identical. `repair` goes on by itself while a fix reveals more, up to 3 passes; the page offers "Find more fixes" instead, and after it the result is the same |
 
 It carries its own copy of epubveri (the repairer validates before and after
@@ -65,7 +65,7 @@ still be on the same epubveri minor; epubsana's `Cargo.toml` states its floor.
 
 | File | Origin | SHA-256 |
 | --- | --- | --- |
-| `epubsana_wasm_bg.wasm` | verbatim from the package | `5855ac465fd6fd158add00237e159e3cebe6e03a591d54f0f81a57dc24a2374e` |
+| `epubsana_wasm_bg.wasm` | verbatim from the package | `a4b0c5b2ebeb8fba25f1e90f25cb1a0f6003a247185b4ea79829d3f3dba508c6` |
 | `epubsana_wasm_bg.js` | verbatim from the package (wasm-bindgen glue) | `e5a8b7a18987c531c7d806d061859b5a8f7cbc9ecb6d6b9616b53eb8c53fa599` |
 | `epubsana-LICENSE`, `epubsana-LICENSE-COMMERCIAL.md` | the package's `LICENSE` and `LICENSE-COMMERCIAL.md` | — |
 | `epubsana.js` | **ours** — the browser loader, the same shape as `epubveri.js` | — |
