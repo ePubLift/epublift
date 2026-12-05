@@ -10,9 +10,35 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
-### Fixed (CLI and web service)
-- Replacing a metadata field also removes what referred to the old one
-  (`refines`), so no reference to a missing element stays behind.
+## [cli-v7.1.0] - 2026-12-06
+
+Stricter checks and more repairs from epubveri 0.56.0 and epubsana 0.50.0;
+the upgrade leaves fewer new errors behind and no dead links in the table of
+contents.
+
+### Changed
+- **`check` runs epubveri 0.56.0.** In an EPUB 2 book, a CSS declaration with
+  no value (`font-weight: ;`) is an error, as in epubcheck. A font in a `data:`
+  URL is noted. `DATA:` is read as `data:`, so valid books no longer get
+  remote-resource errors for it.
+- **`repair` runs epubsana 0.50.0.** An `is` attribute that can never take
+  effect and `xsi:schemaLocation` are removed without a question. It asks
+  before removing the full stop that ends a link's host
+  (`http://example.org.`), before turning `http://name@example.com` into a mail
+  link when the link's text is that address, and before deleting
+  `direction: inherit` in a `style` attribute. Brackets and other characters a
+  URL does not allow in a link's path are encoded.
+- **The upgrade's last pass removes the first two by itself,** so fewer
+  upgraded books carry errors their EPUB 2 version did not.
+- **`--kepub` runs kepubverto 0.7.1:** it leaves out the `__MACOSX/` folder and
+  `.DS_Store` files a Mac's archiver adds, unless the book's manifest lists
+  them.
+- epubveri, epubsana and kepubverto are now under AGPL-3.0-only alone.
+  epublift stays AGPL-3.0-or-later.
+
+### Fixed
+- Replacing a metadata field (`meta set`) also removes what referred to the old
+  one (`refines`), so no reference to a missing element stays behind.
 - Replacing translators keeps the sort name of those who stay.
 - The upgrade no longer copies dead links from `toc.ncx` into the navigation
   document. An entry whose anchor is gone opens its file; one whose file is gone
@@ -26,6 +52,37 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   `rustls-rustcrypto` 0.1.0-pre.0 from crates.io instead of a pinned commit.
   epublift was not affected: the flaw can leak an RSA private key, and epublift
   only checks servers' signatures and holds none.
+
+## [web-v1.42.0] - 2026-12-06
+
+Validate and Repair on epubveri 0.56.0 and epubsana 0.50.0 in the browser, the
+same as cli-v7.1.0; Optimize on cli-v7.1.0's engine.
+
+### Changed
+- **Validate runs epubveri 0.56.0.** In an EPUB 2 book, a CSS declaration with
+  no value (`font-weight: ;`) is an error, as in epubcheck. A font in a `data:`
+  URL is noted. `DATA:` is read as `data:`, so valid books no longer get
+  remote-resource errors for it.
+- **Repair runs epubsana 0.50.0.** An `is` attribute that can never take effect
+  and `xsi:schemaLocation` are removed without a question. It asks before
+  removing the full stop that ends a link's host, before turning
+  `http://name@example.com` into a mail link when the link's text is that
+  address, and before deleting `direction: inherit` in a `style` attribute.
+  Brackets and other characters a URL does not allow in a link's path are
+  encoded.
+- **Optimize** leaves fewer new errors in an upgraded book, and no dead links in
+  its table of contents (see cli-v7.1.0). The .kepub leaves out `__MACOSX/` and
+  `.DS_Store` files (kepubverto 0.7.1).
+- The vendored browser builds no longer carry a commercial licence; epubveri
+  and epubsana are under AGPL-3.0-only alone.
+
+### Fixed
+- Metadata: replacing a field also removes what referred to the old one, and
+  replacing translators keeps the sort name of those who stay.
+
+### Security
+- `rsa` 0.10.0 (GHSA-c38w-74pg-36hr), as in cli-v7.1.0; the service was not
+  affected.
 
 ## [gui-v0.2.2] - 2026-12-04
 
