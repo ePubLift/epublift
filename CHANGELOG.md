@@ -10,6 +10,33 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [gui-v0.2.3] - 2026-12-06
+
+The checks, repairs and conversions of cli-v7.1.0: stricter checks, more
+repairs, and an upgrade that leaves fewer new errors behind.
+
+### Changed (desktop app)
+- Validate, Repair, Optimize and eReader run epubveri 0.56.0, epubsana 0.50.0,
+  kepubverto 0.7.1 and imagoverto 0.1.6, the same as cli-v7.1.0. Validate: in
+  an EPUB 2 book, a CSS declaration with no value (`font-weight: ;`) is an
+  error, as in epubcheck; `DATA:` URLs are read as `data:`. Repair: an `is`
+  attribute that can never take effect and `xsi:schemaLocation` are removed
+  without a question; it asks before removing the full stop that ends a link's
+  host, before turning `http://name@example.com` into a mail link, and before
+  deleting `direction: inherit` in a `style` attribute. eReader leaves out the
+  `__MACOSX/` folder and `.DS_Store` files a Mac's archiver adds.
+- The family's libraries are listed under AGPL-3.0-only alone in About's
+  third-party licenses. epublift stays AGPL-3.0-or-later.
+
+### Fixed (desktop app)
+- Optimize no longer copies dead links from `toc.ncx` into the new table of
+  contents, and gives a book without a unique identifier the one its
+  `toc.ncx` still carries, or a new UUID.
+
+### Security
+- `rsa` 0.10.0 (GHSA-c38w-74pg-36hr), as in cli-v7.1.0; the app was not
+  affected: it only checks servers' signatures and holds no RSA key.
+
 ## [cli-v7.1.0] - 2026-12-06
 
 Stricter checks and more repairs from epubveri 0.56.0 and epubsana 0.50.0;
