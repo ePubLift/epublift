@@ -14,7 +14,8 @@ name: Desktop release
 #
 # The app's update check reads these names (epublift-gui/src/update.rs
 # `platform`): ePubLift-<version>-<platform>.<zip|tar.gz>, each with a `.sig`
-# (raw 64-byte Ed25519 over the file) and a `.sha256`.
+# (raw 64-byte Ed25519 over the file) and a `.sha256`. macOS also gets
+# ePubLift-<version>-macos.dmg for the first install (signed the same way).
 
 on:
   push:
@@ -126,7 +127,34 @@ jobs:
           # Developer ID, so Gatekeeper still asks once (docs/desktop.md).
           codesign --force --deep --sign - "$app"
           codesign --verify --verbose "$app"
+          # The zip is what the app's update puts in its own place; keep its
+          # name (`-macos-universal.zip`), every released app looks for it.
           ditto -c -k --keepParent --norsrc "$app" "${{ steps.v.outputs.name }}.zip"
+          # The disk image is for the first install: the app and a link to
+          # Applications to drag it onto. Its name has no `-macos-universal.`,
+          # so no update ever takes it for the zip.
+          mkdir dmg
+          ditto "$app" "dmg/$app"
+          ln -s /Applications dmg/Applications
+          # `diskutil image` replaces `hdiutil create` (deprecated in macOS 27);
+          # an older runner without it still uses hdiutil. APFS inside, which
+          # every macOS the app runs on (11+) reads.
+          dmg_out="ePubLift-$v-macos.dmg"
+          if diskutil image create from -h >/dev/null 2>&1; then
+            echo "disk image by diskutil"
+            diskutil image create from --format UDZO --volumeName "ePubLift $v" \
+              dmg "$dmg_out"
+            diskutil image info "$dmg_out" | grep -q "Image Format: UDZO"
+          else
+            echo "disk image by hdiutil"
+            for i in 1 2 3; do
+              hdiutil create -volname "ePubLift $v" -srcfolder dmg -ov -format UDZO \
+                "$dmg_out" && break
+              sleep 5  # hdiutil on a runner is sometimes "Resource busy"
+            done
+            hdiutil verify "$dmg_out"
+          fi
+          ls -l "$dmg_out"
 
       - name: Build and package (Windows)
         if: matrix.platform == 'windows-x64'
@@ -159,6 +187,7 @@ jobs:
           name: unsigned-${{ matrix.platform }}
           path: |
             ePubLift-*.zip
+            ePubLift-*.dmg
             ePubLift-*.tar.gz
           if-no-files-found: error
 
@@ -202,7 +231,7 @@ jobs:
           fi
           openssl pkey -in "$k" -pubout -out "$RUNNER_TEMP/gui.pub"
           cd dist
-          for f in ePubLift-*.zip ePubLift-*.tar.gz; do
+          for f in ePubLift-*.zip ePubLift-*.dmg ePubLift-*.tar.gz; do
             [ -e "$f" ] || continue
             openssl pkeyutl -sign -inkey "$k" -rawin -in "$f" -out "$f.sig"
             [ "$(wc -c < "$f.sig")" -eq 64 ]

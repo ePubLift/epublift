@@ -1,7 +1,9 @@
 //! The update notice on screen: the title bar's line, the release notes and
-//! Settings › Updates' state. Checking and downloading are `update.rs`.
+//! Settings › Updates' state. Checking and downloading are `update.rs`,
+//! replacing the app (macOS) is `install.rs`.
 
 use super::*;
+use crate::install::{self, Why};
 use crate::update::{self, DlError, Offer};
 use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,6 +11,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub(crate) enum UpdMsg {
     Checked(Result<Option<Offer>, String>),
     Downloaded(Result<PathBuf, DlError>),
+    /// The app was replaced: (the app, where the old one went). Or why not,
+    /// and the verified file saved to Downloads instead.
+    Installed(Result<(PathBuf, PathBuf), (String, Result<PathBuf, DlError>)>),
 }
 
 #[derive(Default)]
@@ -22,8 +27,16 @@ pub(crate) struct UpdState {
     shown: bool,
     notes: bool,
     downloading: bool,
+    /// Downloading to replace the app, not to save the file.
+    installing: bool,
     saved: Option<PathBuf>,
     dl_error: Option<DlError>,
+    /// Whether the app can replace itself (looked at once, at the start).
+    inst: Option<Result<PathBuf, Why>>,
+    /// The app could not be replaced: why (the file went to Downloads).
+    install_error: Option<String>,
+    /// The app was replaced but could not start again by itself.
+    restart: bool,
 }
 
 fn now() -> u64 {
@@ -60,6 +73,13 @@ impl App {
     pub(crate) fn upd_tick(&mut self, ctx: &egui::Context) {
         if !self.upd.started {
             self.upd.started = true;
+            // A measurement run replaces the app only with SPIKE_UPDATE_INSTALL.
+            let test_install = std::env::var_os("SPIKE_UPDATE_INSTALL").is_some();
+            self.upd.inst = Some(if self.measuring && !test_install {
+                Err(Why::Unsupported)
+            } else {
+                install::target()
+            });
             let allowed = !self.measuring || std::env::var_os("SPIKE_UPDATE_JSON").is_some();
             if allowed && update::due(self.s.updates, self.s.last_check, now()) {
                 self.upd_check(ctx, false);
@@ -76,22 +96,45 @@ impl App {
                 self.upd.shown = matches!(r, Ok(Some(_)));
                 self.upd.saved = None;
                 self.upd.dl_error = None;
+                self.upd.install_error = None;
                 self.upd.result = Some(r);
                 // SPIKE_UPDATE_NOTES=1: open the notes; SPIKE_UPDATE_DOWNLOAD=1:
-                // download at once (measurement).
+                // download at once; SPIKE_UPDATE_INSTALL=1: update and restart
+                // at once (measurement).
                 if std::env::var_os("SPIKE_UPDATE_NOTES").is_some() {
                     self.upd.notes = self.upd.shown;
                 }
                 if self.upd.shown && std::env::var_os("SPIKE_UPDATE_DOWNLOAD").is_some() {
                     self.upd_download(ctx);
+                } else if self.upd.shown && std::env::var_os("SPIKE_UPDATE_INSTALL").is_some() {
+                    self.upd_get(ctx);
                 }
             }
             Ok(UpdMsg::Downloaded(r)) => {
                 self.upd.job = None;
                 self.upd.downloading = false;
+                self.upd.installing = false;
                 match r {
                     Ok(p) => self.upd.saved = Some(p),
                     Err(e) => self.upd.dl_error = Some(e),
+                }
+            }
+            Ok(UpdMsg::Installed(r)) => {
+                self.upd.job = None;
+                self.upd.downloading = false;
+                self.upd.installing = false;
+                match r {
+                    Ok((bundle, old)) => match install::relaunch(&bundle, &old) {
+                        Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                        Err(_) => self.upd.restart = true,
+                    },
+                    Err((reason, saved)) => {
+                        self.upd.install_error = Some(reason);
+                        match saved {
+                            Ok(p) => self.upd.saved = Some(p),
+                            Err(e) => self.upd.dl_error = Some(e),
+                        }
+                    }
                 }
             }
             Err(mpsc::TryRecvError::Empty) => {}
@@ -99,6 +142,7 @@ impl App {
                 self.upd.job = None;
                 self.upd.checking = false;
                 self.upd.downloading = false;
+                self.upd.installing = false;
             }
         }
     }
@@ -154,11 +198,56 @@ impl App {
         self.upd.saved = None;
     }
 
-    /// Download, or the release page when this build cannot verify a file.
+    /// Download, check and put the new app in place of this one; when that
+    /// cannot be done, save the verified file to Downloads instead.
+    fn upd_install(&mut self, ctx: &egui::Context, bundle: PathBuf) {
+        let Some(offer) = self.offer().cloned() else {
+            return;
+        };
+        if self.upd.job.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let msg = match update::fetch_verified(&offer, &update::key()) {
+                Err(e) => UpdMsg::Downloaded(Err(e)),
+                Ok((data, name)) => {
+                    UpdMsg::Installed(match install::install(&data, &offer.version, &bundle) {
+                        Ok(old) => Ok((bundle, old)),
+                        Err(reason) => Err((
+                            reason,
+                            update::save_new(&update::downloads_dir(), &name, &data)
+                                .map_err(DlError::Other),
+                        )),
+                    })
+                }
+            };
+            let _ = tx.send(msg);
+            ctx.request_repaint();
+        });
+        self.upd.job = Some(rx);
+        self.upd.downloading = true;
+        self.upd.installing = true;
+        self.upd.dl_error = None;
+        self.upd.install_error = None;
+        self.upd.saved = None;
+    }
+
+    /// The app this one can be replaced by itself in, if any.
+    fn inst_target(&self) -> Option<PathBuf> {
+        self.upd.inst.as_ref()?.as_ref().ok().cloned()
+    }
+
+    /// Update in place, else download, else the release page when this build
+    /// cannot verify a file.
     fn upd_get(&mut self, ctx: &egui::Context) {
         let Some(offer) = self.offer() else { return };
         if update::downloadable(offer) {
-            self.upd_download(ctx);
+            match self.inst_target() {
+                Some(bundle) => self.upd_install(ctx, bundle),
+                None => self.upd_download(ctx),
+            }
         } else {
             open_url(&offer.page.clone());
         }
@@ -166,8 +255,41 @@ impl App {
 
     fn get_label(&self, cx: &Ctx) -> String {
         match self.offer() {
-            Some(o) if update::downloadable(o) => cx.t("upd-download"),
+            Some(o) if update::downloadable(o) => {
+                if self.inst_target().is_some() {
+                    cx.t("upd-install")
+                } else {
+                    cx.t("upd-download")
+                }
+            }
             _ => cx.t("upd-page"),
+        }
+    }
+
+    fn busy_text(&self, cx: &Ctx) -> String {
+        cx.t(if self.upd.installing {
+            "upd-installing"
+        } else {
+            "upd-downloading"
+        })
+    }
+
+    /// What a saved file means: downloaded as asked, or saved because the app
+    /// could not be replaced.
+    fn saved_text(&self, cx: &Ctx, saved: &std::path::Path) -> (String, bool) {
+        let name = saved
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match &self.upd.install_error {
+            Some(reason) => (
+                cx.ta(
+                    "upd-install-failed",
+                    &[("reason", Arg::S(reason)), ("file", Arg::S(&name))],
+                ),
+                true,
+            ),
+            None => (cx.ta("upd-downloaded", &[("file", Arg::S(&name))]), false),
         }
     }
 
@@ -225,20 +347,22 @@ impl App {
             )
             .clicked()
         };
-        let (text, col) = if let Some(saved) = self.upd.saved.clone() {
+        let (text, col) = if self.upd.restart {
+            if put(ui, "later", &cx.t("upd-later"), false) {
+                self.upd.shown = false;
+            }
+            (cx.t("upd-restart"), p.ink)
+        } else if let Some(saved) = self.upd.saved.clone() {
             if put(ui, "later", &cx.t("upd-later"), false) {
                 self.upd.shown = false;
             }
             if put(ui, "reveal", &cx.t(reveal_label()), true) {
                 reveal(&saved);
             }
-            let name = saved
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            (cx.ta("upd-downloaded", &[("file", Arg::S(&name))]), p.ink)
+            let (t, bad) = self.saved_text(cx, &saved);
+            (t, if bad { p.err } else { p.ink })
         } else if self.upd.downloading {
-            (cx.t("upd-downloading"), p.muted)
+            (self.busy_text(cx), p.muted)
         } else {
             if put(ui, "later", &cx.t("upd-later"), false) {
                 self.upd.shown = false;
@@ -282,23 +406,22 @@ impl App {
         let title = self.offer_title(cx, &offer);
         let get = self.get_label(cx);
         let busy = self.upd.downloading;
-        let status = if let Some(s) = &self.upd.saved {
-            let name = s
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
+        let status = if self.upd.restart {
+            Some((cx.t("upd-restart"), p.ink))
+        } else if let Some(s) = &self.upd.saved {
+            let (t, bad) = self.saved_text(cx, s);
             Some((
-                format!(
-                    "{}  {}",
-                    cx.ta("upd-downloaded", &[("file", Arg::S(&name))]),
-                    cx.t("upd-replace")
-                ),
-                p.ink,
+                format!("{t}  {}", cx.t("upd-replace")),
+                if bad { p.err } else { p.ink },
             ))
         } else if busy {
-            Some((cx.t("upd-downloading"), p.muted))
+            Some((self.busy_text(cx), p.muted))
+        } else if let Some(e) = self.dl_error_text(cx) {
+            Some((e, p.err))
+        } else if matches!(self.upd.inst, Some(Err(Why::Translocated))) {
+            Some((cx.t("upd-move-app"), p.muted))
         } else {
-            self.dl_error_text(cx).map(|e| (e, p.err))
+            None
         };
         let notes = match plain_notes(&offer.notes) {
             n if n.is_empty() => cx.t("upd-no-notes"),

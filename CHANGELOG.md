@@ -10,6 +10,16 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop app)
+- **macOS: Update and restart.** The update downloads the new version, checks
+  its signature against the key built into the app, puts it in place of the
+  app and starts it again. When the app cannot replace itself (started from
+  Downloads, where macOS runs a read-only copy, or kept in a folder the user
+  may not write to), the verified file is saved to Downloads and shown, as
+  before, and the notice says why. Windows and Linux still download.
+- **macOS: a disk image** (`ePubLift-<version>-macos.dmg`) to install from: drag
+  the app onto Applications. The zip stays, for the update.
+
 ## [gui-v0.2.3] - 2026-12-06
 
 The checks, repairs and conversions of cli-v7.1.0: stricter checks, more

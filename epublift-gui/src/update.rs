@@ -8,8 +8,10 @@
 //!
 //! A download is offered only with a signature that holds against the
 //! public key built into the app (Ed25519; the private key is a release
-//! secret, never in the repository). The file goes to Downloads and is shown
-//! there; the user replaces the app. Nothing is installed or run.
+//! secret, never in the repository). On macOS, when the app can replace
+//! itself, the verified file is put in place of the app and the app starts
+//! again (`install.rs`); otherwise the file goes to Downloads and is shown
+//! there, and the user replaces the app.
 
 use semver::Version;
 use serde::Deserialize;
@@ -270,7 +272,7 @@ pub fn check(setting: usize, skipped: &str) -> Result<Option<Offer>, String> {
 }
 
 /// Save `data` as `name` in `dir`, numbered when the name is taken.
-fn save_new(dir: &Path, name: &str, data: &[u8]) -> Result<PathBuf, String> {
+pub fn save_new(dir: &Path, name: &str, data: &[u8]) -> Result<PathBuf, String> {
     // The ending stays whole: `x-2.zip`, `x-2.tar.gz` (versions have dots).
     let cut = if name.ends_with(".tar.gz") {
         Some(name.len() - ".tar.gz".len())
@@ -324,6 +326,13 @@ pub fn downloadable(offer: &Offer) -> bool {
 /// then write the file to `dir`. A file that does not verify is never
 /// written.
 pub fn download(offer: &Offer, dir: &Path, key_hex: &str) -> Result<PathBuf, DlError> {
+    let (data, name) = fetch_verified(offer, key_hex)?;
+    save_new(dir, &name, &data).map_err(DlError::Other)
+}
+
+/// Download the offer's file and signature and return the file (and its name)
+/// only when the signature holds.
+pub fn fetch_verified(offer: &Offer, key_hex: &str) -> Result<(Vec<u8>, String), DlError> {
     let Some((file, sig)) = &offer.file else {
         return Err(DlError::NoFile);
     };
@@ -339,7 +348,10 @@ pub fn download(offer: &Offer, dir: &Path, key_hex: &str) -> Result<PathBuf, DlE
     let http = epublift::http::RustlsHttp::new().map_err(|e| DlError::Other(format!("{e:#}")))?;
     let s = fetch(&http, &sig.browser_download_url, 4096)?;
     let data = fetch(&http, &file.browser_download_url, MAX_DOWNLOAD)?;
-    finish(&data, &s, &file.name, dir, key_hex)
+    if !verify(&data, &s, key_hex) {
+        return Err(DlError::BadSignature);
+    }
+    Ok((data, file.name.clone()))
 }
 
 /// One HTTPS GET (a debug build also reads `file://`, for tests).
@@ -352,6 +364,8 @@ fn fetch(http: &epublift::http::RustlsHttp, url: &str, max: usize) -> Result<Vec
         .map_err(|e| DlError::Other(format!("{e:#}")))
 }
 
+/// Verify, then save (what `download` does after fetching), for the tests.
+#[cfg(test)]
 fn finish(
     data: &[u8],
     sig: &[u8],

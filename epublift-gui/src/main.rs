@@ -13,6 +13,7 @@ mod dates;
 mod draw;
 mod engine;
 mod i18n;
+mod install;
 mod langtags;
 mod library;
 mod naming;
@@ -346,6 +347,8 @@ struct App {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>, started: Instant) -> Self {
+        // What an interrupted update left beside the app (macOS).
+        std::thread::spawn(install::cleanup);
         let mut fonts = egui::FontDefinitions::default();
         for (name, bytes) in [
             ("inter", engine::FONT_REGULAR),

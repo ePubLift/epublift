@@ -15,7 +15,7 @@ releases; test builds are marked *Pre-release*):
 
 | Computer | File |
 |---|---|
-| macOS 11 or later (Apple Silicon and Intel) | `ePubLift-<version>-macos-universal.zip` |
+| macOS 11 or later (Apple Silicon and Intel) | `ePubLift-<version>-macos.dmg` (or the same app as `ePubLift-<version>-macos-universal.zip`) |
 | Windows 10 or 11 (64-bit) | `ePubLift-<version>-windows-x64.zip` |
 | Linux on x86-64 (X11 or Wayland) | `ePubLift-<version>-linux-x64.tar.gz` |
 | Linux on ARM64 (X11 or Wayland) | `ePubLift-<version>-linux-arm64.tar.gz` |
@@ -23,9 +23,11 @@ releases; test builds are marked *Pre-release*):
 The app is not signed with an Apple or Microsoft certificate, so the system
 asks once before the first start:
 
-- **macOS**: unzip, move `ePubLift.app` to Applications, right-click it and
-  choose **Open**. On macOS 15 and later, open it once, then choose **Open
-  Anyway** in **System Settings › Privacy & Security**.
+- **macOS**: open the `.dmg` and drag `ePubLift` onto **Applications** (or
+  unzip the `.zip` and move `ePubLift.app` there). Right-click it and choose
+  **Open**. On macOS 15 and later, open it once, then choose **Open Anyway** in
+  **System Settings › Privacy & Security**. Keep it in Applications: started
+  from Downloads, macOS runs a read-only copy that cannot update itself.
 - **Windows**: unzip and start `ePubLift.exe`. If SmartScreen says "Windows
   protected your PC", choose **More info › Run anyway**.
 - **Linux**: unpack and start `epublift-gui`. It needs a desktop session (X11
@@ -82,18 +84,26 @@ engines it runs on and the licenses.
 ## Updates
 
 The app tells you in the title bar when a newer version is out: **What's new**
-shows the release notes, **Download** saves the file for your computer to
-Downloads and shows it there, **Later** hides the notice until the next check,
+shows the release notes, **Later** hides the notice until the next check,
 **Skip this version** until a newer one.
+
+- **macOS: Update and restart** downloads the new version, checks its
+  signature, puts it in place of the app and starts it again. When the app
+  cannot replace itself (it runs from Downloads, or its folder is not yours to
+  write), the file is saved to Downloads instead and shown there, and the
+  notice says why.
+- **Windows and Linux: Download** saves the file for your computer to
+  Downloads and shows it there; quit the app and replace it with the new one.
 
 - **Settings › Updates › Check**: at launch, daily (the default), weekly or
   never. **Check now** checks at once and shows a skipped version again.
 - **Channel**: *Stable* offers releases only; *Beta* offers test builds too;
   *By this version* (the default) follows Beta in a test build and Stable in a
   release. A tester needs to set nothing.
-- The app never installs anything: quit it and replace it with the new one
-  yourself. Download keeps the file only when its signature holds against the
-  key built into the app; a file that does not verify is not saved.
+- Nothing is installed or saved unless its signature holds against the key
+  built into the app; a file that does not verify is thrown away. The app is
+  signed for macOS by ePubLift only (no Apple Developer ID yet), so macOS may
+  ask again for access it gave the old version.
 
 ## Privacy
 
