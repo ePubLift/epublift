@@ -6,6 +6,7 @@ app-title = ePubLift
 
 ## Modes (same words as the web app)
 mode-validate = Validate
+mode-library = Library
 mode-repair = Repair
 mode-metadata = Metadata
 mode-optimize = Optimize
@@ -19,16 +20,28 @@ coming-soon = Coming in a later version
 
 ## Validate
 choose-folder = Choose folder…
-add-files = Add files…
 validate = Validate
 stop = Stop
 no-folder = No folder
-folder-hint = { $n ->
-    [one] · { $n } book · drop files or a folder here
-   *[other] · { $n } books · drop files or a folder here
+lib-hint = { $n ->
+    [one] · { $n } book · drop a folder here
+   *[other] · { $n } books · drop a folder here
 }
+check-all = Check all
+lib-start = Choose your books folder
+lib-start-hint = Your library is a folder of EPUB books. ePubLift remembers them and checks again only what changes. The books stay where they are.
+tile-ready = Ready
+tile-needs-metadata = Needs metadata
+tile-needs-repair = Needs repair
+col-author = Author
+col-lang = Lang
+col-next = Next step
+col-done = Done
+done-repaired = Repaired
+done-optimized = Optimized
+done-metadata = Edited
+done-kobo = Kobo
 tile-books = Books
-tile-valid = Valid
 tile-warnings = Warnings
 tile-errors = Errors
 progress-ready = Ready
@@ -37,12 +50,8 @@ progress-done = { $total ->
     [one] Done · { $total } book in { $secs } s
    *[other] Done · { $total } books in { $secs } s
 }
-col-status = Status
 col-title = Title
-col-file = File
 col-epub = EPUB
-col-errors = Errors
-col-warnings = Warnings
 col-size = Size
 status-valid = Valid
 status-warnings = Warnings
@@ -64,16 +73,33 @@ detail-none = No findings.
 detail-empty = Select a book to see its findings.
 open-in-repair = Open in Repair
 size-mb = { $mb } MB
+val-empty = Open a book, or drop one here
+val-hint = · drop another book to check it instead
+val-start-hint = Validate checks one book and keeps nothing. To keep books and see their problems any time, put them in your library.
+val-many = { $n ->
+    [one] { $n } item dropped: Validate checks one book at a time.
+   *[other] { $n } items dropped: Validate checks one book at a time.
+}
+val-next = Next step: { $mode }
+open-in-library = Open in Library
+check-first = Check the first
+tile-epub = EPUB
+tile-missing = Missing metadata
+copy-to-library = Copy to library
+in-library = In library
+choose-library = Choose library folder…
+copied-to-library = Copied to the library as { $file }
+library-note = Books in your library are checked again whenever they change.
 
 ## Metadata
 open-book = Open book…
 prev-book = Previous book
 next-book = Next book
 step-unsaved = Changes not saved yet: Save or Revert first
-meta-empty = Open a book, or select one in Validate
+meta-empty = Open a book, or select one in the Library
 meta-drop = Drop an EPUB here
-meta-pick-validate = Choose in Validate
-meta-start-hint = Or, in Validate, right-click a book and choose Open in Metadata. Switching to Metadata opens the book selected there.
+meta-pick-validate = Choose in Library
+meta-start-hint = Or, in the Library, right-click a book and choose Open in Metadata. Switching to Metadata opens the book selected there.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = No cover
 replace-cover = Replace cover…
@@ -227,7 +253,6 @@ folder-none = No folder chosen
 
 ## Report
 all-findings = All findings ({ $n })
-back-to-list = ← List
 save-report = Save report…
 filter-all = All
 filter-errors = Errors
@@ -283,7 +308,6 @@ up-to-date = { $total ->
 rules-changed = Rules changed (epubveri { $version }): check all { $n } books again? About { $secs } s
 recheck-all = Check again
 later = Later
-loading-all = Reading all places…
 
 ## Repair (texts shared with the web page)
 rep-working = Working…
@@ -308,7 +332,7 @@ rep-again = Find more fixes →
 tile-fatal = Fatal
 rep-planning = Looking for fixes…
 rep-not-valid = Some problems remain that need a person to decide: Validate lists them.
-rep-start-hint = Or, in Validate, select a book with errors and switch to Repair.
+rep-start-hint = Or, in the Library, select a book with errors and switch to Repair.
 
 ## Optimize
 open-in-optimize = Open in Optimize
@@ -331,7 +355,7 @@ opt-working = Optimizing…
 opt-images = { $n } of { $total } images converted
 opt-warnings-after = { $n } warnings remain
 opt-worse = Not saved: the optimized book would have had { $n } errors.
-opt-start-hint = Or, in Validate, select a valid book and choose Optimize.
+opt-start-hint = Or, in the Library, select a valid book and choose Optimize.
 why-h = Why the size changed
 why-images = Images: { $n } of { $total } converted
 why-images-kept = Images, kept as they are and packed again
@@ -369,7 +393,7 @@ ere-missing = Missing metadata: { $fields }. It shows as blank in the reader’s
 ere-worse = Not saved: the Kobo copy would have had { $n } errors.
 ere-working = Preparing the Kobo copy…
 kobo-webp-note = Kobo shows WebP images only with the WebP plugin installed; without it they are blank. Keep as they are unless your Kobo has it.
-ere-start-hint = Or, in Validate, select a valid book and choose eReader.
+ere-start-hint = Or, in the Library, select a valid book and choose eReader.
 go-ereader = Continue in eReader
 opt-errors-stay = This book has { $n } errors that Repair cannot fix: only a person can. Optimize does not fix them and they stay in the book; the result is saved only if no kind of error grows.
 ere-errors-stay = This book has { $n } errors that Repair cannot fix: only a person can. The Kobo copy keeps them; it is saved only if no kind of error grows.

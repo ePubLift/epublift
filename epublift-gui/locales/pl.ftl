@@ -4,6 +4,7 @@ app-title = ePubLift
 
 ## Tryby
 mode-validate = Sprawdź
+mode-library = Biblioteka
 mode-repair = Napraw
 mode-metadata = Metadane
 mode-optimize = Optymalizuj
@@ -17,17 +18,29 @@ coming-soon = Pojawi się w kolejnej wersji
 
 ## Sprawdź
 choose-folder = Wybierz folder…
-add-files = Dodaj pliki…
 validate = Sprawdź
 stop = Zatrzymaj
 no-folder = Brak folderu
-folder-hint = { $n ->
-    [one] · { $n } książka · upuść tu pliki lub folder
-    [few] · { $n } książki · upuść tu pliki lub folder
-   *[other] · { $n } książek · upuść tu pliki lub folder
+lib-hint = { $n ->
+    [one] · { $n } książka · upuść tu folder
+    [few] · { $n } książki · upuść tu folder
+   *[other] · { $n } książek · upuść tu folder
 }
+check-all = Sprawdź wszystkie
+lib-start = Wybierz folder ze swoimi książkami
+lib-start-hint = Twoja biblioteka to folder z książkami EPUB. ePubLift je zapamiętuje i ponownie sprawdza tylko to, co się zmienia. Książki zostają tam, gdzie są.
+tile-ready = Gotowe
+tile-needs-metadata = Wymagają metadanych
+tile-needs-repair = Wymagają naprawy
+col-author = Autor
+col-lang = Język
+col-next = Następny krok
+col-done = Zrobione
+done-repaired = Naprawiono
+done-optimized = Zoptymalizowano
+done-metadata = Edytowano
+done-kobo = Kobo
 tile-books = Książki
-tile-valid = Poprawne
 tile-warnings = Ostrzeżenia
 tile-errors = Błędy
 progress-ready = Gotowe
@@ -37,12 +50,8 @@ progress-done = { $total ->
     [few] Gotowe · { $total } książki w { $secs } s
    *[other] Gotowe · { $total } książek w { $secs } s
 }
-col-status = Stan
 col-title = Tytuł
-col-file = Plik
 col-epub = EPUB
-col-errors = Błędy
-col-warnings = Ostrzeżenia
 col-size = Rozmiar
 status-valid = Poprawna
 status-warnings = Ostrzeżenia
@@ -66,16 +75,34 @@ detail-none = Brak ustaleń.
 detail-empty = Wybierz książkę, aby zobaczyć ustalenia.
 open-in-repair = Otwórz w Napraw
 size-mb = { $mb } MB
+val-empty = Otwórz książkę lub upuść ją tutaj
+val-hint = · upuść inną książkę, aby sprawdzić ją zamiast tej
+val-start-hint = Sprawdź sprawdza jedną książkę i niczego nie zachowuje. Aby zachować książki i widzieć ich problemy w każdej chwili, dodaj je do swojej biblioteki.
+val-many = { $n ->
+    [one] Upuszczono { $n } element: Sprawdź sprawdza jedną książkę naraz.
+    [few] Upuszczono { $n } elementy: Sprawdź sprawdza jedną książkę naraz.
+   *[other] Upuszczono { $n } elementów: Sprawdź sprawdza jedną książkę naraz.
+}
+val-next = Następny krok: { $mode }
+open-in-library = Otwórz w Biblioteka
+check-first = Sprawdź pierwszą
+tile-epub = EPUB
+tile-missing = Brakujące metadane
+copy-to-library = Kopiuj do biblioteki
+in-library = W bibliotece
+choose-library = Wybierz folder biblioteki…
+copied-to-library = Skopiowano do biblioteki jako { $file }
+library-note = Książki w bibliotece są ponownie sprawdzane, gdy tylko się zmienią.
 
 ## Metadane
 open-book = Otwórz książkę…
 prev-book = Poprzednia książka
 next-book = Następna książka
 step-unsaved = Niezapisane zmiany: najpierw zapisz albo cofnij
-meta-empty = Otwórz książkę lub wybierz ją w Sprawdź
+meta-empty = Otwórz książkę lub wybierz ją w Biblioteka
 meta-drop = Upuść tu plik EPUB
-meta-pick-validate = Wybierz w Sprawdź
-meta-start-hint = Albo w Sprawdź kliknij książkę prawym przyciskiem i wybierz „Otwórz w Metadane”. Książka wybrana w Sprawdź otwiera się po przejściu do Metadane.
+meta-pick-validate = Wybierz w Biblioteka
+meta-start-hint = Albo w Biblioteka kliknij książkę prawym przyciskiem i wybierz „Otwórz w Metadane”. Książka wybrana w Biblioteka otwiera się po przejściu do Metadane.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Brak okładki
 replace-cover = Zmień okładkę…
@@ -230,7 +257,6 @@ folder-none = Nie wybrano folderu
 
 ## Report
 all-findings = Wszystkie ustalenia ({ $n })
-back-to-list = ← Lista
 save-report = Zapisz raport…
 filter-all = Wszystko
 filter-errors = Błędy
@@ -281,7 +307,6 @@ up-to-date = Aktualne · książki: { $total }
 rules-changed = Zmieniły się reguły (epubveri { $version }): sprawdzić ponownie wszystkie książki ({ $n })? Około { $secs } s
 recheck-all = Sprawdź ponownie
 later = Później
-loading-all = Wczytywanie wszystkich miejsc…
 
 ## Repair (texts shared with the web page)
 rep-working = Pracuję…
@@ -306,7 +331,7 @@ rep-again = Znajdź więcej poprawek →
 tile-fatal = Krytyczne
 rep-planning = Szukanie poprawek…
 rep-not-valid = Zostały problemy, o których musi zdecydować człowiek: Sprawdź je pokazuje.
-rep-start-hint = Albo w Sprawdź wybierz książkę z błędami i przejdź do Napraw.
+rep-start-hint = Albo w Biblioteka wybierz książkę z błędami i przejdź do Napraw.
 
 ## Optimize
 open-in-optimize = Otwórz w Optymalizuj
@@ -329,7 +354,7 @@ opt-working = Optymalizowanie…
 opt-images = Przekonwertowano { $n } z { $total } obrazów
 opt-warnings-after = Zostało { $n } ostrzeżeń
 opt-worse = Nie zapisano: zoptymalizowana książka miałaby { $n } błędów.
-opt-start-hint = Albo w Sprawdź wybierz poprawną książkę i przejdź do Optymalizuj.
+opt-start-hint = Albo w Biblioteka wybierz poprawną książkę i przejdź do Optymalizuj.
 why-h = Dlaczego zmienił się rozmiar
 why-images = Obrazy: przekonwertowano { $n } z { $total }
 why-images-kept = Obrazy: bez zmian, spakowane ponownie
@@ -367,7 +392,7 @@ ere-missing = Brakujące metadane: { $fields }. W bibliotece czytnika będą pus
 ere-worse = Nie zapisano: kopia dla Kobo miałaby { $n } błędów.
 ere-working = Przygotowywanie kopii dla Kobo…
 kobo-webp-note = Kobo wyświetla obrazy WebP tylko z zainstalowaną wtyczką WebP; bez niej są puste. Zostaw je bez zmian, jeśli Twój Kobo jej nie ma.
-ere-start-hint = Albo w Sprawdź wybierz poprawną książkę i przejdź do Czytnik.
+ere-start-hint = Albo w Biblioteka wybierz poprawną książkę i przejdź do Czytnik.
 go-ereader = Przejdź do Czytnik
 opt-errors-stay = Ta książka ma { $n } błędów, których Napraw nie usunie; może to zrobić tylko człowiek. Optymalizacja ich nie usuwa i zostają w książce; wynik zapisuje się tylko, jeśli żaden rodzaj błędu nie wzrośnie.
 ere-errors-stay = Ta książka ma { $n } błędów, których Napraw nie usunie; może to zrobić tylko człowiek. Kopia dla Kobo je zachowa; zapisuje się tylko, jeśli żaden rodzaj błędu nie wzrośnie.

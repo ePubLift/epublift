@@ -140,8 +140,9 @@ uploaded. The others are synchronous server endpoints.
 ## Desktop app
 
 `epublift-gui` is an egui app over the same library, offline: books never leave
-the machine. Its menu follows the workflow, Validate → Metadata → Repair →
-Optimize, then the tools eReader (Kobo) and Archive; Settings holds About.
+the machine. Its menu follows the workflow, Library (a remembered folder) and
+Validate (one book, kept nowhere) → Metadata → Repair → Optimize, then the
+tools eReader (Kobo) and Archive; Settings holds About.
 Create EPUB (`import`) is hidden until PDF import is good enough. The user
 guide is `docs/desktop.md`. The look is fixed by a reference design: physical
 keys, bead-blasted aluminium, LCD counters, light and dark themes following
@@ -165,15 +166,18 @@ the system.
 - Inter (SIL OFL 1.1, `assets/fonts/`) is embedded; scripts it lacks (CJK) come
   from the system's fonts on demand.
 - The palette test holds every text colour to WCAG AA on both themes.
-- Validate's counter tiles filter the table (valid, warnings, errors; Books
-  shows all), a search matches title, author or file name, and a column header sorts
-  (first click: errors first, A to Z, most first; second click reverses).
+- The Library's table shows status (a lamp), title, author, language, EPUB
+  version, next step, Done and size; a missing author or language shows as a
+  dash in the warning colour. Its counter tiles count by next step and filter
+  the table (ready, needs metadata, needs repair; Books shows all), a search
+  matches title, author or file name, and a column header sorts (first click:
+  errors or most work first, A to Z, most first; second click reverses).
   Text sorts with marked letters beside their base letter (Ş with S).
 - Settings › Validation picks an EPUB extension profile (dictionary, EDUPUB,
   index, preview: the CLI's `--profile`); a non-standard one is named on
-  Validate's status line and applies to batch runs, single re-checks and saved
-  reports. Settings scroll when they outgrow the window.
-- The library: Validate reopens the last folder with its last results
+  the Library's status line and applies to batch runs, single re-checks,
+  Validate and saved reports. Settings scroll when they outgrow the window.
+- The Library reopens the last folder with its last results
   (`library/<key>.json.gz` beside settings.toml). Each start and each return
   to the window rescans by size and modification time only (17 000 books:
   ~65 ms); new and changed books are checked without asking, a book whose
@@ -182,21 +186,33 @@ the system.
   the status line sums it up ("25 new and 2 changed checked · 1 no longer
   here"; a click shows them). Results are kept with the epubveri version and
   profile: when either changes, a library over 2 000 books asks before
-  checking all again. Stored results keep the first 20 places of each kind
-  with the true counts; a capped book's report reads it again in full. Shelf
-  (562 books): record 208 KB, reopen 29 ms with nothing to check.
-- Validate's next-step key sends a book with errors and gaps in its core
+  checking all again (a record from before the language was kept is checked
+  again once). Stored results keep the first 20 places of each kind with the
+  true counts; Validate reads a book again in full. Shelf (562 books): record
+  208 KB, reopen 29 ms with nothing to check.
+- Done: Repair's, Optimize's and Metadata's saves mark the book they wrote
+  (repaired, optimized, edited) and an eReader copy marks the book it came
+  from (Kobo); the marks are kept in the record and survive checks of the
+  same book, including Check all and a new epubveri.
+- The next-step key (Library detail, Validate) sends a book with errors and gaps in its core
   metadata (title, author, language, identifier, ISBN) to Metadata first, else
   to Repair; the detail names the gaps. After a save, Metadata's "Continue in
   Repair" hands the saved book on. On the test shelf: 203 to Metadata, 111 to
   Repair, 248 valid.
-- A row's context menu (and the report's keys) shows the book in Finder (a
-  folder elsewhere), validates it again in the background, opens its report or
-  opens it in Metadata.
-- Validate shows a book's findings by kind (same id and rule: over 562 books a
-  median of 8 findings is 1 kind, the most is 7), three in the detail panel;
-  "All findings" or a double-click opens the book's report with a filter and
-  every place, and saves it as the family's JSON envelope or as text.
+- A row's context menu shows the book in Finder (a folder elsewhere),
+  validates it again in the background, opens its report in Validate or opens
+  it in another mode.
+- Findings are shown by kind (same id and rule: over 562 books a median of 8
+  findings is 1 kind, the most is 7), three in the Library's detail panel;
+  "All findings" or a double-click opens the book in Validate.
+- Validate checks one book and keeps nothing (a new drop replaces it): EPUB
+  version, errors, warnings and missing metadata on the counters, every kind
+  with every place under a filter, the report saved as the family's JSON
+  envelope or as text. A book of the Library (same path, or same SHA-256)
+  shows "In library" and its row takes the new result; another book can be
+  copied into the library folder (never moved; a taken name gets " (2)").
+  Several files or a folder dropped on Validate ask: Open in Library (their
+  folder) or Check the first. A folder dropped on the Library opens it.
 - Metadata saves to a new book, `<name>_meta.epub` next to it or in the folder
   Settings names (`_meta-2.epub`, … when taken), or over the original when
   Settings › Metadata says so. Only changed fields are written, an emptied field is left as it is,

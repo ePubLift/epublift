@@ -4,6 +4,7 @@ app-title = ePubLift
 
 ## Modes
 mode-validate = Valider
+mode-library = Bibliothèque
 mode-repair = Réparer
 mode-metadata = Métadonnées
 mode-optimize = Optimiser
@@ -17,16 +18,28 @@ coming-soon = Arrive dans une prochaine version
 
 ## Valider
 choose-folder = Choisir un dossier…
-add-files = Ajouter des fichiers…
 validate = Valider
 stop = Arrêter
 no-folder = Aucun dossier
-folder-hint = { $n ->
-    [one] · { $n } livre · déposez des fichiers ou un dossier ici
-   *[other] · { $n } livres · déposez des fichiers ou un dossier ici
+lib-hint = { $n ->
+    [one] · { $n } livre · déposez un dossier ici
+   *[other] · { $n } livres · déposez un dossier ici
 }
+check-all = Tout vérifier
+lib-start = Choisissez le dossier de vos livres
+lib-start-hint = Votre bibliothèque est un dossier de livres EPUB. ePubLift s’en souvient et ne revérifie que ce qui change. Les livres restent où ils sont.
+tile-ready = Prêts
+tile-needs-metadata = Métadonnées à compléter
+tile-needs-repair = À réparer
+col-author = Auteur
+col-lang = Langue
+col-next = Étape suivante
+col-done = Fait
+done-repaired = Réparé
+done-optimized = Optimisé
+done-metadata = Modifié
+done-kobo = Kobo
 tile-books = Livres
-tile-valid = Valides
 tile-warnings = Avertissements
 tile-errors = Erreurs
 progress-ready = Prêt
@@ -35,12 +48,8 @@ progress-done = { $total ->
     [one] Terminé · { $total } livre en { $secs } s
    *[other] Terminé · { $total } livres en { $secs } s
 }
-col-status = État
 col-title = Titre
-col-file = Fichier
 col-epub = EPUB
-col-errors = Erreurs
-col-warnings = Avert.
 col-size = Taille
 status-valid = Valide
 status-warnings = Avertissements
@@ -62,16 +71,33 @@ detail-none = Aucun constat.
 detail-empty = Sélectionnez un livre pour voir ses constats.
 open-in-repair = Ouvrir dans Réparer
 size-mb = { $mb } Mo
+val-empty = Ouvrez un livre ou déposez-le ici
+val-hint = · déposez un autre livre pour le vérifier à la place
+val-start-hint = Valider vérifie un livre et ne garde rien. Pour garder des livres et voir leurs problèmes à tout moment, mettez-les dans votre bibliothèque.
+val-many = { $n ->
+    [one] { $n } élément déposé : Valider vérifie un livre à la fois.
+   *[other] { $n } éléments déposés : Valider vérifie un livre à la fois.
+}
+val-next = Étape suivante : { $mode }
+open-in-library = Ouvrir dans Bibliothèque
+check-first = Vérifier le premier
+tile-epub = EPUB
+tile-missing = Métadonnées manquantes
+copy-to-library = Copier dans la bibliothèque
+in-library = Dans la bibliothèque
+choose-library = Choisir le dossier de la bibliothèque…
+copied-to-library = Copié dans la bibliothèque sous { $file }
+library-note = Les livres de votre bibliothèque sont revérifiés dès qu’ils changent.
 
 ## Métadonnées
 open-book = Ouvrir un livre…
 prev-book = Livre précédent
 next-book = Livre suivant
 step-unsaved = Modifications non enregistrées : enregistrez ou annulez d'abord
-meta-empty = Ouvrez un livre ou sélectionnez-en un dans Valider
+meta-empty = Ouvrez un livre ou sélectionnez-en un dans Bibliothèque
 meta-drop = Déposez un EPUB ici
-meta-pick-validate = Choisir dans Valider
-meta-start-hint = Ou, dans Valider, cliquez droit sur un livre et choisissez Ouvrir dans Métadonnées. Le livre choisi là s’ouvre en passant à Métadonnées.
+meta-pick-validate = Choisir dans Bibliothèque
+meta-start-hint = Ou, dans Bibliothèque, cliquez droit sur un livre et choisissez Ouvrir dans Métadonnées. Le livre choisi là s’ouvre en passant à Métadonnées.
 meta-file = · EPUB { $version } · { $mb } Mo
 no-cover = Pas de couverture
 replace-cover = Remplacer la couverture…
@@ -225,7 +251,6 @@ folder-none = Aucun dossier choisi
 
 ## Report
 all-findings = Tous les constats ({ $n })
-back-to-list = ← Liste
 save-report = Enregistrer le rapport…
 filter-all = Tout
 filter-errors = Erreurs
@@ -275,7 +300,6 @@ up-to-date = À jour · { $total } livres
 rules-changed = Règles modifiées (epubveri { $version }) : revérifier les { $n } livres ? Environ { $secs } s
 recheck-all = Revérifier
 later = Plus tard
-loading-all = Lecture de tous les emplacements…
 
 ## Repair (texts shared with the web page)
 rep-working = Traitement…
@@ -300,7 +324,7 @@ rep-again = Trouver d'autres corrections →
 tile-fatal = Fatales
 rep-planning = Recherche de corrections…
 rep-not-valid = Il reste des problèmes qu’une personne doit trancher : Valider les liste.
-rep-start-hint = Ou, dans Valider, choisissez un livre avec des erreurs et passez à Réparer.
+rep-start-hint = Ou, dans Bibliothèque, choisissez un livre avec des erreurs et passez à Réparer.
 
 ## Optimize
 open-in-optimize = Ouvrir dans Optimiser
@@ -323,7 +347,7 @@ opt-working = Optimisation…
 opt-images = { $n } images sur { $total } converties
 opt-warnings-after = { $n } avertissements restent
 opt-worse = Non enregistré : le livre optimisé aurait eu { $n } erreurs.
-opt-start-hint = Ou, dans Valider, choisissez un livre valide et passez à Optimiser.
+opt-start-hint = Ou, dans Bibliothèque, choisissez un livre valide et passez à Optimiser.
 why-h = Pourquoi la taille a changé
 why-images = Images : { $n } sur { $total } converties
 why-images-kept = Images : laissées telles quelles, réempaquetées
@@ -361,7 +385,7 @@ ere-missing = Métadonnées manquantes : { $fields }. Elles apparaissent vides d
 ere-worse = Non enregistré : la copie Kobo aurait eu { $n } erreurs.
 ere-working = Préparation de la copie Kobo…
 kobo-webp-note = Kobo n’affiche les images WebP qu’avec le module WebP installé ; sinon elles sont vides. Laissez-les telles quelles si votre Kobo ne l’a pas.
-ere-start-hint = Ou, dans Valider, choisissez un livre valide et passez à Liseuse.
+ere-start-hint = Ou, dans Bibliothèque, choisissez un livre valide et passez à Liseuse.
 go-ereader = Continuer dans Liseuse
 opt-errors-stay = Ce livre a { $n } erreurs que Réparer ne peut pas corriger : seule une personne le peut. Optimiser ne les corrige pas, elles restent ; le résultat n’est enregistré que si aucun type d’erreur n’augmente.
 ere-errors-stay = Ce livre a { $n } erreurs que Réparer ne peut pas corriger : seule une personne le peut. La copie Kobo les garde ; elle n’est enregistrée que si aucun type d’erreur n’augmente.

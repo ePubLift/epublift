@@ -4,6 +4,7 @@ app-title = ePubLift
 
 ## Modos
 mode-validate = Validar
+mode-library = Biblioteca
 mode-repair = Reparar
 mode-metadata = Metadados
 mode-optimize = Otimizar
@@ -17,16 +18,28 @@ coming-soon = Chega numa versão posterior
 
 ## Validar
 choose-folder = Escolher pasta…
-add-files = Adicionar ficheiros…
 validate = Validar
 stop = Parar
 no-folder = Sem pasta
-folder-hint = { $n ->
-    [one] · { $n } livro · largue ficheiros ou uma pasta aqui
-   *[other] · { $n } livros · largue ficheiros ou uma pasta aqui
+lib-hint = { $n ->
+    [one] · { $n } livro · largue aqui uma pasta
+   *[other] · { $n } livros · largue aqui uma pasta
 }
+check-all = Verificar tudo
+lib-start = Escolha a pasta dos seus livros
+lib-start-hint = A sua biblioteca é uma pasta de livros EPUB. O ePubLift lembra-se deles e só volta a verificar o que muda. Os livros ficam onde estão.
+tile-ready = Prontos
+tile-needs-metadata = Precisam de metadados
+tile-needs-repair = Precisam de reparação
+col-author = Autor
+col-lang = Idioma
+col-next = Próximo passo
+col-done = Feito
+done-repaired = Reparado
+done-optimized = Otimizado
+done-metadata = Editado
+done-kobo = Kobo
 tile-books = Livros
-tile-valid = Válidos
 tile-warnings = Avisos
 tile-errors = Erros
 progress-ready = Pronto
@@ -35,12 +48,8 @@ progress-done = { $total ->
     [one] Concluído · { $total } livro em { $secs } s
    *[other] Concluído · { $total } livros em { $secs } s
 }
-col-status = Estado
 col-title = Título
-col-file = Ficheiro
 col-epub = EPUB
-col-errors = Erros
-col-warnings = Avisos
 col-size = Tamanho
 status-valid = Válido
 status-warnings = Com avisos
@@ -62,16 +71,33 @@ detail-none = Sem ocorrências.
 detail-empty = Selecione um livro para ver as ocorrências.
 open-in-repair = Abrir em Reparar
 size-mb = { $mb } MB
+val-empty = Abra um livro ou largue-o aqui
+val-hint = · largue outro livro para o verificar em vez deste
+val-start-hint = Validar verifica um livro e não guarda nada. Para guardar livros e ver os seus problemas quando quiser, ponha-os na sua biblioteca.
+val-many = { $n ->
+    [one] { $n } item largado: Validar verifica um livro de cada vez.
+   *[other] { $n } itens largados: Validar verifica um livro de cada vez.
+}
+val-next = Próximo passo: { $mode }
+open-in-library = Abrir em Biblioteca
+check-first = Verificar o primeiro
+tile-epub = EPUB
+tile-missing = Metadados em falta
+copy-to-library = Copiar para a biblioteca
+in-library = Na biblioteca
+choose-library = Escolher pasta da biblioteca…
+copied-to-library = Copiado para a biblioteca como { $file }
+library-note = Os livros da sua biblioteca são verificados de novo sempre que mudam.
 
 ## Metadados
 open-book = Abrir livro…
 prev-book = Livro anterior
 next-book = Livro seguinte
 step-unsaved = Alterações por guardar: guarde ou reverta primeiro
-meta-empty = Abra um livro ou selecione um em Validar
+meta-empty = Abra um livro ou selecione um em Biblioteca
 meta-drop = Largue aqui um EPUB
-meta-pick-validate = Escolher em Validar
-meta-start-hint = Ou, em Validar, clique com o botão direito num livro e escolha Abrir em Metadados. O livro escolhido lá abre ao passar para Metadados.
+meta-pick-validate = Escolher em Biblioteca
+meta-start-hint = Ou, em Biblioteca, clique com o botão direito num livro e escolha Abrir em Metadados. O livro escolhido lá abre ao passar para Metadados.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Sem capa
 replace-cover = Substituir capa…
@@ -225,7 +251,6 @@ folder-none = Nenhuma pasta escolhida
 
 ## Report
 all-findings = Todas as ocorrências ({ $n })
-back-to-list = ← Lista
 save-report = Guardar relatório…
 filter-all = Tudo
 filter-errors = Erros
@@ -275,7 +300,6 @@ up-to-date = Atualizado · { $total } livros
 rules-changed = Regras alteradas (epubveri { $version }): verificar de novo os { $n } livros? Cerca de { $secs } s
 recheck-all = Verificar de novo
 later = Mais tarde
-loading-all = A ler todos os locais…
 
 ## Repair (texts shared with the web page)
 rep-working = A processar…
@@ -300,7 +324,7 @@ rep-again = Procurar mais correções →
 tile-fatal = Fatais
 rep-planning = A procurar correções…
 rep-not-valid = Restam problemas que uma pessoa tem de decidir: Validar mostra-os.
-rep-start-hint = Ou, em Validar, escolha um livro com erros e passe para Reparar.
+rep-start-hint = Ou, em Biblioteca, escolha um livro com erros e passe para Reparar.
 
 ## Optimize
 open-in-optimize = Abrir em Otimizar
@@ -323,7 +347,7 @@ opt-working = A otimizar…
 opt-images = { $n } de { $total } imagens convertidas
 opt-warnings-after = Restam { $n } avisos
 opt-worse = Não guardado: o livro otimizado teria { $n } erros.
-opt-start-hint = Ou, em Validar, escolha um livro válido e passe para Otimizar.
+opt-start-hint = Ou, em Biblioteca, escolha um livro válido e passe para Otimizar.
 why-h = Porque mudou o tamanho
 why-images = Imagens: { $n } de { $total } convertidas
 why-images-kept = Imagens: mantidas como estão, empacotadas de novo
@@ -361,7 +385,7 @@ ere-missing = Metadados em falta: { $fields }. Aparecem vazios na biblioteca do 
 ere-worse = Não guardado: a cópia Kobo teria { $n } erros.
 ere-working = A preparar a cópia Kobo…
 kobo-webp-note = O Kobo só mostra imagens WebP com o plugin WebP instalado; sem ele ficam em branco. Deixe-as como estão se o seu Kobo não o tiver.
-ere-start-hint = Ou, em Validar, escolha um livro válido e passe para Leitor de e-books.
+ere-start-hint = Ou, em Biblioteca, escolha um livro válido e passe para Leitor de e-books.
 go-ereader = Continuar em Leitor de e-books
 opt-errors-stay = Este livro tem { $n } erros que Reparar não consegue corrigir: só uma pessoa consegue. Otimizar não os corrige e ficam no livro; o resultado só é guardado se nenhum tipo de erro aumentar.
 ere-errors-stay = Este livro tem { $n } erros que Reparar não consegue corrigir: só uma pessoa consegue. A cópia Kobo mantém-nos; só é guardada se nenhum tipo de erro aumentar.

@@ -198,6 +198,10 @@ pub fn run_one(t: &Task, profile: Option<&str>) -> (BookResult, Origin) {
     }
     let mut r = engine::validate_one(t.index, &t.path, profile);
     engine::cap_findings(&mut r);
+    // The same book, changed: what was done to it still holds.
+    if let Some(prior) = &t.prior {
+        r.done.clone_from(&prior.done);
+    }
     (
         r,
         if t.known {

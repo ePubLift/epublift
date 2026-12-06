@@ -4,6 +4,7 @@ app-title = ePubLift
 
 ## 模式
 mode-validate = 校验
+mode-library = 书库
 mode-repair = 修复
 mode-metadata = 元数据
 mode-optimize = 优化
@@ -17,24 +18,34 @@ coming-soon = 将在后续版本中提供
 
 ## 校验
 choose-folder = 选择文件夹…
-add-files = 添加文件…
 validate = 校验
 stop = 停止
 no-folder = 未选择文件夹
-folder-hint = · { $n } 本书 · 将文件或文件夹拖放到这里
+lib-hint = { $n ->
+   *[other] · { $n } 本书 · 把文件夹拖到这里
+}
+check-all = 全部校验
+lib-start = 选择你的书籍文件夹
+lib-start-hint = 书库是一个存放 EPUB 书籍的文件夹。ePubLift 会记住这些书，只重新校验有变化的书。书籍留在原处。
+tile-ready = 就绪
+tile-needs-metadata = 需要元数据
+tile-needs-repair = 需要修复
+col-author = 作者
+col-lang = 语言
+col-next = 下一步
+col-done = 已做
+done-repaired = 已修复
+done-optimized = 已优化
+done-metadata = 已编辑
+done-kobo = Kobo
 tile-books = 书籍
-tile-valid = 有效
 tile-warnings = 警告
 tile-errors = 错误
 progress-ready = 就绪
 progress-checking = 正在校验 { $done } / { $total }
 progress-done = 完成 · { $total } 本书，用时 { $secs } 秒
-col-status = 状态
 col-title = 标题
-col-file = 文件
 col-epub = EPUB
-col-errors = 错误
-col-warnings = 警告
 col-size = 大小
 status-valid = 有效
 status-warnings = 有警告
@@ -50,16 +61,32 @@ detail-none = 没有发现问题。
 detail-empty = 选择一本书以查看发现的问题。
 open-in-repair = 在修复中打开
 size-mb = { $mb } MB
+val-empty = 打开一本书，或把书拖到这里
+val-hint = · 拖入另一本书即可改为校验它
+val-start-hint = 校验只检查一本书，不保留任何内容。要保留书籍并随时查看其问题，请把它们放进书库。
+val-many = { $n ->
+   *[other] 拖入了 { $n } 项：校验一次只检查一本书。
+}
+val-next = 下一步：{ $mode }
+open-in-library = 在书库中打开
+check-first = 校验第一本
+tile-epub = EPUB
+tile-missing = 缺少的元数据
+copy-to-library = 复制到书库
+in-library = 已在书库中
+choose-library = 选择书库文件夹…
+copied-to-library = 已复制到书库：{ $file }
+library-note = 书库中的书一有变化就会重新校验。
 
 ## 元数据
 open-book = 打开书籍…
 prev-book = 上一本
 next-book = 下一本
 step-unsaved = 有未保存的更改：请先保存或还原
-meta-empty = 打开一本书，或在校验中选择一本
+meta-empty = 打开一本书，或在书库中选择一本
 meta-drop = 将 EPUB 拖到这里
-meta-pick-validate = 在校验中选择
-meta-start-hint = 或在校验中右键点击一本书，选择“在元数据中打开”。在校验中选中的书，切换到元数据时会自动打开。
+meta-pick-validate = 在书库中选择
+meta-start-hint = 或在书库中右键点击一本书，选择“在元数据中打开”。在书库中选中的书，切换到元数据时会自动打开。
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = 无封面
 replace-cover = 更换封面…
@@ -210,7 +237,6 @@ folder-none = 未选择文件夹
 
 ## Report
 all-findings = 全部问题（{ $n }）
-back-to-list = ← 列表
 save-report = 保存报告…
 filter-all = 全部
 filter-errors = 错误
@@ -257,7 +283,6 @@ up-to-date = 已是最新 · { $total } 本
 rules-changed = 规则已变化（epubveri { $version }）：重新校验全部 { $n } 本书？约 { $secs } 秒
 recheck-all = 重新校验
 later = 稍后
-loading-all = 正在读取全部位置…
 
 ## Repair (texts shared with the web page)
 rep-working = 处理中…
@@ -282,7 +307,7 @@ rep-again = 查找更多修复 →
 tile-fatal = 致命
 rep-planning = 正在查找修复…
 rep-not-valid = 仍有需要人来决定的问题：校验会列出它们。
-rep-start-hint = 或在校验中选择有错误的书，再切换到修复。
+rep-start-hint = 或在书库中选择有错误的书，再切换到修复。
 
 ## Optimize
 open-in-optimize = 在优化中打开
@@ -305,7 +330,7 @@ opt-working = 正在优化…
 opt-images = 已转换 { $total } 张图片中的 { $n } 张
 opt-warnings-after = 仍有 { $n } 个警告
 opt-worse = 未保存：优化后的书会有 { $n } 个错误。
-opt-start-hint = 或在校验中选择一本有效的书，再切换到优化。
+opt-start-hint = 或在书库中选择一本有效的书，再切换到优化。
 why-h = 大小为何变化
 why-images = 图片：{ $total } 张中转换了 { $n } 张
 why-images-kept = 图片：保持原样，重新打包
@@ -343,7 +368,7 @@ ere-missing = 缺少元数据：{ $fields }。在阅读器书库中会显示为�
 ere-worse = 未保存：Kobo 副本会有 { $n } 个错误。
 ere-working = 正在准备 Kobo 副本…
 kobo-webp-note = Kobo 仅在安装 WebP 插件后才显示 WebP 图片，否则显示为空白。若你的 Kobo 未安装，请保持原样。
-ere-start-hint = 或在校验中选择一本有效的书，再切换到电子阅读器。
+ere-start-hint = 或在书库中选择一本有效的书，再切换到电子阅读器。
 go-ereader = 继续到电子阅读器
 opt-errors-stay = 这本书有 { $n } 个修复无法解决的错误，只能由人处理。优化不会修复它们，它们会留在书中；只有当任何一类错误都没有增加时才会保存结果。
 ere-errors-stay = 这本书有 { $n } 个修复无法解决的错误，只能由人处理。Kobo 副本中也会保留；只有当任何一类错误都没有增加时才会保存。

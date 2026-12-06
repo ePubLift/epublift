@@ -52,13 +52,15 @@ macOS, `sha256sum -c` on Linux) and a
 
 ## The modes
 
-The menu follows the order a book usually goes through: check it, fill its
-metadata, repair it, then optimize it.
+The menu follows the order a book usually goes through: keep it in the
+Library (or check it alone in Validate), fill its metadata, repair it, then
+optimize it.
 
 | Mode | What it does | What it writes |
 |---|---|---|
-| **Validate** | Checks a folder or files against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator), on all cores but two. Remembers the folder and checks only what changed. Each book's report opens with a double-click and saves as JSON or text. | nothing (reports when you save one) |
-| **Metadata** | Shows and edits title, subtitle (EPUB 3), authors, translators, editors, illustrators, series, language, date, ISBN, identifier, publisher, subjects, description and cover. Emptying a field (its **×**, or deleting the text) takes it out of the book; the line beside **Save** names what will go (title and language must stay). **‹ ›** step through the books as Validate's table shows them. **Fill gaps** looks up missing fields by the book's ISBN on Open Library (Google Books follows once it is tested here). | `<name>_meta.epub` |
+| **Library** | Your folder of books, checked against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator) on all cores but two. Remembers the folder and checks only what changed, by itself, when the app opens or comes back to the front; **Check all** checks every book again. Each book shows its author, language, next step (Metadata, then Repair) and what the app has done to it (**Done**: repaired, optimized, edited, Kobo copy). The counters (ready, needs metadata, needs repair) filter the table. The books stay where they are. | nothing |
+| **Validate** | Checks one book on its own and keeps nothing: drop it or **Open book…**; a new book replaces it. Shows its EPUB version, errors, warnings and missing metadata, and its full report, which saves as JSON or text. **Copy to library** copies the book into the Library's folder (the original stays where it is). Several files or a folder dropped here: **Open in Library** or **Check the first**. | a copy in the library folder (when asked); reports when you save one |
+| **Metadata** | Shows and edits title, subtitle (EPUB 3), authors, translators, editors, illustrators, series, language, date, ISBN, identifier, publisher, subjects, description and cover. Emptying a field (its **×**, or deleting the text) takes it out of the book; the line beside **Save** names what will go (title and language must stay). **‹ ›** step through the books as the Library's table shows them. **Fill gaps** looks up missing fields by the book's ISBN on Open Library (Google Books follows once it is tested here). | `<name>_meta.epub` |
 | **Repair** | Lists what the [epubsana](https://github.com/veripublica/epubsana) repairer can fix, then fixes it. Says when nothing is left to fix. | `<name>_repaired.epub` |
 | **Optimize** | Converts to EPUB 3.3 (or 3.4), packs it smaller and can convert images (WebP; JPEG XL for 3.4). A valid book only, or one whose errors Repair cannot fix as long as none gets worse. | `<name>_v3.3.epub` |
 | **eReader** | Optimize for a Kobo: a `.kepub.epub` that Kobo's own reader shows with page numbers and statistics. Keeps images as they are unless you turn WebP on (Kobo shows WebP only with a plugin). | `<name>_v3.3.kepub.epub` |
@@ -117,8 +119,8 @@ ePubLift works on this computer. Only two things go online:
 
 ## Where its files are
 
-Settings are kept in `settings.toml`, and Validate's remembered folders in
-`library/` beside it:
+Settings are kept in `settings.toml`, and the Library's remembered folders
+(results and what was done to each book) in `library/` beside it:
 
 | System | Folder |
 |---|---|
@@ -145,5 +147,5 @@ with:
 - the version (Settings › About) and your system (for example macOS 15.2,
   Windows 11, Ubuntu 24.04);
 - what you did, what you expected and what happened;
-- for a book's findings, its report (Validate › double-click › Save report as
-  JSON). Attach the book itself only if it is yours to share.
+- for a book's findings, its report (Library › double-click, or Validate ›
+  Save report as JSON). Attach the book itself only if it is yours to share.

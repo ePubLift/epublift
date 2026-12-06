@@ -4,6 +4,7 @@ app-title = ePubLift
 
 ## モード
 mode-validate = 検証
+mode-library = ライブラリ
 mode-repair = 修復
 mode-metadata = メタデータ
 mode-optimize = 最適化
@@ -17,24 +18,34 @@ coming-soon = 今後のバージョンで追加されます
 
 ## 検証
 choose-folder = フォルダを選択…
-add-files = ファイルを追加…
 validate = 検証
 stop = 停止
 no-folder = フォルダ未選択
-folder-hint = · { $n } 冊 · ファイルやフォルダをここにドロップ
+lib-hint = { $n ->
+   *[other] · { $n } 冊 · ここにフォルダをドロップ
+}
+check-all = すべて検証
+lib-start = 書籍のフォルダを選択
+lib-start-hint = ライブラリは EPUB 書籍のフォルダです。ePubLift は書籍を記憶し、変更されたものだけを再検証します。書籍は元の場所に残ります。
+tile-ready = 完了
+tile-needs-metadata = メタデータが必要
+tile-needs-repair = 修復が必要
+col-author = 著者
+col-lang = 言語
+col-next = 次の手順
+col-done = 実施済み
+done-repaired = 修復済み
+done-optimized = 最適化済み
+done-metadata = 編集済み
+done-kobo = Kobo
 tile-books = 書籍
-tile-valid = 正常
 tile-warnings = 警告
 tile-errors = エラー
 progress-ready = 準備完了
 progress-checking = 検証中 { $done } / { $total }
 progress-done = 完了 · { $total } 冊を { $secs } 秒で
-col-status = 状態
 col-title = タイトル
-col-file = ファイル
 col-epub = EPUB
-col-errors = エラー
-col-warnings = 警告
 col-size = サイズ
 status-valid = 正常
 status-warnings = 警告あり
@@ -50,16 +61,32 @@ detail-none = 指摘はありません。
 detail-empty = 書籍を選ぶと指摘が表示されます。
 open-in-repair = 修復で開く
 size-mb = { $mb } MB
+val-empty = 書籍を開くか、ここにドロップしてください
+val-hint = · 別の書籍をドロップすると、そちらを検証します
+val-start-hint = 検証は書籍を1冊だけ調べ、何も保存しません。書籍を保管して問題をいつでも確認するには、ライブラリに入れてください。
+val-many = { $n ->
+   *[other] { $n } 個の項目がドロップされました：検証は一度に1冊ずつ調べます。
+}
+val-next = 次の手順：{ $mode }
+open-in-library = ライブラリで開く
+check-first = 最初の1冊を検証
+tile-epub = EPUB
+tile-missing = 不足しているメタデータ
+copy-to-library = ライブラリにコピー
+in-library = ライブラリにあります
+choose-library = ライブラリのフォルダを選択…
+copied-to-library = { $file } としてライブラリにコピーしました
+library-note = ライブラリの書籍は、変更されるたびに再検証されます。
 
 ## メタデータ
 open-book = 書籍を開く…
 prev-book = 前の本
 next-book = 次の本
 step-unsaved = 未保存の変更があります：先に保存するか元に戻してください
-meta-empty = 書籍を開くか、検証で選択してください
+meta-empty = 書籍を開くか、ライブラリで選択してください
 meta-drop = ここに EPUB をドロップ
-meta-pick-validate = 検証で選ぶ
-meta-start-hint = または検証で本を右クリックして「メタデータで開く」を選びます。検証で選んだ本はメタデータに切り替えると開きます。
+meta-pick-validate = ライブラリで選ぶ
+meta-start-hint = またはライブラリで本を右クリックして「メタデータで開く」を選びます。ライブラリで選んだ本はメタデータに切り替えると開きます。
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = 表紙なし
 replace-cover = 表紙を変更…
@@ -210,7 +237,6 @@ folder-none = フォルダ未選択
 
 ## Report
 all-findings = すべての指摘（{ $n }）
-back-to-list = ← 一覧
 save-report = レポートを保存…
 filter-all = すべて
 filter-errors = エラー
@@ -257,7 +283,6 @@ up-to-date = 最新 · { $total } 冊
 rules-changed = ルールが変わりました（epubveri { $version }）。{ $n } 冊すべてを再検証しますか？ 約 { $secs } 秒
 recheck-all = 再検証
 later = あとで
-loading-all = すべての箇所を読み込み中…
 
 ## Repair (texts shared with the web page)
 rep-working = 処理中…
@@ -282,7 +307,7 @@ rep-again = さらに修正を探す →
 tile-fatal = 致命的
 rep-planning = 修正を探しています…
 rep-not-valid = 人が判断すべき問題が残っています。検証で一覧できます。
-rep-start-hint = または検証でエラーのある本を選び、修復に切り替えます。
+rep-start-hint = またはライブラリでエラーのある本を選び、修復に切り替えます。
 
 ## Optimize
 open-in-optimize = 最適化で開く
@@ -305,7 +330,7 @@ opt-working = 最適化しています…
 opt-images = 画像 { $total } 枚中 { $n } 枚を変換
 opt-warnings-after = 警告が { $n } 件残っています
 opt-worse = 保存されませんでした：最適化した本に { $n } 件のエラーが生じるためです。
-opt-start-hint = または検証で有効な本を選び、最適化に切り替えます。
+opt-start-hint = またはライブラリで有効な本を選び、最適化に切り替えます。
 why-h = サイズが変わった理由
 why-images = 画像：{ $total } 枚中 { $n } 枚を変換
 why-images-kept = 画像：そのまま、再パッケージ
@@ -343,7 +368,7 @@ ere-missing = 不足しているメタデータ：{ $fields }。リーダーの�
 ere-worse = 保存されませんでした：Kobo 用コピーに { $n } 件のエラーが生じるためです。
 ere-working = Kobo 用コピーを準備しています…
 kobo-webp-note = Kobo は WebP プラグインが入っている場合だけ WebP 画像を表示します。ない場合は空白になります。プラグインがなければ「そのまま」を選んでください。
-ere-start-hint = または検証で有効な本を選び、電子書籍リーダーに切り替えます。
+ere-start-hint = またはライブラリで有効な本を選び、電子書籍リーダーに切り替えます。
 go-ereader = 電子書籍リーダーに進む
 opt-errors-stay = この本には修復では直せない { $n } 件のエラーがあります（人の手でしか直せません）。最適化では直らず本に残ります。どの種類のエラーも増えない場合だけ保存されます。
 ere-errors-stay = この本には修復では直せない { $n } 件のエラーがあります（人の手でしか直せません）。Kobo 用コピーにも残ります。どの種類のエラーも増えない場合だけ保存されます。

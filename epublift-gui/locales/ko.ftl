@@ -4,6 +4,7 @@ app-title = ePubLift
 
 ## 모드
 mode-validate = 검사
+mode-library = 라이브러리
 mode-repair = 복구
 mode-metadata = 메타데이터
 mode-optimize = 최적화
@@ -17,24 +18,34 @@ coming-soon = 이후 버전에서 제공됩니다
 
 ## 검사
 choose-folder = 폴더 선택…
-add-files = 파일 추가…
 validate = 검사
 stop = 중지
 no-folder = 폴더 없음
-folder-hint = · 책 { $n }권 · 파일이나 폴더를 여기에 놓으세요
+lib-hint = { $n ->
+   *[other] · 책 { $n }권 · 여기에 폴더를 놓으세요
+}
+check-all = 모두 검사
+lib-start = 책 폴더를 선택하세요
+lib-start-hint = 라이브러리는 EPUB 책이 들어 있는 폴더입니다. ePubLift는 책을 기억하고 바뀐 것만 다시 검사합니다. 책은 원래 자리에 그대로 있습니다.
+tile-ready = 완료
+tile-needs-metadata = 메타데이터 필요
+tile-needs-repair = 복구 필요
+col-author = 저자
+col-lang = 언어
+col-next = 다음 단계
+col-done = 한 일
+done-repaired = 복구됨
+done-optimized = 최적화됨
+done-metadata = 편집됨
+done-kobo = Kobo
 tile-books = 책
-tile-valid = 정상
 tile-warnings = 경고
 tile-errors = 오류
 progress-ready = 준비됨
 progress-checking = 검사 중 { $done } / { $total }
 progress-done = 완료 · 책 { $total }권, { $secs }초
-col-status = 상태
 col-title = 제목
-col-file = 파일
 col-epub = EPUB
-col-errors = 오류
-col-warnings = 경고
 col-size = 크기
 status-valid = 정상
 status-warnings = 경고 있음
@@ -50,16 +61,32 @@ detail-none = 발견된 문제가 없습니다.
 detail-empty = 책을 선택하면 발견된 문제가 표시됩니다.
 open-in-repair = 복구에서 열기
 size-mb = { $mb }MB
+val-empty = 책을 열거나 여기에 놓으세요
+val-hint = · 다른 책을 놓으면 그 책을 대신 검사합니다
+val-start-hint = 검사는 책 한 권을 검사하며 아무것도 저장하지 않습니다. 책을 보관하고 언제든 문제를 보려면 라이브러리에 넣으세요.
+val-many = { $n ->
+   *[other] 항목 { $n }개를 놓았습니다: 검사는 한 번에 책 한 권만 검사합니다.
+}
+val-next = 다음 단계: { $mode }
+open-in-library = 라이브러리에서 열기
+check-first = 첫 번째 책 검사
+tile-epub = EPUB
+tile-missing = 누락된 메타데이터
+copy-to-library = 라이브러리로 복사
+in-library = 라이브러리에 있음
+choose-library = 라이브러리 폴더 선택…
+copied-to-library = { $file }(으)로 라이브러리에 복사했습니다
+library-note = 라이브러리의 책은 바뀔 때마다 다시 검사됩니다.
 
 ## 메타데이터
 open-book = 책 열기…
 prev-book = 이전 책
 next-book = 다음 책
 step-unsaved = 저장하지 않은 변경 사항이 있습니다: 먼저 저장하거나 되돌리세요
-meta-empty = 책을 열거나 검사에서 선택하세요
+meta-empty = 책을 열거나 라이브러리에서 선택하세요
 meta-drop = 여기에 EPUB을 놓으세요
-meta-pick-validate = 검사에서 선택
-meta-start-hint = 또는 검사에서 책을 오른쪽 클릭하고 "메타데이터에서 열기"를 선택하세요. 검사에서 선택한 책은 메타데이터로 전환하면 열립니다.
+meta-pick-validate = 라이브러리에서 선택
+meta-start-hint = 또는 라이브러리에서 책을 오른쪽 클릭하고 "메타데이터에서 열기"를 선택하세요. 라이브러리에서 선택한 책은 메타데이터로 전환하면 열립니다.
 meta-file = · EPUB { $version } · { $mb }MB
 no-cover = 표지 없음
 replace-cover = 표지 바꾸기…
@@ -210,7 +237,6 @@ folder-none = 선택한 폴더 없음
 
 ## Report
 all-findings = 모든 문제 ({ $n })
-back-to-list = ← 목록
 save-report = 보고서 저장…
 filter-all = 전체
 filter-errors = 오류
@@ -257,7 +283,6 @@ up-to-date = 최신 · { $total }권
 rules-changed = 규칙이 바뀌었습니다(epubveri { $version }). { $n }권을 모두 다시 검사할까요? 약 { $secs }초
 recheck-all = 다시 검사
 later = 나중에
-loading-all = 모든 위치를 읽는 중…
 
 ## Repair (texts shared with the web page)
 rep-working = 처리 중…
@@ -282,7 +307,7 @@ rep-again = 더 많은 수정 찾기 →
 tile-fatal = 치명적
 rep-planning = 수정 사항을 찾는 중…
 rep-not-valid = 사람이 판단해야 할 문제가 남아 있습니다. 검사에서 확인할 수 있습니다.
-rep-start-hint = 또는 검사에서 오류가 있는 책을 선택하고 복구(으)로 전환하세요.
+rep-start-hint = 또는 라이브러리에서 오류가 있는 책을 선택하고 복구(으)로 전환하세요.
 
 ## Optimize
 open-in-optimize = 최적화에서 열기
@@ -305,7 +330,7 @@ opt-working = 최적화하는 중…
 opt-images = 이미지 { $total }개 중 { $n }개 변환
 opt-warnings-after = 경고 { $n }개가 남았습니다
 opt-worse = 저장되지 않음: 최적화한 책에 오류가 { $n }개 생기기 때문입니다.
-opt-start-hint = 또는 검사에서 유효한 책을 선택하고 최적화(으)로 전환하세요.
+opt-start-hint = 또는 라이브러리에서 유효한 책을 선택하고 최적화(으)로 전환하세요.
 why-h = 크기가 바뀐 이유
 why-images = 이미지: { $total }개 중 { $n }개 변환
 why-images-kept = 이미지: 그대로 두고 다시 묶음
@@ -343,7 +368,7 @@ ere-missing = 누락된 메타데이터: { $fields }. 리더의 서재에서 비
 ere-worse = 저장되지 않음: Kobo용 사본에 오류가 { $n }개 생기기 때문입니다.
 ere-working = Kobo용 사본을 준비하는 중…
 kobo-webp-note = Kobo는 WebP 플러그인이 설치된 경우에만 WebP 이미지를 표시합니다. 없으면 빈칸으로 보입니다. 플러그인이 없다면 그대로 두세요.
-ere-start-hint = 또는 검사에서 유효한 책을 선택하고 전자책 리더(으)로 전환하세요.
+ere-start-hint = 또는 라이브러리에서 유효한 책을 선택하고 전자책 리더(으)로 전환하세요.
 go-ereader = 전자책 리더로 계속
 opt-errors-stay = 이 책에는 복구로 고칠 수 없는 오류가 { $n }개 있습니다. 사람만 고칠 수 있습니다. 최적화로도 고쳐지지 않고 책에 남습니다. 어떤 종류의 오류도 늘지 않을 때만 저장됩니다.
 ere-errors-stay = 이 책에는 복구로 고칠 수 없는 오류가 { $n }개 있습니다. 사람만 고칠 수 있습니다. Kobo용 사본에도 남습니다. 어떤 종류의 오류도 늘지 않을 때만 저장됩니다.

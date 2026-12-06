@@ -5,6 +5,7 @@ app-title = ePubLift
 
 ## Modi
 mode-validate = Valideren
+mode-library = Bibliotheek
 mode-repair = Repareren
 mode-metadata = Metadata
 mode-optimize = Optimaliseren
@@ -18,16 +19,28 @@ coming-soon = Komt in een latere versie
 
 ## Valideren
 choose-folder = Map kiezen…
-add-files = Bestanden toevoegen…
 validate = Valideren
 stop = Stoppen
 no-folder = Geen map
-folder-hint = { $n ->
-    [one] · { $n } boek · sleep bestanden of een map hierheen
-   *[other] · { $n } boeken · sleep bestanden of een map hierheen
+lib-hint = { $n ->
+    [one] · { $n } boek · sleep hier een map neer
+   *[other] · { $n } boeken · sleep hier een map neer
 }
+check-all = Alles controleren
+lib-start = Kies de map met je boeken
+lib-start-hint = Je bibliotheek is een map met EPUB-boeken. ePubLift onthoudt ze en controleert alleen opnieuw wat verandert. De boeken blijven waar ze zijn.
+tile-ready = Klaar
+tile-needs-metadata = Metadata nodig
+tile-needs-repair = Reparatie nodig
+col-author = Auteur
+col-lang = Taal
+col-next = Volgende stap
+col-done = Gedaan
+done-repaired = Gerepareerd
+done-optimized = Geoptimaliseerd
+done-metadata = Bewerkt
+done-kobo = Kobo
 tile-books = Boeken
-tile-valid = Geldig
 tile-warnings = Waarschuwingen
 tile-errors = Fouten
 progress-ready = Gereed
@@ -36,12 +49,8 @@ progress-done = { $total ->
     [one] Klaar · { $total } boek in { $secs } s
    *[other] Klaar · { $total } boeken in { $secs } s
 }
-col-status = Status
 col-title = Titel
-col-file = Bestand
 col-epub = EPUB
-col-errors = Fouten
-col-warnings = Waarsch.
 col-size = Grootte
 status-valid = Geldig
 status-warnings = Waarschuwingen
@@ -63,16 +72,33 @@ detail-none = Geen bevindingen.
 detail-empty = Kies een boek om de bevindingen te zien.
 open-in-repair = Openen in Repareren
 size-mb = { $mb } MB
+val-empty = Open een boek of sleep het hierheen
+val-hint = · sleep een ander boek hierheen om dat te controleren
+val-start-hint = Valideren controleert één boek en bewaart niets. Wil je boeken bewaren en hun problemen altijd kunnen zien, zet ze dan in je bibliotheek.
+val-many = { $n ->
+    [one] { $n } item neergezet: Valideren controleert één boek tegelijk.
+   *[other] { $n } items neergezet: Valideren controleert één boek tegelijk.
+}
+val-next = Volgende stap: { $mode }
+open-in-library = Openen in Bibliotheek
+check-first = Het eerste controleren
+tile-epub = EPUB
+tile-missing = Ontbrekende metadata
+copy-to-library = Naar bibliotheek kopiëren
+in-library = In bibliotheek
+choose-library = Bibliotheekmap kiezen…
+copied-to-library = Naar de bibliotheek gekopieerd als { $file }
+library-note = Boeken in je bibliotheek worden opnieuw gecontroleerd zodra ze veranderen.
 
 ## Metadata
 open-book = Boek openen…
 prev-book = Vorig boek
 next-book = Volgend boek
 step-unsaved = Wijzigingen nog niet opgeslagen: sla ze eerst op of zet ze terug
-meta-empty = Open een boek of kies er een in Valideren
+meta-empty = Open een boek of kies er een in Bibliotheek
 meta-drop = Sleep hier een EPUB
-meta-pick-validate = Kiezen in Valideren
-meta-start-hint = Of klik in Valideren met rechts op een boek en kies Openen in Metadata. Het daar gekozen boek opent als je naar Metadata gaat.
+meta-pick-validate = Kiezen in Bibliotheek
+meta-start-hint = Of klik in Bibliotheek met rechts op een boek en kies Openen in Metadata. Het daar gekozen boek opent als je naar Metadata gaat.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Geen omslag
 replace-cover = Omslag vervangen…
@@ -226,7 +252,6 @@ folder-none = Geen map gekozen
 
 ## Report
 all-findings = Alle bevindingen ({ $n })
-back-to-list = ← Lijst
 save-report = Rapport opslaan…
 filter-all = Alles
 filter-errors = Fouten
@@ -276,7 +301,6 @@ up-to-date = Bijgewerkt · { $total } boeken
 rules-changed = Regels gewijzigd (epubveri { $version }): alle { $n } boeken opnieuw controleren? Ongeveer { $secs } s
 recheck-all = Opnieuw controleren
 later = Later
-loading-all = Alle plaatsen worden gelezen…
 
 ## Repair (texts shared with the web page)
 rep-working = Bezig…
@@ -301,7 +325,7 @@ rep-again = Meer correcties zoeken →
 tile-fatal = Fataal
 rep-planning = Reparaties zoeken…
 rep-not-valid = Er blijven problemen over waarover een mens moet beslissen: Valideren toont ze.
-rep-start-hint = Of kies in Valideren een boek met fouten en ga naar Repareren.
+rep-start-hint = Of kies in Bibliotheek een boek met fouten en ga naar Repareren.
 
 ## Optimize
 open-in-optimize = Openen in Optimaliseren
@@ -324,7 +348,7 @@ opt-working = Bezig met optimaliseren…
 opt-images = { $n } van { $total } afbeeldingen omgezet
 opt-warnings-after = { $n } waarschuwingen blijven
 opt-worse = Niet opgeslagen: het geoptimaliseerde boek zou { $n } fouten hebben gehad.
-opt-start-hint = Of kies in Valideren een geldig boek en ga naar Optimaliseren.
+opt-start-hint = Of kies in Bibliotheek een geldig boek en ga naar Optimaliseren.
 why-h = Waarom de grootte veranderde
 why-images = Afbeeldingen: { $n } van { $total } omgezet
 why-images-kept = Afbeeldingen: ongewijzigd, opnieuw verpakt
@@ -362,7 +386,7 @@ ere-missing = Ontbrekende metadata: { $fields }. Die blijven leeg in de biblioth
 ere-worse = Niet opgeslagen: de Kobo-kopie zou { $n } fouten hebben gehad.
 ere-working = Kobo-kopie wordt voorbereid…
 kobo-webp-note = Kobo toont WebP-afbeeldingen alleen met de WebP-plug-in; zonder blijven ze leeg. Laat ze ongewijzigd als je Kobo die niet heeft.
-ere-start-hint = Of kies in Valideren een geldig boek en ga naar E-reader.
+ere-start-hint = Of kies in Bibliotheek een geldig boek en ga naar E-reader.
 go-ereader = Verder in E-reader
 opt-errors-stay = Dit boek heeft { $n } fouten die Repareren niet kan oplossen, alleen een mens. Optimaliseren lost ze niet op en ze blijven; het resultaat wordt alleen bewaard als geen soort fout toeneemt.
 ere-errors-stay = Dit boek heeft { $n } fouten die Repareren niet kan oplossen, alleen een mens. De Kobo-kopie houdt ze; die wordt alleen bewaard als geen soort fout toeneemt.

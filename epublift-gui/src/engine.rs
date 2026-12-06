@@ -55,6 +55,15 @@ pub struct BookResult {
     /// title, author, language, identifier, ISBN. Metadata comes before
     /// Repair for a book with errors and gaps.
     pub missing: Vec<String>,
+    /// The book's first language tag, as written (`None`: a record from
+    /// before languages were kept; such a library is checked again).
+    #[serde(default)]
+    pub language: Option<String>,
+    /// What the app has done to this book, oldest first: `repaired`,
+    /// `optimized`, `metadata`, `kobo` (the Library's Done column). Kept
+    /// across validations of the same book.
+    #[serde(default)]
+    pub done: Vec<String>,
     pub epub_version: String,
     pub size: u64,
     pub errors: usize,
@@ -162,6 +171,11 @@ pub fn validate_one(index: usize, path: &Path, profile: Option<&str>) -> BookRes
             out
         }
     };
+    let language = md
+        .as_ref()
+        .and_then(|m| m.languages.first())
+        .map(|l| l.trim().to_string())
+        .unwrap_or_default();
     let authors = md
         .as_ref()
         .map(|m| {
@@ -245,6 +259,8 @@ pub fn validate_one(index: usize, path: &Path, profile: Option<&str>) -> BookRes
         title,
         authors,
         missing: missing.into_iter().map(String::from).collect(),
+        language: Some(language),
+        done: vec![],
         epub_version,
         size,
         errors,
@@ -402,6 +418,7 @@ pub fn total_findings(b: &BookResult) -> usize {
 }
 
 /// Whether some findings were left out when the result was stored.
+#[cfg(test)]
 pub fn is_capped(b: &BookResult) -> bool {
     total_findings(b) > b.findings.len()
 }

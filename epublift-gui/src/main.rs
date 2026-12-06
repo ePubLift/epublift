@@ -39,6 +39,7 @@ const TITLE_H: f32 = 44.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
+    Library,
     Validate,
     Repair,
     Metadata,
@@ -54,7 +55,8 @@ enum Mode {
 /// Create EPUB (`mode-import`) is left out until the PDF importer is good
 /// enough (Baris, 2026-12-02); when it and other tools come, it goes back
 /// after Archive, with the gap after the workflow restored (see `nav`).
-const MODES: [(Mode, &str); 6] = [
+const MODES: [(Mode, &str); 7] = [
+    (Mode::Library, "mode-library"),
     (Mode::Validate, "mode-validate"),
     (Mode::Metadata, "mode-metadata"),
     (Mode::Repair, "mode-repair"),
@@ -95,6 +97,23 @@ impl RepState {
             .map(|t| t.path().to_path_buf())
             .or_else(|| self.path.clone())
     }
+}
+
+/// Validate's state: one book, checked on its own and never remembered
+/// (books to keep belong in the Library).
+#[derive(Default)]
+struct OneState {
+    path: Option<PathBuf>,
+    result: Option<BookResult>,
+    job: Option<std::sync::mpsc::Receiver<BookResult>>,
+    /// Report filter: 0 all, 1 errors, 2 warnings.
+    filter: usize,
+    /// Kinds opened to show every place.
+    open: std::collections::HashSet<usize>,
+    msg: Option<(Lamp, String)>,
+    /// Several files or a folder were dropped: Validate takes one book, so it
+    /// asks which way to go.
+    many: Option<Vec<PathBuf>>,
 }
 
 /// Optimize's state for the open book.
@@ -186,6 +205,35 @@ struct Shared {
     dirty: bool,
     /// Books being validated again, one by one.
     rechecking: std::collections::HashSet<usize>,
+    /// Done marks waiting for their book's next result (a row being checked
+    /// again, a book checked from scratch).
+    marks: std::collections::HashMap<PathBuf, Vec<String>>,
+}
+
+impl Shared {
+    /// Put a fresh result in row `i`, keeping what was done to the book:
+    /// the result's own record, the row's previous one (the same book), and
+    /// any marks waiting for it.
+    fn settle(&mut self, i: usize, mut r: BookResult) {
+        let mut done = std::mem::take(&mut r.done);
+        let old = self
+            .results
+            .get(i)
+            .and_then(|o| o.as_ref())
+            .filter(|o| o.path == r.path)
+            .map(|o| o.done.clone())
+            .unwrap_or_default();
+        let waiting = self.marks.remove(&r.path).unwrap_or_default();
+        for k in old.into_iter().chain(waiting) {
+            if !done.contains(&k) {
+                done.push(k);
+            }
+        }
+        r.done = done;
+        if let Some(slot) = self.results.get_mut(i) {
+            *slot = Some(r);
+        }
+    }
 }
 
 /// What a row's context menu asked for.
@@ -207,16 +255,8 @@ struct Validate {
     shared: Arc<Mutex<Shared>>,
     job: Option<engine::Job>,
     selected: Option<usize>,
-    /// The book whose full report is open in place of the list.
-    report: Option<usize>,
-    /// Report filter: 0 all, 1 errors, 2 warnings.
-    filter: usize,
-    /// Report groups opened to show every place.
-    open: std::collections::HashSet<usize>,
-    report_msg: Option<(Lamp, String)>,
-    /// The open report's book read in full (its stored result is capped).
-    report_full: Arc<Mutex<Option<(usize, BookResult)>>>,
-    /// Counter tile used as a filter: 0 all, 1 valid, 2 warnings, 3 errors.
+    /// Counter tile used as a filter: 0 all, 1 ready, 2 needs metadata,
+    /// 3 needs repair, 4 new or changed in the last rescan.
     show: usize,
     /// Sorted column and whether its natural order is reversed.
     sort: Option<(usize, bool)>,
@@ -313,9 +353,17 @@ struct App {
     opt_pick: Option<PathBuf>,
     rep_pick: Option<PathBuf>,
     meta_pick: Option<PathBuf>,
-    /// Books another mode just wrote (a repaired copy, a saved one): Validate
-    /// shows their new state at once instead of at its next rescan.
+    /// Books another mode just wrote (a repaired copy, a saved one): the
+    /// Library shows their new state at once instead of at its next rescan.
     written: Vec<PathBuf>,
+    /// What a mode just did to a book, for the Library's Done column:
+    /// (the book, `repaired` / `optimized` / `metadata` / `kobo`).
+    marks: Vec<(PathBuf, &'static str)>,
+    /// Validate's one book, the book it opens next, and the Library
+    /// selection it took last.
+    one: OneState,
+    one_input: Option<PathBuf>,
+    one_pick: Option<PathBuf>,
     /// SPIKE_REPAIR_APPLY=1: apply the ticked fixes once they are listed
     /// (measurement).
     rep_auto_apply: bool,
@@ -383,18 +431,13 @@ impl App {
         ));
         let bench = std::env::var_os("SPIKE_BENCH").map(PathBuf::from);
         let mut app = App {
-            mode: Mode::Validate,
+            mode: Mode::Library,
             v: Validate {
                 folder: None,
                 paths: vec![],
                 shared: Arc::default(),
                 job: None,
                 selected: None,
-                report: None,
-                filter: 0,
-                open: Default::default(),
-                report_msg: None,
-                report_full: Arc::default(),
                 show: 0,
                 sort: None,
                 query: String::new(),
@@ -430,6 +473,10 @@ impl App {
             repair_input: None,
             rep: RepState::default(),
             written: Vec::new(),
+            marks: Vec::new(),
+            one: OneState::default(),
+            one_input: None,
+            one_pick: None,
             about: None,
             rep_pick: None,
             opt: OptState::default(),
@@ -509,8 +556,8 @@ impl App {
                 }
             }
         }
-        // SPIKE_REPORT=<i>: open book i's report once validated; SPIKE_OPEN_ALL=1
-        // opens every kind in it.
+        // SPIKE_REPORT=<i>: open the Library's book i in Validate once the
+        // Library is checked; SPIKE_OPEN_ALL=1 opens every kind in its report.
         app.pending_report = std::env::var("SPIKE_REPORT")
             .ok()
             .and_then(|v| v.parse().ok());
@@ -592,21 +639,14 @@ impl App {
             Ok("optimize") => Mode::Optimize,
             Ok("ereader") => Mode::EReader,
             Ok("archive") => Mode::Archive,
-            _ => Mode::Validate,
+            Ok("validate") => Mode::Validate,
+            _ => Mode::Library,
         };
         app
     }
 
     fn load_folder(&mut self, dir: PathBuf, ctx: &egui::Context) {
         self.open_library(dir, ctx, None);
-    }
-
-    fn load_files(&mut self, files: Vec<PathBuf>) {
-        self.v.library = false;
-        self.v.pending_rules = None;
-        self.v.folder = files.first().and_then(|f| f.parent().map(PathBuf::from));
-        self.v.paths = files;
-        self.reset_results();
     }
 
     /// Open `dir` as the library: scan it, keep every recorded result that
@@ -619,7 +659,11 @@ impl App {
             Some(m) => (m, true, true),
             None => match library::load(&dir) {
                 Some(c) => {
-                    let ok = c.epubveri == engine::EPUBVERI_VERSION && c.profile == profile;
+                    // A record from before languages were kept is checked
+                    // again (once), so the Lang column is filled.
+                    let ok = c.epubveri == engine::EPUBVERI_VERSION
+                        && c.profile == profile
+                        && c.books.iter().all(|b| b.language.is_some());
                     (c.books, ok, true)
                 }
                 None => (vec![], true, false),
@@ -629,7 +673,6 @@ impl App {
         // books are then checked again (or wait for the user's OK).
         let plan = library::plan(scanned, &recorded, true);
         let keep_sel = self.v.selected.and_then(|i| self.v.paths.get(i).cloned());
-        let keep_report = self.v.report.and_then(|i| self.v.paths.get(i).cloned());
         if let Some(j) = self.v.job.take() {
             j.cancel();
         }
@@ -637,11 +680,7 @@ impl App {
         self.v.folder = Some(dir.clone());
         self.v.paths = plan.paths;
         self.v.order.clear();
-        let find = |p: &Option<PathBuf>, paths: &[PathBuf]| {
-            p.as_ref().and_then(|p| paths.iter().position(|x| x == p))
-        };
-        self.v.selected = find(&keep_sel, &self.v.paths);
-        self.v.report = find(&keep_report, &self.v.paths);
+        self.v.selected = keep_sel.and_then(|p| self.v.paths.iter().position(|x| *x == p));
         *self.v.shared.lock().unwrap() = Shared {
             results: plan.results,
             ..Default::default()
@@ -683,9 +722,22 @@ impl App {
         self.v.order.clear();
     }
 
-    /// Check every book from scratch (the Validate key).
+    /// Check every book from scratch (the Check all key); what was done to
+    /// each book is kept.
     fn start(&mut self, ctx: &egui::Context) {
+        let marks: std::collections::HashMap<PathBuf, Vec<String>> = self
+            .v
+            .shared
+            .lock()
+            .unwrap()
+            .results
+            .iter()
+            .flatten()
+            .filter(|r| !r.done.is_empty())
+            .map(|r| (r.path.clone(), r.done.clone()))
+            .collect();
         self.reset_results();
+        self.v.shared.lock().unwrap().marks = marks;
         let all: Vec<library::Task> = self
             .v
             .paths
@@ -739,9 +791,7 @@ impl App {
             move |r, origin| {
                 let mut s = shared.lock().unwrap();
                 let i = r.index;
-                if let Some(slot) = s.results.get_mut(i) {
-                    *slot = Some(r);
-                }
+                s.settle(i, r);
                 match origin {
                     library::Origin::New => {
                         s.new += 1;
@@ -965,6 +1015,7 @@ impl App {
                     }
                 }
                 self.written.push(saved.path.clone());
+                self.marks.push((saved.path.clone(), "metadata"));
                 self.open_meta(saved.path.clone());
                 self.meta_saved = Some(saved.path);
                 (lamp, i.ta(key, &[("file", Arg::S(&file))]))
@@ -1245,18 +1296,20 @@ impl eframe::App for App {
         {
             // Archive takes one book, or one .eparc back.
             self.arc_input = Some(dropped[0].clone());
-        } else if let Some(first) = dropped.first() {
-            if first.is_dir() {
-                self.load_folder(first.clone(), &ctx);
-            } else {
-                self.load_files(dropped.clone());
-            }
+        } else if self.mode == Mode::Library && dropped.len() == 1 && dropped[0].is_dir() {
+            // The Library is a folder.
+            self.load_folder(dropped[0].clone(), &ctx);
+        } else if !dropped.is_empty() {
+            // Anything else goes to Validate: one book is checked there; more
+            // files or a folder make it ask (one at a time, or the Library).
+            self.one_take(dropped);
             self.mode = Mode::Validate;
         }
 
         for w in std::mem::take(&mut self.written) {
             self.note_written(&w, &ctx);
         }
+        self.apply_marks();
 
         let full = ui.max_rect();
         let painter = ui.painter().clone();
@@ -1314,7 +1367,8 @@ impl eframe::App for App {
 
         let main = Rect::from_min_max(pos2(nav.right(), tb.bottom()), full.max).shrink(24.0);
         match self.mode {
-            Mode::Validate => self.validate_screen(ui, &cx, main),
+            Mode::Library => self.library_screen(ui, &cx, main),
+            Mode::Validate => self.one_screen(ui, &cx, main),
             Mode::Metadata => self.meta_screen(ui, &cx, main),
             Mode::Repair => self.repair_screen(ui, &cx, main),
             Mode::Optimize => self.optimize_screen(ui, &cx, main),
@@ -1329,10 +1383,12 @@ impl eframe::App for App {
             && self.v.shared.lock().unwrap().finished_at.is_some()
         {
             self.pending_report = None;
-            self.open_report(i);
-            if std::env::var_os("SPIKE_OPEN_ALL").is_some() {
-                self.v.open = (0..16).collect();
+            if i < self.v.paths.len() {
+                self.go_to(Mode::Validate, i);
             }
+        }
+        if std::env::var_os("SPIKE_OPEN_ALL").is_some() && self.one.result.is_some() {
+            self.one.open = (0..16).collect();
         }
 
         // Coming back to the window rescans the library: books added or
@@ -1390,6 +1446,8 @@ impl eframe::App for App {
                 || self.v.shared.lock().unwrap().finished_at.is_some())
                 && self.rep.job.is_none()
                 && self.repair_input.is_none()
+                && self.one.job.is_none()
+                && self.one_input.is_none()
                 && self.opt.job.is_none()
                 && self.optimize_input.is_none()
                 && self.ere.job.is_none()
@@ -1507,12 +1565,19 @@ impl App {
             .clicked()
             {
                 self.mode = *m;
-                // A one-book mode opens the book selected in Validate when
+                // A one-book mode opens the book selected in the Library when
                 // that selection is new to it: not the book it has open, not
                 // the one it last took from Validate. It keeps its book while
                 // Repair is working or Metadata holds unsaved edits.
                 let pick = self.v.selected.and_then(|i| self.v.paths.get(i).cloned());
                 if let Some(pick) = pick {
+                    if *m == Mode::Validate
+                        && self.one.job.is_none()
+                        && takes_selection(&pick, self.one.path.as_ref(), self.one_pick.as_ref())
+                    {
+                        self.one_pick = Some(pick.clone());
+                        self.one_input = Some(pick.clone());
+                    }
                     if *m == Mode::Repair
                         && self.rep.job.is_none()
                         && takes_selection(&pick, self.rep.path.as_ref(), self.rep_pick.as_ref())
@@ -1595,17 +1660,15 @@ impl App {
         }
     }
 
-    fn validate_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
-        if let Some(i) = self.v.report {
-            self.report_screen(ui, cx, main, i);
-            return;
-        }
+    /// The Library: a folder of books, remembered; what changed is checked
+    /// on its own, and each book shows its next step and what was done to it.
+    fn library_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
         let p = cx.p;
         let ctx = ui.ctx().clone();
         let y = main.top();
         let mut xr = main.right();
         let busy = self.v.job.is_some() && self.v.shared.lock().unwrap().finished_at.is_none();
-        let (lv, ls) = (cx.t("validate"), cx.t("stop"));
+        let (lv, ls) = (cx.t("check-all"), cx.t("stop"));
         let vlabel = if busy { &ls } else { &lv };
         let vw = key_w(ui, cx, &lv, 20.0, true).max(key_w(ui, cx, &ls, 20.0, true));
         let vr = Rect::from_min_size(pos2(xr - vw, y), vec2(vw, 36.0));
@@ -1631,28 +1694,6 @@ impl App {
             }
         }
         xr = vr.left() - 12.0;
-        let la = cx.t("add-files");
-        let aw = key_w(ui, cx, &la, 14.0, false);
-        let ar = Rect::from_min_size(pos2(xr - aw, y), vec2(aw, 36.0));
-        if key(
-            ui,
-            cx,
-            ar,
-            "add",
-            &la,
-            KeyKind::Plain,
-            false,
-            Lead::None,
-            false,
-        )
-        .clicked()
-            && let Some(files) = rfd::FileDialog::new()
-                .add_filter("EPUB", &["epub"])
-                .pick_files()
-        {
-            self.load_files(files);
-        }
-        xr = ar.left() - 12.0;
         let lc = cx.t("choose-folder");
         let cw = key_w(ui, cx, &lc, 14.0, false);
         let cr = Rect::from_min_size(pos2(xr - cw, y), vec2(cw, 36.0));
@@ -1701,20 +1742,42 @@ impl App {
         draw::text_clip(
             &painter,
             pos2(fr_right + 6.0, wr.center().y),
-            &cx.ta("folder-hint", &[("n", Arg::N(self.v.paths.len() as i64))]),
+            &if self.v.folder.is_some() {
+                cx.ta("lib-hint", &[("n", Arg::N(self.v.paths.len() as i64))])
+            } else {
+                String::new()
+            },
             cx.f(12.0, Weight::Regular),
             c(p.muted),
             (wr.right() - fr_right - 16.0).max(1.0),
         );
 
+        // No library yet: the start panel asks for the books' folder.
+        if self.v.folder.is_none() && self.v.paths.is_empty() {
+            let area = Rect::from_min_max(pos2(main.left(), y + 52.0), main.max);
+            let (open, _) = start_card_as(
+                ui,
+                cx,
+                area.center(),
+                "lib-start",
+                "choose-folder",
+                false,
+                &cx.t("lib-start-hint"),
+            );
+            if open && let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                self.load_folder(dir, &ctx);
+            }
+            return;
+        }
+
         // Snapshot of the shared results.
         let shared = self.v.shared.lock().unwrap();
-        let (mut valid, mut warn, mut err) = (0, 0, 0);
+        let (mut ready, mut to_meta, mut to_repair) = (0, 0, 0);
         for r in shared.results.iter().flatten() {
-            match r.status {
-                Status::Valid => valid += 1,
-                Status::Warnings => warn += 1,
-                _ => err += 1,
+            match next_step(r) {
+                None => ready += 1,
+                Some(Mode::Metadata) => to_meta += 1,
+                Some(_) => to_repair += 1,
             }
         }
         let done = shared.done;
@@ -1732,11 +1795,12 @@ impl App {
         // Counters.
         let ty = y + 36.0 + 16.0;
         let tw = (main.width() - 36.0) / 4.0;
+        // Counted by next step: what the reader does about each book.
         let tiles = [
             ("tile-books", None, total),
-            ("tile-valid", Some(p.ok), valid),
-            ("tile-warnings", Some(p.warn), warn),
-            ("tile-errors", Some(p.err), err),
+            ("tile-ready", Some(p.ok), ready),
+            ("tile-needs-metadata", Some(p.warn), to_meta),
+            ("tile-needs-repair", Some(p.err), to_repair),
         ];
         for (i, (label, col, n)) in tiles.iter().enumerate() {
             let r = Rect::from_min_size(
@@ -1849,11 +1913,11 @@ impl App {
         };
         let mut order: Vec<usize> = (0..rows.len())
             .filter(|&i| {
-                let st = rows[i].as_ref().map(|r| r.status);
+                let next = rows[i].as_ref().map(next_step);
                 let keep = match self.v.show {
-                    1 => st == Some(Status::Valid),
-                    2 => st == Some(Status::Warnings),
-                    3 => matches!(st, Some(Status::Errors | Status::Unreadable)),
+                    1 => next == Some(None),
+                    2 => next == Some(Some(Mode::Metadata)),
+                    3 => matches!(next, Some(Some(m)) if m != Mode::Metadata),
                     4 => fresh.contains(&i),
                     _ => true,
                 };
@@ -2002,16 +2066,19 @@ impl App {
             pos2(main.right(), dr.top() - 16.0),
         );
         panel(&painter, p, tr);
+        // The status is a lamp (its word is in the tooltip); the heading of
+        // its column is left blank.
         let heads = [
-            "col-status",
+            "",
             "col-title",
-            "col-file",
+            "col-author",
+            "col-lang",
             "col-epub",
-            "col-errors",
-            "col-warnings",
+            "col-next",
+            "col-done",
             "col-size",
         ]
-        .map(|k| cx.t(k));
+        .map(|k| if k.is_empty() { String::new() } else { cx.t(k) });
         let status_words = [
             "status-valid",
             "status-warnings",
@@ -2021,19 +2088,40 @@ impl App {
             "status-not-checked",
         ]
         .map(|k| cx.t(k));
-        let status_w = status_words
-            .iter()
-            .map(|w| draw::text_width(ui, w, cx.f(12.0, Weight::Regular)) + 26.0)
-            .fold(caps_w(ui, cx, &heads[0]) + 12.0, f32::max);
+        let next_words = [
+            cx.t("tile-ready"),
+            cx.t("mode-metadata"),
+            cx.t("mode-repair"),
+        ];
+        let done_word = |k: &str| match k {
+            "repaired" => cx.t("done-repaired"),
+            "optimized" => cx.t("done-optimized"),
+            "metadata" => cx.t("done-metadata"),
+            "kobo" => cx.t("done-kobo"),
+            other => other.to_string(),
+        };
+        let f12 = cx.f(12.0, Weight::Regular);
         let fit = |k: usize, min: f32| min.max(caps_w(ui, cx, &heads[k]) + 12.0);
+        let next_w = next_words
+            .iter()
+            .map(|w| draw::text_width(ui, w, cx.f(12.0, Weight::Semibold)) + 12.0)
+            .fold(fit(5, 72.0), f32::max);
+        let done_w = fit(6, 96.0).max(
+            draw::text_width(
+                ui,
+                &format!("{} · {}", done_word("optimized"), done_word("kobo")),
+                cx.f(11.0, Weight::Regular),
+            ) + 12.0,
+        );
         let cols = col_layout(
             tr,
             [
-                status_w,
-                fit(3, 48.0),
-                fit(4, 56.0),
-                fit(5, 72.0),
-                fit(6, 64.0),
+                26.0,
+                fit(3, 44.0),
+                fit(4, 48.0),
+                next_w,
+                done_w.min(200.0),
+                fit(7, 64.0),
             ],
         );
         let hy = tr.top() + 18.0;
@@ -2097,6 +2185,7 @@ impl App {
         let selected = self.v.selected;
         let running = self.v.job.is_some();
         let paths = &self.v.paths;
+        let mut lamp_tips: Vec<(Rect, String)> = Vec::new();
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(body).id_salt("table"),
             |ui| {
@@ -2155,35 +2244,13 @@ impl App {
                                 );
                             }
                             let cy = rr.center().y;
-                            let f = cx.f(12.0, Weight::Regular);
+                            let f = f12.clone();
                             let name = paths[i]
                                 .file_name()
                                 .map(|s| s.to_string_lossy().into_owned())
                                 .unwrap_or_default();
-                            let (status, title, ver, e, w, size) = match &rows[i] {
-                                Some(r) => (
-                                    Some(r.status),
-                                    r.title.clone(),
-                                    r.epub_version.clone(),
-                                    r.errors.to_string(),
-                                    r.warnings.to_string(),
-                                    cx.ta(
-                                        "size-mb",
-                                        &[("mb", Arg::S(&cx.i.dec(r.size as f64 / 1e6, 2)))],
-                                    ),
-                                ),
-                                None => (
-                                    None,
-                                    name.trim_end_matches(".epub").to_string(),
-                                    String::new(),
-                                    "–".into(),
-                                    "–".into(),
-                                    String::new(),
-                                ),
-                            };
                             // Being validated again: shown as checking.
                             let again = rechecking.contains(&i);
-                            let status = if again { None } else { status };
                             let (x0, _, _) = cols[0];
                             let lx = pos2(x0 + 5.0, cy);
                             // New or changed in the last rescan: a ring round
@@ -2191,6 +2258,7 @@ impl App {
                             if fresh.contains(&i) {
                                 ring(painter, lx, 16.0, c(p.accent), 1.5);
                             }
+                            let status = rows[i].as_ref().map(|r| r.status).filter(|_| !again);
                             match status {
                                 Some(Status::Valid) => lamp(painter, lx, 10.0, c(p.ok)),
                                 Some(Status::Warnings) => lamp(painter, lx, 10.0, c(p.warn)),
@@ -2205,13 +2273,10 @@ impl App {
                                 None if running || again => &status_words[4],
                                 None => &status_words[5],
                             };
-                            painter.text(
-                                pos2(x0 + 18.0, cy),
-                                Align2::LEFT_CENTER,
-                                slabel,
-                                f.clone(),
-                                c(p.ink),
-                            );
+                            lamp_tips.push((
+                                Rect::from_center_size(lx, vec2(18.0, 18.0)),
+                                slabel.clone(),
+                            ));
                             let cell = |k: usize, s: &str, col: Color32, fnt: egui::FontId| {
                                 let (a, b, right) = cols[k];
                                 if right {
@@ -2220,21 +2285,87 @@ impl App {
                                     draw::text_clip(painter, pos2(a, cy), s, fnt, col, b - a - 8.0);
                                 }
                             };
-                            cell(1, &title, c(p.ink), cx.f(12.0, Weight::Medium));
-                            cell(2, &name, c(p.muted), f.clone());
-                            cell(3, &ver, c(p.ink), f.clone());
-                            cell(4, &e, c(p.ink), f.clone());
-                            cell(5, &w, c(p.ink), f.clone());
-                            cell(6, &size, c(p.muted), f.clone());
+                            match &rows[i] {
+                                Some(r) => {
+                                    cell(1, &r.title, c(p.ink), cx.f(12.0, Weight::Medium));
+                                    // A gap in the metadata shows as a dash in
+                                    // the warning colour.
+                                    let gap = |k: &str| r.missing.iter().any(|m| m == k);
+                                    if r.authors.trim().is_empty() || gap("f-author") {
+                                        cell(2, "—", c(p.warn_text), f.clone());
+                                    } else {
+                                        cell(2, &r.authors, c(p.ink), f.clone());
+                                    }
+                                    match r.language.as_deref() {
+                                        Some(l) if !l.is_empty() && !gap("f-language") => {
+                                            cell(3, l, c(p.ink), f.clone())
+                                        }
+                                        _ => cell(3, "—", c(p.warn_text), f.clone()),
+                                    }
+                                    cell(4, &r.epub_version, c(p.ink), f.clone());
+                                    match next_step(r) {
+                                        Some(Mode::Metadata) => cell(
+                                            5,
+                                            &next_words[1],
+                                            c(p.ink),
+                                            cx.f(12.0, Weight::Semibold),
+                                        ),
+                                        Some(_) => cell(
+                                            5,
+                                            &next_words[2],
+                                            c(p.ink),
+                                            cx.f(12.0, Weight::Semibold),
+                                        ),
+                                        None => cell(5, &next_words[0], c(p.muted), f.clone()),
+                                    }
+                                    let done: Vec<String> =
+                                        r.done.iter().map(|k| done_word(k)).collect();
+                                    cell(
+                                        6,
+                                        &if done.is_empty() {
+                                            "–".to_string()
+                                        } else {
+                                            done.join(" · ")
+                                        },
+                                        c(p.muted),
+                                        cx.f(11.0, Weight::Regular),
+                                    );
+                                    cell(
+                                        7,
+                                        &cx.ta(
+                                            "size-mb",
+                                            &[("mb", Arg::S(&cx.i.dec(r.size as f64 / 1e6, 2)))],
+                                        ),
+                                        c(p.muted),
+                                        f.clone(),
+                                    );
+                                }
+                                None => {
+                                    cell(
+                                        1,
+                                        name.trim_end_matches(".epub"),
+                                        c(p.ink),
+                                        cx.f(12.0, Weight::Medium),
+                                    );
+                                }
+                            }
                         }
                     });
             },
         );
+        // The status word of the lamp under the pointer.
+        if let Some(pos) = ui.ctx().pointer_hover_pos()
+            && body.contains(pos)
+            && let Some((r, t)) = lamp_tips.iter().find(|(r, _)| r.contains(pos))
+        {
+            ui.interact(*r, ui.scope_id().with("lamptip"), Sense::hover())
+                .on_hover_text(t.as_str());
+        }
         if let Some(i) = clicked {
             self.v.selected = Some(i);
         }
         if let Some(i) = double {
-            self.open_report(i);
+            self.go_to(Mode::Validate, i);
             return;
         }
         if let Some((i, a)) = act {
@@ -2243,7 +2374,7 @@ impl App {
                 RowAct::Reveal => reveal(&self.v.paths[i]),
                 RowAct::Revalidate => self.revalidate(i, &ctx),
                 RowAct::Report => {
-                    self.open_report(i);
+                    self.go_to(Mode::Validate, i);
                     return;
                 }
                 RowAct::Metadata => {
@@ -2412,18 +2543,23 @@ impl App {
             }
         }
         if open_report && let Some(i) = self.v.selected {
-            self.open_report(i);
+            self.go_to(Mode::Validate, i);
+            return;
         }
         if to_repair && let (Some(i), Some(m)) = (self.v.selected, next) {
             self.go_to(m, i);
         }
     }
 
-    /// Open book `i` in Metadata or Repair (the next step from Validate).
+    /// Open the Library's book `i` in another mode (its report in Validate,
+    /// its next step).
     fn go_to(&mut self, m: Mode, i: usize) {
         let path = self.v.paths[i].clone();
         if m == Mode::Metadata {
             self.open_meta_listed(path);
+        } else if m == Mode::Validate {
+            self.one_pick = Some(path.clone());
+            self.one_input = Some(path);
         } else if m == Mode::Optimize {
             self.opt_pick = Some(path.clone());
             self.optimize_input = Some(path);
@@ -2518,6 +2654,38 @@ impl App {
         self.revalidate(i, ctx);
     }
 
+    /// Record what a mode just did to books of the library (the Done column):
+    /// at once on a row that has its result, else when the result comes.
+    fn apply_marks(&mut self) {
+        let marks = std::mem::take(&mut self.marks);
+        if marks.is_empty() || !self.v.library {
+            return;
+        }
+        let canon = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let mut sh = self.v.shared.lock().unwrap();
+        for (path, kind) in marks {
+            let pc = canon(&path);
+            let Some(i) = self.v.paths.iter().position(|p| canon(p) == pc) else {
+                continue;
+            };
+            let row = self.v.paths[i].clone();
+            match sh.results.get_mut(i).and_then(|r| r.as_mut()) {
+                Some(r) => {
+                    if !r.done.iter().any(|k| k == kind) {
+                        r.done.push(kind.to_string());
+                    }
+                }
+                None => {
+                    let w = sh.marks.entry(row).or_default();
+                    if !w.iter().any(|k| k == kind) {
+                        w.push(kind.to_string());
+                    }
+                }
+            }
+            sh.dirty = true;
+        }
+    }
+
     /// Validate one book again in the background (after a repair, say); its
     /// row shows "checking" until the new result replaces the old one.
     fn revalidate(&mut self, i: usize, ctx: &egui::Context) {
@@ -2532,9 +2700,7 @@ impl App {
             let mut r = engine::validate_one(i, &path, profile);
             engine::cap_findings(&mut r);
             let mut s = shared.lock().unwrap();
-            if let Some(slot) = s.results.get_mut(i) {
-                *slot = Some(r);
-            }
+            s.settle(i, r);
             s.rechecking.remove(&i);
             s.dirty = true;
             drop(s);
@@ -2542,190 +2708,387 @@ impl App {
         });
     }
 
-    fn open_report(&mut self, i: usize) {
-        *self.v.report_full.lock().unwrap() = None;
-        let capped = self
-            .v
-            .shared
-            .lock()
-            .unwrap()
-            .results
-            .get(i)
-            .and_then(|r| r.as_ref())
-            .is_some_and(engine::is_capped);
-        if capped {
-            let (slot, path) = (self.v.report_full.clone(), self.v.paths[i].clone());
-            let profile = engine::PROFILES[self.s.profile];
-            std::thread::spawn(move || {
-                let r = engine::validate_one(i, &path, profile);
-                *slot.lock().unwrap() = Some((i, r));
-            });
+    /// Validate takes what was dropped: one book is opened; several files or
+    /// a folder make it ask (it checks one book at a time).
+    fn one_take(&mut self, dropped: Vec<PathBuf>) {
+        let one_epub = dropped.len() == 1
+            && dropped[0].is_file()
+            && dropped[0]
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("epub"));
+        if one_epub {
+            self.one_input = dropped.into_iter().next();
+        } else {
+            self.one.many = Some(dropped);
         }
-        self.v.report = Some(i);
-        self.v.selected = Some(i);
-        self.v.filter = 0;
-        self.v.open.clear();
-        self.v.report_msg = None;
     }
 
-    /// One book's full report: counters, a filter, and every kind of problem,
-    /// each opening to list its places.
-    fn report_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect, i: usize) {
-        let p = cx.p;
-        let painter = ui.painter().clone();
-        let Some(b) = self
-            .v
+    /// Check `path` on its own, in the background, in full (nothing capped:
+    /// the report lists every place).
+    fn one_open(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.one = OneState {
+            path: Some(path.clone()),
+            ..Default::default()
+        };
+        let profile = engine::PROFILES[self.s.profile];
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(engine::validate_one(0, &path, profile));
+            ctx.request_repaint();
+        });
+        self.one.job = Some(rx);
+    }
+
+    /// The check's result; a book of the Library gets it in its row too.
+    fn one_poll(&mut self) {
+        let Some(rx) = &self.one.job else {
+            return;
+        };
+        let Ok(r) = rx.try_recv() else {
+            return;
+        };
+        self.one.job = None;
+        if let Some(i) = self.one_row() {
+            let mut row = r.clone();
+            row.index = i;
+            row.path.clone_from(&self.v.paths[i]);
+            engine::cap_findings(&mut row);
+            let mut sh = self.v.shared.lock().unwrap();
+            sh.settle(i, row);
+            sh.dirty = true;
+        }
+        self.one.result = Some(r);
+    }
+
+    /// The Library row of Validate's book: the same file, or the same bytes
+    /// elsewhere in the library.
+    fn one_row(&self) -> Option<usize> {
+        let path = self.one.path.as_ref()?;
+        let folder = self.v.folder.as_ref().filter(|_| self.v.library)?;
+        let canon = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+        let pc = canon(path);
+        if pc.starts_with(canon(folder))
+            && let Some(i) = self.v.paths.iter().position(|p| canon(p) == pc)
+        {
+            return Some(i);
+        }
+        let hash = self.one.result.as_ref().map(|r| r.hash.as_str())?;
+        if hash.is_empty() {
+            return None;
+        }
+        self.v
             .shared
             .lock()
             .unwrap()
             .results
-            .get(i)
-            .cloned()
-            .flatten()
-        else {
-            self.v.report = None;
+            .iter()
+            .position(|r| r.as_ref().is_some_and(|r| r.hash == hash))
+    }
+
+    /// Copy Validate's book into the library folder (never moved: the
+    /// original stays where the user keeps it). A name already taken gets
+    /// " (2)", " (3)"…
+    fn one_copy(&mut self, cx: &Ctx) {
+        let (Some(src), Some(folder)) = (
+            self.one.path.clone(),
+            self.v.folder.clone().filter(|_| self.v.library),
+        ) else {
             return;
         };
-        // A stored result keeps the first places of each kind; the report
-        // reads a capped book again in full.
-        let full = self.v.report_full.lock().unwrap().clone();
-        let loading = engine::is_capped(&b) && full.as_ref().is_none_or(|(k, _)| *k != i);
-        let b = match full {
-            Some((k, f)) if k == i => f,
-            _ => b,
-        };
-        let groups = engine::group_book(&b);
-
-        // Row 1: back, title, save, repair.
-        let y = main.top();
-        let lb = cx.t("back-to-list");
-        let bw = key_w(ui, cx, &lb, 14.0, false);
-        let back = key(
-            ui,
-            cx,
-            Rect::from_min_size(pos2(main.left(), y), vec2(bw, 36.0)),
-            "back",
-            &lb,
-            KeyKind::Plain,
-            false,
-            Lead::None,
-            false,
-        )
-        .clicked();
-        let next = next_key(&b);
-        let lr = cx.t(match next {
-            Some(Mode::Metadata) => "open-in-metadata",
-            Some(Mode::Optimize) => "open-in-optimize",
-            _ => "open-in-repair",
+        let stem = src
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "book".into());
+        let mut dest = folder.join(format!("{stem}.epub"));
+        let mut n = 2;
+        while dest.exists() {
+            dest = folder.join(format!("{stem} ({n}).epub"));
+            n += 1;
+        }
+        self.one.msg = Some(match std::fs::copy(&src, &dest) {
+            Ok(_) => {
+                let file = dest
+                    .file_name()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.written.push(dest);
+                (
+                    Lamp::Ok,
+                    cx.ta("copied-to-library", &[("file", Arg::S(&file))]),
+                )
+            }
+            Err(e) => (
+                Lamp::Err,
+                cx.ta("save-failed", &[("reason", Arg::S(&e.to_string()))]),
+            ),
         });
-        let rw = key_w(ui, cx, &lr, 14.0, false);
-        let rr = Rect::from_min_size(pos2(main.right() - rw, y), vec2(rw, 36.0));
-        let to_repair = next.is_some()
-            && key(
+    }
+
+    /// Validate: one book, its counts and its full report. Nothing is kept
+    /// after it; a book to keep goes to the Library (Copy to library).
+    fn one_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        if let Some(path) = self.one_input.take() {
+            self.one.many = None;
+            self.one_open(path, ui.ctx());
+        }
+        self.one_poll();
+        let p = cx.p;
+        let ctx = ui.ctx().clone();
+        let painter = ui.painter().clone();
+        let y = main.top();
+        let busy = self.one.job.is_some();
+
+        // Row 1: the book, Open book…, Validate; or, after a drop of several
+        // files or a folder, the question.
+        let wr_right;
+        if let Some(many) = self.one.many.clone() {
+            // The folder the drop came from, when there is one.
+            let dir = if many.len() == 1 && many[0].is_dir() {
+                Some(many[0].clone())
+            } else {
+                let first = many.first().and_then(|f| f.parent().map(PathBuf::from));
+                first.filter(|d| many.iter().all(|f| f.parent() == Some(d.as_path())))
+            };
+            let first_book = many.iter().find_map(|f| {
+                if f.is_dir() {
+                    engine::scan(f).into_iter().next()
+                } else {
+                    f.extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+                        .then(|| f.clone())
+                }
+            });
+            let mut xr = main.right();
+            let lf = cx.t("check-first");
+            if first_book.is_some() {
+                let fw = key_w(ui, cx, &lf, 14.0, dir.is_none());
+                let fr = Rect::from_min_size(pos2(xr - fw, y), vec2(fw, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    fr,
+                    "one-first",
+                    &lf,
+                    if dir.is_none() {
+                        KeyKind::Primary
+                    } else {
+                        KeyKind::Plain
+                    },
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                    && let Some(b) = first_book.clone()
+                {
+                    self.one_input = Some(b);
+                }
+                xr = fr.left() - 12.0;
+            }
+            if let Some(d) = &dir {
+                let ll = cx.t("open-in-library");
+                let lw = key_w(ui, cx, &ll, 16.0, true);
+                let lr = Rect::from_min_size(pos2(xr - lw, y), vec2(lw, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    lr,
+                    "one-library",
+                    &ll,
+                    KeyKind::Primary,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    self.one.many = None;
+                    self.load_folder(d.clone(), &ctx);
+                    self.mode = Mode::Library;
+                    return;
+                }
+                xr = lr.left() - 12.0;
+            }
+            let wr = Rect::from_min_max(pos2(main.left(), y), pos2(xr, y + 36.0));
+            well(&painter, p, wr, 6.0, c(p.well));
+            draw::file_icon(
+                &painter,
+                Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
+                c(p.warn),
+            );
+            draw::text_clip(
+                &painter,
+                pos2(wr.left() + 36.0, wr.center().y),
+                &cx.ta("val-many", &[("n", Arg::N(many.len() as i64))]),
+                cx.f(12.0, Weight::Regular),
+                c(p.ink),
+                wr.width() - 48.0,
+            );
+            wr_right = wr.right();
+        } else {
+            let (lv, lo) = (cx.t("validate"), cx.t("open-book"));
+            let vw = key_w(ui, cx, &lv, 20.0, true);
+            let vr = Rect::from_min_size(pos2(main.right() - vw, y), vec2(vw, 36.0));
+            if key(
                 ui,
                 cx,
-                rr,
-                "repair2",
-                &lr,
+                vr,
+                "one-validate",
+                &lv,
+                KeyKind::Primary,
+                busy,
+                Lead::None,
+                false,
+            )
+            .clicked()
+                && !busy
+                && let Some(path) = self.one.path.clone()
+            {
+                self.one_open(path, &ctx);
+            }
+            let ow = key_w(ui, cx, &lo, 14.0, false);
+            let orr = Rect::from_min_size(pos2(vr.left() - 12.0 - ow, y), vec2(ow, 36.0));
+            if key(
+                ui,
+                cx,
+                orr,
+                "one-open",
+                &lo,
                 KeyKind::Plain,
                 false,
                 Lead::None,
                 false,
             )
-            .clicked();
-        let ls = cx.t("save-report");
-        let sw = key_w(ui, cx, &ls, 14.0, false);
-        let sr = Rect::from_min_size(pos2(rr.left() - 12.0 - sw, y), vec2(sw, 36.0));
-        let save = key(
-            ui,
-            cx,
-            sr,
-            "savereport",
-            &ls,
-            KeyKind::Plain,
-            false,
-            Lead::None,
-            false,
-        )
-        .clicked();
-        let lv = cx.t("revalidate");
-        let vw = key_w(ui, cx, &lv, 14.0, false);
-        let vr = Rect::from_min_size(pos2(sr.left() - 12.0 - vw, y), vec2(vw, 36.0));
-        let busy_again = self.v.shared.lock().unwrap().rechecking.contains(&i);
-        let again = key(
-            ui,
-            cx,
-            vr,
-            "again",
-            &lv,
-            KeyKind::Plain,
-            busy_again,
-            Lead::None,
-            false,
-        )
-        .clicked();
-        let lf = cx.t(reveal_label());
-        let fw = key_w(ui, cx, &lf, 14.0, false);
-        let fr = Rect::from_min_size(pos2(vr.left() - 12.0 - fw, y), vec2(fw, 36.0));
-        let show = key(
-            ui,
-            cx,
-            fr,
-            "reveal",
-            &lf,
-            KeyKind::Plain,
-            false,
-            Lead::None,
-            false,
-        )
-        .clicked();
-        let tx = main.left() + bw + 16.0;
-        draw::text_clip(
-            &painter,
-            pos2(tx, y + 11.0),
-            &b.title,
-            cx.f(13.0, Weight::Semibold),
-            c(p.ink),
-            (fr.left() - 16.0 - tx).max(1.0),
-        );
-        let file = self.v.paths[i]
-            .file_name()
-            .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        draw::text_clip(
-            &painter,
-            pos2(tx, y + 27.0),
-            &format!("{file} · EPUB {}", b.epub_version),
-            cx.f(11.0, Weight::Regular),
-            c(p.muted),
-            (fr.left() - 16.0 - tx).max(1.0),
-        );
+            .clicked()
+                && let Some(f) = rfd::FileDialog::new()
+                    .add_filter("EPUB", &["epub"])
+                    .pick_file()
+            {
+                self.one_open(f, &ctx);
+            }
+            let wr = Rect::from_min_max(pos2(main.left(), y), pos2(orr.left() - 12.0, y + 36.0));
+            well(&painter, p, wr, 6.0, c(p.well));
+            draw::file_icon(
+                &painter,
+                Rect::from_center_size(pos2(wr.left() + 20.0, wr.center().y), vec2(16.0, 16.0)),
+                c(p.ink),
+            );
+            match &self.one.path {
+                Some(path) => {
+                    let name = path
+                        .file_name()
+                        .map(|f| f.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let fmax = wr.width() - 48.0;
+                    let f12 = cx.f(12.0, Weight::Regular);
+                    let nw = draw::text_width(ui, &name, f12.clone()).min(fmax);
+                    draw::text_clip(
+                        &painter,
+                        pos2(wr.left() + 36.0, wr.center().y),
+                        &name,
+                        f12.clone(),
+                        c(p.ink),
+                        fmax,
+                    );
+                    let mut info = String::new();
+                    if let Some(d) = path.parent() {
+                        info.push_str(&format!("· {} ", tilde(d)));
+                    }
+                    if let Some(r) = &self.one.result {
+                        info.push_str(&format!(
+                            "· {} ",
+                            cx.ta(
+                                "size-mb",
+                                &[("mb", Arg::S(&cx.i.dec(r.size as f64 / 1e6, 2)))]
+                            )
+                        ));
+                    }
+                    info.push_str(&cx.t("val-hint"));
+                    draw::text_clip(
+                        &painter,
+                        pos2(wr.left() + 36.0 + nw + 6.0, wr.center().y),
+                        &info,
+                        f12,
+                        c(p.muted),
+                        (wr.right() - (wr.left() + 36.0 + nw + 6.0) - 12.0).max(1.0),
+                    );
+                }
+                None => {
+                    painter.text(
+                        pos2(wr.left() + 36.0, wr.center().y),
+                        Align2::LEFT_CENTER,
+                        cx.t("val-empty"),
+                        cx.f(12.0, Weight::Regular),
+                        c(p.muted),
+                    );
+                }
+            }
+            wr_right = wr.right();
+        }
+        let _ = wr_right;
 
-        // Row 2: counters and the filter.
+        // No book yet: the start panel.
+        let Some(path) = self.one.path.clone() else {
+            let area = Rect::from_min_max(pos2(main.left(), y + 52.0), main.max);
+            let (open, to_library) = start_card(ui, cx, area.center(), &cx.t("val-start-hint"));
+            if open
+                && let Some(f) = rfd::FileDialog::new()
+                    .add_filter("EPUB", &["epub"])
+                    .pick_file()
+            {
+                self.one.many = None;
+                self.one_open(f, &ctx);
+            }
+            if to_library {
+                self.mode = Mode::Library;
+            }
+            return;
+        };
+        let b = self.one.result.clone();
+
+        // Row 2: the book's counts.
         let ty = y + 36.0 + 16.0;
-        let tw = 220.0;
-        for (k, (label, col, n)) in [
-            ("tile-errors", p.err, b.errors),
-            ("tile-warnings", p.warn, b.warnings),
-        ]
-        .iter()
-        .enumerate()
-        {
+        let tw = (main.width() - 36.0) / 4.0;
+        let dash = "–".to_string();
+        let tiles = [
+            (
+                "tile-epub",
+                None,
+                b.as_ref().map_or(dash.clone(), |b| b.epub_version.clone()),
+            ),
+            (
+                "tile-errors",
+                Some(p.err),
+                b.as_ref().map_or(dash.clone(), |b| b.errors.to_string()),
+            ),
+            (
+                "tile-warnings",
+                Some(p.warn),
+                b.as_ref().map_or(dash.clone(), |b| b.warnings.to_string()),
+            ),
+            (
+                "tile-missing",
+                Some(p.muted),
+                b.as_ref()
+                    .map_or(dash.clone(), |b| b.missing.len().to_string()),
+            ),
+        ];
+        for (k, (label, col, v)) in tiles.iter().enumerate() {
             let r = Rect::from_min_size(
                 pos2(main.left() + k as f32 * (tw + 12.0), ty),
                 vec2(tw, 90.0),
             );
             panel(&painter, p, r);
-            lamp(
-                &painter,
-                pos2(r.left() + 18.0, r.top() + 20.0),
-                8.0,
-                c(*col),
-            );
+            let mut lx = r.left() + 14.0;
+            if let Some(col) = col {
+                lamp(&painter, pos2(lx + 4.0, r.top() + 20.0), 8.0, c(*col));
+                lx += 14.0;
+            }
             caps(
                 ui,
                 cx,
-                pos2(r.left() + 28.0, r.top() + 20.0),
+                pos2(lx, r.top() + 20.0),
                 &cx.t(label),
                 Align2::LEFT_CENTER,
             );
@@ -2736,213 +3099,244 @@ impl App {
                     pos2(r.left() + 14.0, r.top() + 36.0),
                     pos2(r.right() - 14.0, r.bottom() - 12.0),
                 ),
-                &n.to_string(),
+                v,
                 28.0,
             );
         }
-        let opts = ["filter-all", "filter-errors", "filter-warnings"].map(|k| cx.t(k));
-        let mut fx = main.right();
-        let fy = ty + 90.0 - 30.0;
-        for (k, o) in opts.iter().enumerate().rev() {
-            let w = key_w(ui, cx, o, 9.0, true) + 14.0;
-            fx -= w;
-            let on = self.v.filter == k;
-            let lead = Lead::Lamp(Some(if on { c(p.accent) } else { c(p.lamp_off) }));
-            if key(
+
+        // Row 4 (bottom): a note or the last message, and the book's keys.
+        let by = main.bottom() - 36.0;
+        let mut xr = main.right();
+        let next = b.as_ref().and_then(next_key);
+        let mut go_next = false;
+        if let Some(m) = next {
+            let ln = cx.t(match m {
+                Mode::Metadata => "open-in-metadata",
+                Mode::Optimize => "open-in-optimize",
+                _ => "open-in-repair",
+            });
+            let nw = key_w(ui, cx, &ln, 16.0, true);
+            let nr = Rect::from_min_size(pos2(xr - nw, by), vec2(nw, 36.0));
+            go_next = key(
                 ui,
                 cx,
-                Rect::from_min_size(pos2(fx, fy), vec2(w, 30.0)),
-                ("filter", k),
-                o,
-                KeyKind::Plain,
-                on,
-                lead,
+                nr,
+                "one-next",
+                &ln,
+                KeyKind::Primary,
+                false,
+                Lead::None,
                 false,
             )
-            .clicked()
-            {
-                self.v.filter = k;
+            .clicked();
+            xr = nr.left() - 12.0;
+        }
+        // The Library key: copy the book in, or show it there, or choose the
+        // library's folder first.
+        let row = b.as_ref().and(self.one_row());
+        let has_library = self.v.library && self.v.folder.is_some();
+        let ll = cx.t(match (row, has_library) {
+            (Some(_), _) => "in-library",
+            (None, true) => "copy-to-library",
+            (None, false) => "choose-library",
+        });
+        let lw = key_w(ui, cx, &ll, 14.0, false);
+        let lr = Rect::from_min_size(pos2(xr - lw, by), vec2(lw, 36.0));
+        let lib_click = b.is_some()
+            && key(
+                ui,
+                cx,
+                lr,
+                "one-lib",
+                &ll,
+                KeyKind::Plain,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked();
+        xr = lr.left() - 12.0;
+        let ls = cx.t("save-report");
+        let sw = key_w(ui, cx, &ls, 14.0, false);
+        let sr = Rect::from_min_size(pos2(xr - sw, by), vec2(sw, 36.0));
+        let save = b.is_some()
+            && key(
+                ui,
+                cx,
+                sr,
+                "one-save",
+                &ls,
+                KeyKind::Plain,
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked();
+        let note_w = (sr.left() - 16.0 - main.left()).max(1.0);
+        match &self.one.msg {
+            Some((kind, text)) => {
+                let col = match kind {
+                    Lamp::Ok => p.ok,
+                    Lamp::Warn => p.warn,
+                    Lamp::Err => p.err,
+                };
+                lamp(&painter, pos2(main.left() + 4.0, by + 18.0), 8.0, c(col));
+                draw::text_clip(
+                    &painter,
+                    pos2(main.left() + 14.0, by + 18.0),
+                    text,
+                    cx.f(11.0, Weight::Regular),
+                    c(p.muted),
+                    note_w - 14.0,
+                );
             }
-            fx -= 6.0;
-        }
-        // A capped book is being read in full: say so until it is.
-        if loading {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
-            draw::text_clip(
+            None => draw::text_clip(
                 &painter,
-                pos2(main.left() + 2.0 * tw + 36.0, ty + 44.0),
-                &cx.t("loading-all"),
+                pos2(main.left(), by + 18.0),
+                &cx.t("library-note"),
                 cx.f(11.0, Weight::Regular),
                 c(p.muted),
-                (main.right() - main.left() - 2.0 * tw - 36.0).max(1.0),
-            );
-        }
-        if let Some((kind, text)) = &self.v.report_msg {
-            let col = match kind {
-                Lamp::Ok => p.ok,
-                Lamp::Warn => p.warn,
-                Lamp::Err => p.err,
-            };
-            let mx = main.left() + 2.0 * tw + 36.0;
-            lamp(&painter, pos2(mx + 4.0, ty + 20.0), 8.0, c(col));
-            draw::text_clip(
-                &painter,
-                pos2(mx + 14.0, ty + 20.0),
-                text,
-                cx.f(11.0, Weight::Regular),
-                c(p.muted),
-                (main.right() - mx - 14.0).max(1.0),
-            );
+                note_w,
+            ),
         }
 
-        // Body: kinds, each opening to its places (virtualised: a book can
-        // carry thousands of findings).
-        let body = Rect::from_min_max(pos2(main.left(), ty + 90.0 + 16.0), main.max);
+        // Row 3: the report.
+        let body = Rect::from_min_max(
+            pos2(main.left(), ty + 90.0 + 16.0),
+            pos2(main.right(), by - 16.0),
+        );
         panel(&painter, p, body);
-        let keep = |g: &engine::Group| match self.v.filter {
-            1 => g.severity != engine::Severity::Warning,
-            2 => g.severity == engine::Severity::Warning,
-            _ => true,
-        };
-        let mut lines: Vec<(usize, Option<usize>)> = Vec::new();
-        for (gi, g) in groups.iter().enumerate().filter(|(_, g)| keep(g)) {
-            lines.push((gi, None));
-            if self.v.open.contains(&gi) {
-                lines.extend(g.items.iter().map(|fi| (gi, Some(*fi))));
+        let mut toggle = None;
+        match &b {
+            None => {
+                painter.text(
+                    pos2(body.left() + 14.0, body.top() + 22.0),
+                    Align2::LEFT_CENTER,
+                    cx.t("status-checking"),
+                    cx.f(12.0, Weight::Regular),
+                    c(p.muted),
+                );
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
+            }
+            Some(b) => {
+                // Header: title and author; the next step; the filter.
+                let opts = ["filter-all", "filter-errors", "filter-warnings"].map(|k| cx.t(k));
+                let mut fx = body.right() - 14.0;
+                for (k, o) in opts.iter().enumerate().rev() {
+                    let w = key_w(ui, cx, o, 9.0, true) + 14.0;
+                    fx -= w;
+                    let on = self.one.filter == k;
+                    let lead = Lead::Lamp(Some(if on { c(p.accent) } else { c(p.lamp_off) }));
+                    if key(
+                        ui,
+                        cx,
+                        Rect::from_min_size(pos2(fx, body.top() + 12.0), vec2(w, 30.0)),
+                        ("one-filter", k),
+                        o,
+                        KeyKind::Plain,
+                        on,
+                        lead,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        self.one.filter = k;
+                    }
+                    fx -= 6.0;
+                }
+                let hx = body.left() + 14.0;
+                let hmax = (fx - 12.0 - hx).max(1.0);
+                let title = if b.authors.is_empty() {
+                    b.title.clone()
+                } else {
+                    format!("{} · {}", b.title, b.authors)
+                };
+                draw::text_clip(
+                    &painter,
+                    pos2(hx, body.top() + 20.0),
+                    &title,
+                    cx.f(13.0, Weight::Semibold),
+                    c(p.ink),
+                    hmax,
+                );
+                let mut line = match next {
+                    Some(m) => cx.ta(
+                        "val-next",
+                        &[(
+                            "mode",
+                            Arg::S(&cx.t(match m {
+                                Mode::Metadata => "mode-metadata",
+                                Mode::Optimize => "mode-optimize",
+                                _ => "mode-repair",
+                            })),
+                        )],
+                    ),
+                    None => cx.t("detail-none"),
+                };
+                if !b.missing.is_empty() {
+                    let fields: Vec<String> = b.missing.iter().map(|k| cx.t(k)).collect();
+                    line.push_str(&format!(
+                        " · {}",
+                        cx.ta("missing-fields", &[("fields", Arg::S(&fields.join(", ")))])
+                    ));
+                }
+                draw::text_clip(
+                    &painter,
+                    pos2(hx, body.top() + 38.0),
+                    &line,
+                    cx.f(11.0, Weight::Regular),
+                    c(p.muted),
+                    hmax,
+                );
+                let list = Rect::from_min_max(
+                    pos2(body.left() + 1.0, body.top() + 54.0),
+                    pos2(body.right() - 1.0, body.bottom() - 6.0),
+                );
+                painter.hline(
+                    list.x_range(),
+                    list.top() - 0.5,
+                    Stroke::new(1.0, c(p.line)),
+                );
+                let groups = engine::group_book(b);
+                toggle = findings_list(ui, cx, list, b, &groups, self.one.filter, &self.one.open);
             }
         }
-        let inner = body.shrink2(vec2(1.0, 6.0));
-        let row_h = 28.0;
-        // Each kind's place column fits its own longest place (at most 240 pt).
-        let mono = egui::FontId::monospace(11.0 * cx.scale);
-        let loc_ws: Vec<f32> = groups
-            .iter()
-            .enumerate()
-            .map(|(gi, g)| {
-                if !self.v.open.contains(&gi) {
-                    return 0.0;
-                }
-                g.items
-                    .iter()
-                    .take(500)
-                    .map(|fi| draw::text_width(ui, &b.findings[*fi].location, mono.clone()))
-                    .fold(80.0f32, f32::max)
-                    .min(240.0)
-                    + 20.0
-            })
-            .collect();
-        let mut toggle = None;
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(inner)
-                .id_salt(("report", i)),
-            |ui| {
-                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show_rows(ui, row_h, lines.len(), |ui, range| {
-                        for li in range {
-                            let (gi, fi) = lines[li];
-                            let g = &groups[gi];
-                            let (rr, resp) =
-                                ui.allocate_exact_size(vec2(inner.width(), row_h), Sense::click());
-                            let painter = ui.painter();
-                            if li > 0 && fi.is_none() {
-                                painter.hline(
-                                    rr.x_range(),
-                                    rr.top() + 0.5,
-                                    Stroke::new(1.0, c(p.line)),
-                                );
-                            }
-                            if resp.hovered() {
-                                painter.rect_filled(
-                                    rr,
-                                    0,
-                                    Color32::from_white_alpha(if p.dark { 6 } else { 40 }),
-                                );
-                            }
-                            match fi {
-                                None => {
-                                    let open = self.v.open.contains(&gi);
-                                    // A small painted triangle: the font's arrows are too faint.
-                                    let ctr = pos2(rr.left() + 20.0, rr.center().y);
-                                    let pts = if open {
-                                        vec![
-                                            ctr + vec2(-4.5, -2.5),
-                                            ctr + vec2(4.5, -2.5),
-                                            ctr + vec2(0.0, 3.5),
-                                        ]
-                                    } else {
-                                        vec![
-                                            ctr + vec2(-2.5, -4.5),
-                                            ctr + vec2(3.5, 0.0),
-                                            ctr + vec2(-2.5, 4.5),
-                                        ]
-                                    };
-                                    painter.add(egui::Shape::convex_polygon(
-                                        pts,
-                                        c(p.muted),
-                                        Stroke::NONE,
-                                    ));
-                                    group_line(
-                                        painter,
-                                        cx,
-                                        &b.findings,
-                                        g,
-                                        rr.left() + 34.0,
-                                        rr.center().y,
-                                        rr.right() - 14.0,
-                                    );
-                                    if resp.clicked() {
-                                        toggle = Some(gi);
-                                    }
-                                }
-                                Some(fi) => {
-                                    let f = &b.findings[fi];
-                                    let lx = rr.left() + 52.0;
-                                    draw::text_clip(
-                                        painter,
-                                        pos2(lx, rr.center().y),
-                                        &f.location,
-                                        egui::FontId::monospace(11.0 * cx.scale),
-                                        c(p.muted),
-                                        loc_ws[gi] - 10.0,
-                                    );
-                                    draw::text_clip(
-                                        painter,
-                                        pos2(lx + loc_ws[gi], rr.center().y),
-                                        &f.text,
-                                        cx.f(11.0, Weight::Regular),
-                                        c(p.ink),
-                                        (rr.right() - 14.0 - lx - loc_ws[gi]).max(1.0),
-                                    );
-                                    resp.on_hover_text(format!("{}\n{}", f.location, f.text));
-                                }
-                            }
-                        }
-                    });
-            },
-        );
         if let Some(gi) = toggle
-            && !self.v.open.remove(&gi)
+            && !self.one.open.remove(&gi)
         {
-            self.v.open.insert(gi);
+            self.one.open.insert(gi);
         }
-        if back {
-            self.v.report = None;
+        if go_next && let Some(m) = next {
+            match m {
+                Mode::Metadata => self.open_meta_alone(path.clone()),
+                Mode::Optimize => {
+                    self.opt_pick = Some(path.clone());
+                    self.optimize_input = Some(path.clone());
+                }
+                _ => {
+                    self.rep_pick = Some(path.clone());
+                    self.repair_input = Some(path.clone());
+                }
+            }
+            self.mode = m;
         }
-        if show {
-            reveal(&self.v.paths[i]);
-        }
-        if again && !busy_again {
-            self.revalidate(i, ui.ctx());
-        }
-        if to_repair && let Some(m) = next {
-            self.go_to(m, i);
+        if lib_click {
+            match (row, has_library) {
+                (Some(i), _) => {
+                    self.v.selected = Some(i);
+                    self.mode = Mode::Library;
+                }
+                (None, true) => self.one_copy(cx),
+                (None, false) => {
+                    if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                        self.load_folder(dir, &ctx);
+                    }
+                }
+            }
         }
         if save {
-            let stem = epublift::output_stem(&self.v.paths[i], false);
+            let stem = epublift::output_stem(&path, false);
             if let Some(out) = rfd::FileDialog::new()
                 .set_file_name(format!("{stem}_report.json"))
                 .add_filter("JSON", &["json"])
@@ -2953,12 +3347,8 @@ impl App {
                     .file_name()
                     .map(|f| f.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                self.v.report_msg = Some(
-                    match engine::write_report(
-                        &self.v.paths[i],
-                        &out,
-                        engine::PROFILES[self.s.profile],
-                    ) {
+                self.one.msg = Some(
+                    match engine::write_report(&path, &out, engine::PROFILES[self.s.profile]) {
                         Ok(()) => (Lamp::Ok, cx.ta("report-saved", &[("file", Arg::S(&name))])),
                         Err(e) => (Lamp::Err, cx.ta("save-failed", &[("reason", Arg::S(&e))])),
                     },
@@ -3969,7 +4359,7 @@ impl App {
             self.open_meta_alone(f);
         }
         if to_validate {
-            self.mode = Mode::Validate;
+            self.mode = Mode::Library;
         }
     }
 
@@ -4304,6 +4694,11 @@ impl App {
                     dest = self.rename_over(&dest);
                 }
                 self.written.push(dest.clone());
+                // An eReader copy is a mark on the book it came from.
+                self.marks.push(match self.lane {
+                    Lane::Optimize => (dest.clone(), "optimized"),
+                    Lane::EReader => (path.clone(), "kobo"),
+                });
                 Ok(dest)
             }
             Err(e) => Err(e),
@@ -4558,7 +4953,7 @@ impl App {
                 opened = pick(restore);
             }
             if to_validate {
-                self.mode = Mode::Validate;
+                self.mode = Mode::Library;
             }
             if let Some(f) = opened {
                 self.arc_open(f, ui.ctx());
@@ -4913,7 +5308,7 @@ impl App {
                 self.open_optimize(f, ui.ctx());
             }
             if to_validate {
-                self.mode = Mode::Validate;
+                self.mode = Mode::Library;
             }
             return;
         };
@@ -5513,6 +5908,7 @@ impl App {
                 }
                 self.rep.path = Some(dest.clone());
                 self.written.push(dest.clone());
+                self.marks.push((dest.clone(), "repaired"));
                 Ok(dest)
             }
             Err(e) => Err(e),
@@ -5558,10 +5954,10 @@ impl App {
                 }
                 self.rep.saved = None;
                 self.rep.done = Some(done);
-                // SPIKE_REPAIR_THEN=validate: save, go on to Validate (measurement).
+                // SPIKE_REPAIR_THEN=validate: save, go on to the Library (measurement).
                 if std::env::var("SPIKE_REPAIR_THEN").as_deref() == Ok("validate") {
                     self.rep_save();
-                    self.mode = Mode::Validate;
+                    self.mode = Mode::Library;
                 }
             }
             RepJob::Planned(Err(e)) | RepJob::Applied(Err(e)) => self.rep.err = Some(e),
@@ -5630,7 +6026,7 @@ impl App {
                 self.open_repair(f, ui.ctx());
             }
             if to_validate {
-                self.mode = Mode::Validate;
+                self.mode = Mode::Library;
             }
             return;
         };
@@ -7578,6 +7974,144 @@ impl App {
 
 /// The window's icon (the taskbar on Windows and Linux; macOS takes the
 /// bundle's AppIcon.icns). Drawn from assets/logo.svg; see assets/README.md.
+/// One book's findings: each kind on a line, opening (click) to list its
+/// places; virtualised, as a book can carry thousands. Returns the kind
+/// clicked.
+fn findings_list(
+    ui: &mut egui::Ui,
+    cx: &Ctx,
+    rect: Rect,
+    b: &BookResult,
+    groups: &[engine::Group],
+    filter: usize,
+    open: &std::collections::HashSet<usize>,
+) -> Option<usize> {
+    let p = cx.p;
+    let keep = |g: &engine::Group| match filter {
+        1 => g.severity != engine::Severity::Warning,
+        2 => g.severity == engine::Severity::Warning,
+        _ => true,
+    };
+    let mut lines: Vec<(usize, Option<usize>)> = Vec::new();
+    for (gi, g) in groups.iter().enumerate().filter(|(_, g)| keep(g)) {
+        lines.push((gi, None));
+        if open.contains(&gi) {
+            lines.extend(g.items.iter().map(|fi| (gi, Some(*fi))));
+        }
+    }
+    let inner = rect;
+    let row_h = 28.0;
+    // Each kind's place column fits its own longest place (at most 240 pt).
+    let mono = egui::FontId::monospace(11.0 * cx.scale);
+    let loc_ws: Vec<f32> = groups
+        .iter()
+        .enumerate()
+        .map(|(gi, g)| {
+            if !open.contains(&gi) {
+                return 0.0;
+            }
+            g.items
+                .iter()
+                .take(500)
+                .map(|fi| draw::text_width(ui, &b.findings[*fi].location, mono.clone()))
+                .fold(80.0f32, f32::max)
+                .min(240.0)
+                + 20.0
+        })
+        .collect();
+    let mut toggle = None;
+    ui.scope_builder(
+        egui::UiBuilder::new().max_rect(inner).id_salt("one-report"),
+        |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show_rows(ui, row_h, lines.len(), |ui, range| {
+                    for li in range {
+                        let (gi, fi) = lines[li];
+                        let g = &groups[gi];
+                        let (rr, resp) =
+                            ui.allocate_exact_size(vec2(inner.width(), row_h), Sense::click());
+                        let painter = ui.painter();
+                        if li > 0 && fi.is_none() {
+                            painter.hline(
+                                rr.x_range(),
+                                rr.top() + 0.5,
+                                Stroke::new(1.0, c(p.line)),
+                            );
+                        }
+                        if resp.hovered() {
+                            painter.rect_filled(
+                                rr,
+                                0,
+                                Color32::from_white_alpha(if p.dark { 6 } else { 40 }),
+                            );
+                        }
+                        match fi {
+                            None => {
+                                let open = open.contains(&gi);
+                                // A small painted triangle: the font's arrows are too faint.
+                                let ctr = pos2(rr.left() + 20.0, rr.center().y);
+                                let pts = if open {
+                                    vec![
+                                        ctr + vec2(-4.5, -2.5),
+                                        ctr + vec2(4.5, -2.5),
+                                        ctr + vec2(0.0, 3.5),
+                                    ]
+                                } else {
+                                    vec![
+                                        ctr + vec2(-2.5, -4.5),
+                                        ctr + vec2(3.5, 0.0),
+                                        ctr + vec2(-2.5, 4.5),
+                                    ]
+                                };
+                                painter.add(egui::Shape::convex_polygon(
+                                    pts,
+                                    c(p.muted),
+                                    Stroke::NONE,
+                                ));
+                                group_line(
+                                    painter,
+                                    cx,
+                                    &b.findings,
+                                    g,
+                                    rr.left() + 34.0,
+                                    rr.center().y,
+                                    rr.right() - 14.0,
+                                );
+                                if resp.clicked() {
+                                    toggle = Some(gi);
+                                }
+                            }
+                            Some(fi) => {
+                                let f = &b.findings[fi];
+                                let lx = rr.left() + 52.0;
+                                draw::text_clip(
+                                    painter,
+                                    pos2(lx, rr.center().y),
+                                    &f.location,
+                                    egui::FontId::monospace(11.0 * cx.scale),
+                                    c(p.muted),
+                                    loc_ws[gi] - 10.0,
+                                );
+                                draw::text_clip(
+                                    painter,
+                                    pos2(lx + loc_ws[gi], rr.center().y),
+                                    &f.text,
+                                    cx.f(11.0, Weight::Regular),
+                                    c(p.ink),
+                                    (rr.right() - 14.0 - lx - loc_ws[gi]).max(1.0),
+                                );
+                                resp.on_hover_text(format!("{}\n{}", f.location, f.text));
+                            }
+                        }
+                    }
+                });
+        },
+    );
+    toggle
+}
+
 fn app_icon() -> egui::IconData {
     let img = image::load_from_memory_with_format(
         include_bytes!("../assets/icon-256.png"),
@@ -7641,9 +8175,10 @@ fn next_step(b: &BookResult) -> Option<Mode> {
 }
 
 /// Whether column `col`'s natural order (its first click) reads ascending:
-/// text A to Z yes; status (errors first) and numbers (most first) no.
+/// text A to Z yes; status (errors first), next step (most work first), Done
+/// (most first) and size (largest first) no.
 fn natural_ascending(col: usize) -> bool {
-    matches!(col, 1..=3)
+    matches!(col, 1..=4)
 }
 
 /// A key that sorts text the way readers expect across languages: letters
@@ -7667,9 +8202,6 @@ fn compare(
     fb: &str,
 ) -> std::cmp::Ordering {
     use std::cmp::Ordering;
-    if col == 2 {
-        return sort_key(fa).cmp(&sort_key(fb));
-    }
     let (a, b) = match (a, b) {
         (Some(a), Some(b)) => (a, b),
         (Some(_), None) => return Ordering::Less,
@@ -7687,9 +8219,25 @@ fn compare(
             .cmp(&rank(b.status))
             .then(b.errors.cmp(&a.errors)),
         1 => sort_key(&a.title).cmp(&sort_key(&b.title)),
-        3 => a.epub_version.cmp(&b.epub_version),
-        4 => b.errors.cmp(&a.errors),
-        5 => b.warnings.cmp(&a.warnings),
+        // Books without an author or a language go last.
+        2 => (a.authors.is_empty(), sort_key(&a.authors))
+            .cmp(&(b.authors.is_empty(), sort_key(&b.authors))),
+        3 => {
+            let la = a.language.clone().unwrap_or_default();
+            let lb = b.language.clone().unwrap_or_default();
+            (la.is_empty(), la).cmp(&(lb.is_empty(), lb))
+        }
+        4 => a.epub_version.cmp(&b.epub_version),
+        // Most work first: Metadata, then Repair, then ready books.
+        5 => {
+            let w = |r: &BookResult| match next_step(r) {
+                Some(Mode::Metadata) => 0,
+                Some(_) => 1,
+                None => 2,
+            };
+            w(a).cmp(&w(b)).then(b.errors.cmp(&a.errors))
+        }
+        6 => b.done.len().cmp(&a.done.len()),
         _ => b.size.cmp(&a.size),
     }
 }
@@ -8061,24 +8609,26 @@ fn system_lang_label(cx: &Ctx) -> String {
     )
 }
 
-/// Column x ranges inside the table: (left, right, right-aligned). `w` holds
-/// the widths of Status, EPUB, Errors, Warnings and Size, measured from the
-/// language's words; Title and File share the rest.
-fn col_layout(tr: Rect, w: [f32; 5]) -> [(f32, f32, bool); 7] {
+/// Column x ranges inside the Library's table: (left, right,
+/// right-aligned). `w` holds the widths of Status, Lang, EPUB, Next step,
+/// Done and Size, measured from the language's words; Title and Author share
+/// the rest (Title the larger part).
+fn col_layout(tr: Rect, w: [f32; 6]) -> [(f32, f32, bool); 8] {
     let l = tr.left() + 14.0;
     let r = tr.right() - 14.0;
     let fixed: f32 = w.iter().sum();
-    let flex = (r - l - fixed) / 2.0;
+    let flex = (r - l - fixed).max(120.0);
     let mut x = l;
-    let mut out = [(0.0, 0.0, false); 7];
+    let mut out = [(0.0, 0.0, false); 8];
     for (i, (w, right)) in [
         (w[0], false),
-        (flex, false),
-        (flex, false),
+        (flex * 0.58, false),
+        (flex * 0.42, false),
         (w[1], false),
-        (w[2], true),
-        (w[3], true),
-        (w[4], true),
+        (w[2], false),
+        (w[3], false),
+        (w[4], false),
+        (w[5], true),
     ]
     .iter()
     .enumerate()
@@ -8188,6 +8738,8 @@ mod tests {
             title: title.into(),
             authors: String::new(),
             missing: vec![],
+            language: Some("en".into()),
+            done: vec![],
             path: PathBuf::new(),
             mtime: 0,
             hash: String::new(),
@@ -8203,18 +8755,48 @@ mod tests {
     }
 
     #[test]
+    fn what_was_done_outlives_a_new_check() {
+        let mut old = book(Status::Errors, "a", 2, 1).unwrap();
+        old.path = PathBuf::from("/lib/a.epub");
+        old.done = vec!["repaired".into()];
+        let mut sh = Shared {
+            results: vec![Some(old)],
+            ..Default::default()
+        };
+        // A mark waiting for the book's next result (a Kobo copy made while
+        // it was being checked again).
+        sh.marks.insert(
+            PathBuf::from("/lib/a.epub"),
+            vec!["kobo".into(), "repaired".into()],
+        );
+        let mut fresh = book(Status::Valid, "a", 0, 1).unwrap();
+        fresh.path = PathBuf::from("/lib/a.epub");
+        sh.settle(0, fresh);
+        let r = sh.results[0].as_ref().unwrap();
+        assert_eq!(r.status, Status::Valid);
+        assert_eq!(r.done, ["repaired", "kobo"]);
+        assert!(sh.marks.is_empty());
+        // Another book in the same row (the library changed) starts clean.
+        let mut other = book(Status::Valid, "b", 0, 1).unwrap();
+        other.path = PathBuf::from("/lib/b.epub");
+        sh.settle(0, other);
+        assert!(sh.results[0].as_ref().unwrap().done.is_empty());
+    }
+
+    #[test]
     fn natural_orders() {
         use std::cmp::Ordering::*;
         let a = book(Status::Errors, "b", 5, 10);
         let b = book(Status::Valid, "A", 0, 20);
         // Status: errors before valid; numbers: most first; text: A to Z.
         assert_eq!(compare(0, &a, &b, "", ""), Less);
-        assert_eq!(compare(4, &a, &b, "", ""), Less);
-        assert_eq!(compare(6, &a, &b, "", ""), Greater);
+        // Next step: the book with errors (Repair) before the valid one.
+        assert_eq!(compare(5, &a, &b, "", ""), Less);
+        assert_eq!(compare(7, &a, &b, "", ""), Greater);
         assert_eq!(compare(1, &a, &b, "", ""), Greater);
         // Unchecked books go last.
-        assert_eq!(compare(4, &None, &a, "", ""), Greater);
-        assert!(natural_ascending(1) && !natural_ascending(4));
+        assert_eq!(compare(5, &None, &a, "", ""), Greater);
+        assert!(natural_ascending(1) && natural_ascending(4) && !natural_ascending(5));
         // Next step: Metadata for errors with gaps, Repair otherwise.
         let mut e = book(Status::Errors, "x", 3, 1).unwrap();
         e.missing = vec!["f-isbn".into()];

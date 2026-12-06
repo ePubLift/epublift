@@ -6,6 +6,7 @@ app-title = ePubLift
 
 ## Modlar
 mode-validate = Doğrula
+mode-library = Kitaplık
 mode-repair = Onar
 mode-metadata = Üst veri
 mode-optimize = İyileştir
@@ -19,24 +20,35 @@ coming-soon = Sonraki bir sürümde gelecek
 
 ## Doğrula
 choose-folder = Klasör seç…
-add-files = Dosya ekle…
 validate = Doğrula
 stop = Durdur
 no-folder = Klasör yok
-folder-hint = · { $n } kitap · dosyaları ya da bir klasörü buraya bırakın
+lib-hint = { $n ->
+    [one] · { $n } kitap · buraya bir klasör bırakın
+   *[other] · { $n } kitap · buraya bir klasör bırakın
+}
+check-all = Hepsini denetle
+lib-start = Kitap klasörünüzü seçin
+lib-start-hint = Kitaplığınız EPUB kitaplarınızın bulunduğu bir klasördür. ePubLift onları hatırlar ve yalnızca değişeni yeniden denetler. Kitaplar yerlerinde kalır.
+tile-ready = Hazır
+tile-needs-metadata = Üst veri gerekli
+tile-needs-repair = Onarım gerekli
+col-author = Yazar
+col-lang = Dil
+col-next = Sonraki adım
+col-done = Yapılan
+done-repaired = Onarıldı
+done-optimized = İyileştirildi
+done-metadata = Düzenlendi
+done-kobo = Kobo
 tile-books = Kitap
-tile-valid = Geçerli
 tile-warnings = Uyarı
 tile-errors = Hata
 progress-ready = Hazır
 progress-checking = { $total } kitaptan { $done } tanesi denetleniyor
 progress-done = Bitti · { $total } kitap { $secs } sn'de
-col-status = Durum
 col-title = Başlık
-col-file = Dosya
 col-epub = EPUB
-col-errors = Hata
-col-warnings = Uyarı
 col-size = Boyut
 status-valid = Geçerli
 status-warnings = Uyarılı
@@ -52,16 +64,33 @@ detail-none = Bulgu yok.
 detail-empty = Bulgularını görmek için bir kitap seçin.
 open-in-repair = Onar'da aç
 size-mb = { $mb } MB
+val-empty = Bir kitap açın ya da buraya bırakın
+val-hint = · yerine başka bir kitabı denetlemek için onu bırakın
+val-start-hint = Doğrula tek bir kitabı denetler ve hiçbir şey saklamaz. Kitapları saklamak ve sorunlarını istediğiniz zaman görmek için onları kitaplığınıza koyun.
+val-many = { $n ->
+    [one] { $n } öğe bırakıldı: Doğrula bir seferde tek kitap denetler.
+   *[other] { $n } öğe bırakıldı: Doğrula bir seferde tek kitap denetler.
+}
+val-next = Sonraki adım: { $mode }
+open-in-library = Kitaplık'ta aç
+check-first = İlkini denetle
+tile-epub = EPUB
+tile-missing = Eksik üst veri
+copy-to-library = Kitaplığa kopyala
+in-library = Kitaplıkta
+choose-library = Kitaplık klasörü seç…
+copied-to-library = Kitaplığa { $file } olarak kopyalandı
+library-note = Kitaplığınızdaki kitaplar her değiştiğinde yeniden denetlenir.
 
 ## Üst veri
 open-book = Kitap aç…
 prev-book = Önceki kitap
 next-book = Sonraki kitap
 step-unsaved = Kaydedilmemiş değişiklikler var: önce Kaydet ya da Geri al
-meta-empty = Bir kitap açın ya da Doğrula'da bir kitap seçin
+meta-empty = Bir kitap açın ya da Kitaplık'ta bir kitap seçin
 meta-drop = Bir EPUB'u buraya bırakın
-meta-pick-validate = Doğrula'da seç
-meta-start-hint = Ya da Doğrula'da bir kitaba sağ tıklayıp "Üst veri'de aç"ı seçin. Doğrula'da seçili kitap, Üst veri'ye geçince kendiliğinden açılır.
+meta-pick-validate = Kitaplık'ta seç
+meta-start-hint = Ya da Kitaplık'ta bir kitaba sağ tıklayıp "Üst veri'de aç"ı seçin. Kitaplık'ta seçili kitap, Üst veri'ye geçince kendiliğinden açılır.
 meta-file = · EPUB { $version } · { $mb } MB
 no-cover = Kapak yok
 replace-cover = Kapağı değiştir…
@@ -212,7 +241,6 @@ folder-none = Klasör seçilmedi
 
 ## Report
 all-findings = Tüm bulgular ({ $n })
-back-to-list = ← Liste
 save-report = Raporu kaydet…
 filter-all = Tümü
 filter-errors = Hatalar
@@ -259,7 +287,6 @@ up-to-date = Güncel · { $total } kitap
 rules-changed = Kurallar değişti (epubveri { $version }): { $n } kitabın hepsi yeniden denetlensin mi? Yaklaşık { $secs } sn
 recheck-all = Yeniden denetle
 later = Sonra
-loading-all = Tüm yerler okunuyor…
 
 ## Repair (texts shared with the web page)
 rep-working = Çalışıyor…
@@ -284,7 +311,7 @@ rep-again = Daha fazla düzeltme bul →
 tile-fatal = Ölümcül
 rep-planning = Düzeltmeler aranıyor…
 rep-not-valid = Bir insanın karar vermesi gereken sorunlar kaldı: Doğrula onları listeler.
-rep-start-hint = Ya da Doğrula'da hatalı bir kitap seçip Onar'a geçin.
+rep-start-hint = Ya da Kitaplık'ta hatalı bir kitap seçip Onar'a geçin.
 
 ## Optimize
 open-in-optimize = İyileştir'de aç
@@ -307,7 +334,7 @@ opt-working = İyileştiriliyor…
 opt-images = { $total } görselden { $n } tanesi dönüştürüldü
 opt-warnings-after = { $n } uyarı kaldı
 opt-worse = Kaydedilmedi: iyileştirilen kitapta { $n } hata olacaktı.
-opt-start-hint = Ya da Doğrula'da geçerli bir kitap seçip İyileştir'e geçin.
+opt-start-hint = Ya da Kitaplık'ta geçerli bir kitap seçip İyileştir'e geçin.
 why-h = Boyut neden değişti
 why-images = Görseller: { $total } görselden { $n } tanesi dönüştürüldü
 why-images-kept = Görseller: olduğu gibi korundu, yeniden paketlendi
@@ -345,7 +372,7 @@ ere-missing = Eksik üst veri: { $fields }. Okuyucunun kitaplığında boş gör
 ere-worse = Kaydedilmedi: Kobo kopyasında { $n } hata olacaktı.
 ere-working = Kobo kopyası hazırlanıyor…
 kobo-webp-note = Kobo WebP görselleri yalnızca WebP eklentisi kuruluysa gösterir; eklenti yoksa görseller boş görünür. Kobo’nuzda yoksa "Olduğu gibi koru"yu seçin.
-ere-start-hint = Ya da Doğrula'da geçerli bir kitap seçip E-okuyucu'ye geçin.
+ere-start-hint = Ya da Kitaplık'ta geçerli bir kitap seçip E-okuyucu'ya geçin.
 go-ereader = E-okuyucu'ya geç
 opt-errors-stay = Bu kitapta Onar’ın düzeltemediği { $n } hata var; bunları ancak bir insan düzeltebilir. İyileştir bunları düzeltmez, kitapta kalırlar; sonuç yalnızca hiçbir hata türü artmıyorsa kaydedilir.
 ere-errors-stay = Bu kitapta Onar’ın düzeltemediği { $n } hata var; bunları ancak bir insan düzeltebilir. Kobo kopyasında da kalırlar; kopya yalnızca hiçbir hata türü artmıyorsa kaydedilir.
