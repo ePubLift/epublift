@@ -10,14 +10,38 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (web service)
+- The same icon as the desktop app, as the page's favicon and home-screen icon.
+
+## [gui-v0.3.0] - 2026-12-06
+
+The folder of books becomes the Library; Validate checks one book on its own.
+The app has an icon. The first version that 0.2.4 on macOS installs by itself.
+
 ### Added (desktop app)
+- **Library.** The remembered folder has its own screen, first in the menu.
+  Each book shows its author, language, next step (Metadata, then Repair) and
+  what the app has done to it (**Done**: repaired, optimized, edited, Kobo
+  copy). The counters count books by next step (ready, needs metadata, needs
+  repair) and filter the table. **Check all** checks every book again; a
+  missing author or language shows as an amber dash. With no folder chosen, a
+  start panel asks for one.
+- **Validate checks one book** and keeps nothing: drop it or open it; a new
+  one replaces it. Its counters show the EPUB version, errors, warnings and
+  missing metadata; below is the full report, saved as JSON or text. **Copy to
+  library** copies the book into the Library's folder (the original stays
+  where it is); a book already there shows **In library**. Several files or a
+  folder dropped on Validate ask: **Open in Library** or **Check the first**.
 - **An icon.** The app had none: macOS showed a blank app in the Dock,
   Applications and the disk image. Now a grey and an orange bookmark ribbon over
   the app's LCD page, the orange one higher. It is also the window's icon on
   Windows and Linux.
 
-### Added (web service)
-- The same icon as the page's favicon and home-screen icon.
+### Changed (desktop app)
+- A book's report opens in Validate (double-click in the Library, or All
+  findings). Hints that said "in Validate" now say "in the Library".
+- The first start after the update checks the library once from scratch (the
+  record now keeps each book's language): 575 books in about 4 s.
 
 ## [gui-v0.2.4] - 2026-12-06
 

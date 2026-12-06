@@ -1821,7 +1821,7 @@ dependencies = [
 
 [[package]]
 name = "epublift-gui"
-version = "0.2.4"
+version = "0.3.0"
 dependencies = [
  "ed25519-dalek",
  "eframe",
