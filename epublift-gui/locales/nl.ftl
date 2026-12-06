@@ -270,6 +270,13 @@ shown = { $shown } van { $total } getoond
 reveal-finder = Toon in Finder
 reveal-folder = Toon in map
 revalidate = Opnieuw valideren
+move-to-trash = Verplaats naar prullenmand
+move-to-bin = Verplaatsen naar Prullenbak
+trashed = { $file } naar de prullenmand verplaatst
+binned = { $file } naar de Prullenbak verplaatst
+undo = Ongedaan maken
+trash-failed = Niet verplaatst: { $reason }
+put-back-failed = Niet teruggezet: { $reason }
 open-in-metadata = Openen in Metadata
 
 ## Validation profile

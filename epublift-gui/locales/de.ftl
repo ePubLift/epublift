@@ -269,6 +269,13 @@ shown = { $shown } von { $total } angezeigt
 reveal-finder = Im Finder zeigen
 reveal-folder = Im Ordner zeigen
 revalidate = Erneut prüfen
+move-to-trash = In den Papierkorb legen
+move-to-bin = In den Papierkorb verschieben
+trashed = { $file } in den Papierkorb gelegt
+binned = { $file } in den Papierkorb verschoben
+undo = Rückgängig
+trash-failed = Nicht verschoben: { $reason }
+put-back-failed = Nicht zurückgelegt: { $reason }
 open-in-metadata = In Metadaten öffnen
 
 ## Validation profile

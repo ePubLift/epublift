@@ -200,8 +200,15 @@ the system.
   Repair" hands the saved book on. On the test shelf: 203 to Metadata, 111 to
   Repair, 248 valid.
 - A row's context menu shows the book in Finder (a folder elsewhere),
-  validates it again in the background, opens its report in Validate or opens
-  it in another mode.
+  validates it again in the background, opens its report in Validate, opens
+  it in another mode or moves it to the Trash (also ⌘⌫ on macOS, Delete
+  elsewhere, not while the search has the keyboard). `src/trash.rs`: macOS
+  asks NSFileManager (objc2-foundation; it returns where the book went, and
+  Undo renames it back; Finder's AppleScript would need the Automation
+  permission), Windows and Linux the `trash` crate (Undo = its
+  `restore_all`). Undo never writes over a file in the book's place; it
+  brings back the book's record, so Done survives. The detail panel names
+  the book's file relative to the library folder.
 - Findings are shown by kind (same id and rule: over 562 books a median of 8
   findings is 1 kind, the most is 7), three in the Library's detail panel;
   "All findings" or a double-click opens the book in Validate.

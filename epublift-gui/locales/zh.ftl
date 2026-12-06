@@ -252,6 +252,13 @@ shown = 显示 { $shown } / { $total }
 reveal-finder = 在访达中显示
 reveal-folder = 在文件夹中显示
 revalidate = 重新校验
+move-to-trash = 移到废纸篓
+move-to-bin = 移到回收站
+trashed = 已将 { $file } 移到废纸篓
+binned = 已将 { $file } 移到回收站
+undo = 撤销
+trash-failed = 未移动：{ $reason }
+put-back-failed = 未恢复：{ $reason }
 open-in-metadata = 在元数据中打开
 
 ## Validation profile

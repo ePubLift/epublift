@@ -46,6 +46,8 @@ macOS, `sha256sum -c` on Linux) and a
   new file beside the book (or into the folder set in **Settings › Output**).
   Metadata, Repair and Optimize each have a **Settings** choice to write over
   the original instead; it is off until you turn it on.
+- The app deletes a book only when you ask, and then into the system's Trash
+  (Recycle Bin on Windows), from where **Undo** or the system puts it back.
 - Repair, Optimize, eReader and Archive show the result first and write it only
   when you press **Save**. Metadata and Optimize refuse a result with more
   errors than the book.
@@ -58,7 +60,7 @@ optimize it.
 
 | Mode | What it does | What it writes |
 |---|---|---|
-| **Library** | Your folder of books, checked against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator) on all cores but two. Remembers the folder and checks only what changed, by itself, when the app opens or comes back to the front; **Check all** checks every book again. Each book shows its author, language, next step (Metadata, then Repair) and what the app has done to it (**Done**: repaired, optimized, edited, Kobo copy). The counters (ready, needs metadata, needs repair) filter the table. The books stay where they are. | nothing |
+| **Library** | Your folder of books, checked against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator) on all cores but two. Remembers the folder and checks only what changed, by itself, when the app opens or comes back to the front; **Check all** checks every book again. Each book shows its author, language, next step (Metadata, then Repair) and what the app has done to it (**Done**: repaired, optimized, edited, Kobo copy). The counters (ready, needs metadata, needs repair) filter the table. The detail below the table names the selected book's file, which tells two copies apart. **Move to Trash** (a row's menu, or ⌘⌫ on macOS and Delete elsewhere) moves a book to the system's Trash; the status line offers **Undo** for a minute, and the next book is selected. Otherwise the books stay where they are. | nothing |
 | **Validate** | Checks one book on its own and keeps nothing: drop it or **Open book…**; a new book replaces it. Shows its EPUB version, errors, warnings and missing metadata, and its full report, which saves as JSON or text. **Copy to library** copies the book into the Library's folder (the original stays where it is). Several files or a folder dropped here: **Open in Library** or **Check the first**. | a copy in the library folder (when asked); reports when you save one |
 | **Metadata** | Shows and edits title, subtitle (EPUB 3), authors, translators, editors, illustrators, series, language, date, ISBN, identifier, publisher, subjects, description and cover. Emptying a field (its **×**, or deleting the text) takes it out of the book; the line beside **Save** names what will go (title and language must stay). **‹ ›** step through the books as the Library's table shows them. **Fill gaps** looks up missing fields by the book's ISBN on Open Library (Google Books follows once it is tested here). | `<name>_meta.epub` |
 | **Repair** | Lists what the [epubsana](https://github.com/veripublica/epubsana) repairer can fix, then fixes it. Says when nothing is left to fix. | `<name>_repaired.epub` |

@@ -269,6 +269,13 @@ shown = { $shown } de { $total } visíveis
 reveal-finder = Mostrar no Finder
 reveal-folder = Mostrar na pasta
 revalidate = Validar de novo
+move-to-trash = Mover para o Lixo
+move-to-bin = Mover para a Lixeira
+trashed = { $file } movido para o Lixo
+binned = { $file } movido para a Lixeira
+undo = Desfazer
+trash-failed = Não movido: { $reason }
+put-back-failed = Não restaurado: { $reason }
 open-in-metadata = Abrir em Metadados
 
 ## Validation profile

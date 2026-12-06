@@ -10,6 +10,14 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop app)
+- **Move to Trash** in the Library: a row's menu, or ⌘⌫ on macOS and Delete on
+  Windows and Linux. The book goes to the system's Trash (Recycle Bin), never
+  deleted for good; the status line offers **Undo** for a minute, and the next
+  book is selected, so extra copies go one key at a time.
+- The Library's detail names the selected book's file, which tells two copies
+  of a book apart.
+
 ### Added (web service)
 - The same icon as the desktop app, as the page's favicon and home-screen icon.
 

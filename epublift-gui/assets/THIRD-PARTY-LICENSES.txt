@@ -6,7 +6,7 @@ version 3 or later. It is built with the components below, each under its
 own license. This file lists them, then gives each license text once, with
 the components it applies to.
 
-Components (473):
+Components (476):
 
 accesskit 0.25.2  —  MIT OR Apache-2.0
 accesskit_atspi_common 0.21.1  —  MIT OR Apache-2.0
@@ -209,6 +209,8 @@ intl_pluralrules 7.0.2  —  Apache-2.0/MIT
 is_terminal_polyfill 1.70.2  —  MIT OR Apache-2.0
 itertools 0.15.0  —  MIT OR Apache-2.0
 itoa 1.0.19  —  MIT OR Apache-2.0
+jiff 1.1.0  —  Unlicense OR MIT
+jiff-core 1.1.0  —  Unlicense OR MIT
 jxl-encoder 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
 jxl-encoder-simd 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
 kepubverto 0.7.1  —  AGPL-3.0-only
@@ -375,6 +377,7 @@ toml_parser 1.1.7+spec-1.1.0  —  MIT OR Apache-2.0
 toml_writer 1.2.0+spec-1.1.0  —  MIT OR Apache-2.0
 tracing 0.1.44  —  MIT
 tracing-core 0.1.36  —  MIT
+trash 5.4.0  —  MIT
 tree_magic_mini 3.2.2  —  MIT
 twox-hash 2.1.5  —  MIT
 type-map 0.5.1  —  MIT/Apache-2.0
@@ -1500,7 +1503,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: aho-corasick 1.1.5 (COPYING), byteorder 1.5.1 (COPYING), memchr 2.8.3 (COPYING), same-file 1.0.6 (COPYING), walkdir 2.5.0 (COPYING), winapi-util 0.1.11 (COPYING)
+Applies to: aho-corasick 1.1.5 (COPYING), byteorder 1.5.1 (COPYING), jiff 1.1.0 (COPYING), jiff-core 1.1.0 (COPYING), memchr 2.8.3 (COPYING), same-file 1.0.6 (COPYING), walkdir 2.5.0 (COPYING), winapi-util 0.1.11 (COPYING)
 ----------------------------------------------------------------------------
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -1508,7 +1511,7 @@ This project is dual-licensed under the Unlicense and MIT licenses.
 You may use this code under the terms of either license.
 
 ----------------------------------------------------------------------------
-Applies to: aho-corasick 1.1.5 (LICENSE-MIT), byteorder 1.5.1 (LICENSE-MIT), byteorder-lite 0.1.0 (LICENSE-MIT), memchr 2.8.3 (LICENSE-MIT), walkdir 2.5.0 (LICENSE-MIT)
+Applies to: aho-corasick 1.1.5 (LICENSE-MIT), byteorder 1.5.1 (LICENSE-MIT), byteorder-lite 0.1.0 (LICENSE-MIT), jiff 1.1.0 (LICENSE-MIT), jiff-core 1.1.0 (LICENSE-MIT), memchr 2.8.3 (LICENSE-MIT), walkdir 2.5.0 (LICENSE-MIT)
 ----------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -1534,7 +1537,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: aho-corasick 1.1.5 (UNLICENSE), byteorder 1.5.1 (UNLICENSE), byteorder-lite 0.1.0 (UNLICENSE), memchr 2.8.3 (UNLICENSE), same-file 1.0.6 (UNLICENSE), walkdir 2.5.0 (UNLICENSE), winapi-util 0.1.11 (UNLICENSE)
+Applies to: aho-corasick 1.1.5 (UNLICENSE), byteorder 1.5.1 (UNLICENSE), byteorder-lite 0.1.0 (UNLICENSE), jiff 1.1.0 (UNLICENSE), jiff-core 1.1.0 (UNLICENSE), memchr 2.8.3 (UNLICENSE), same-file 1.0.6 (UNLICENSE), walkdir 2.5.0 (UNLICENSE), winapi-util 0.1.11 (UNLICENSE)
 ----------------------------------------------------------------------------
 
 This is free and unencumbered software released into the public domain.
@@ -17120,6 +17123,27 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------------
+Applies to: trash 5.4.0 (LICENSE.txt)
+----------------------------------------------------------------------------
+
+Copyright 2019 Artúr Barnabás Kovács
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
 Applies to: tree_magic_mini 3.2.2 (LICENSE)

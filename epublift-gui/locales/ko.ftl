@@ -252,6 +252,13 @@ shown = { $total }권 중 { $shown }권 표시
 reveal-finder = Finder에서 보기
 reveal-folder = 폴더에서 보기
 revalidate = 다시 검사
+move-to-trash = 휴지통으로 이동
+move-to-bin = 휴지통으로 이동
+trashed = { $file } 항목을 휴지통으로 이동했습니다
+binned = { $file } 항목을 휴지통으로 이동했습니다
+undo = 실행 취소
+trash-failed = 이동하지 못했습니다: { $reason }
+put-back-failed = 되돌리지 못했습니다: { $reason }
 open-in-metadata = 메타데이터에서 열기
 
 ## Validation profile

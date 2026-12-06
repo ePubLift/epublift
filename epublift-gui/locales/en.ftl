@@ -271,6 +271,13 @@ shown = { $shown } of { $total } shown
 reveal-finder = Show in Finder
 reveal-folder = Show in folder
 revalidate = Validate again
+move-to-trash = Move to Trash
+move-to-bin = Move to Recycle Bin
+trashed = { $file } moved to the Trash
+binned = { $file } moved to the Recycle Bin
+undo = Undo
+trash-failed = Not moved: { $reason }
+put-back-failed = Not put back: { $reason }
 open-in-metadata = Open in Metadata
 
 ## Validation profile

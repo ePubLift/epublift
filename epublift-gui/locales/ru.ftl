@@ -276,6 +276,13 @@ shown = Показано { $shown } из { $total }
 reveal-finder = Показать в Finder
 reveal-folder = Показать в папке
 revalidate = Проверить снова
+move-to-trash = Переместить в Корзину
+move-to-bin = Переместить в Корзину
+trashed = Перемещено в Корзину: { $file }
+binned = Перемещено в Корзину: { $file }
+undo = Отменить
+trash-failed = Не перемещено: { $reason }
+put-back-failed = Не восстановлено: { $reason }
 open-in-metadata = Открыть в «Метаданные»
 
 ## Validation profile

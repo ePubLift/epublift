@@ -252,6 +252,13 @@ shown = { $total } 冊中 { $shown } 冊を表示
 reveal-finder = Finder で表示
 reveal-folder = フォルダで表示
 revalidate = もう一度検証
+move-to-trash = ゴミ箱に入れる
+move-to-bin = ごみ箱に移動
+trashed = { $file } をゴミ箱に入れました
+binned = { $file } をごみ箱に移動しました
+undo = 取り消す
+trash-failed = 移動できませんでした: { $reason }
+put-back-failed = 戻せませんでした: { $reason }
 open-in-metadata = メタデータで開く
 
 ## Validation profile

@@ -21,6 +21,7 @@ mod optimize;
 mod prefs;
 mod repair;
 mod temp;
+mod trash;
 mod update;
 mod update_ui;
 
@@ -32,7 +33,7 @@ use prefs::Prefs;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const NAV_W: f32 = 200.0;
 const TITLE_H: f32 = 44.0;
@@ -247,6 +248,20 @@ enum RowAct {
     Optimize,
     EReader,
     Archive,
+    Trash,
+}
+
+/// What the last Move to Trash did, on the Library's status line.
+enum BinNote {
+    /// In the Trash; Undo puts it back with its record (what was done to it).
+    Moved {
+        t: trash::Trashed,
+        record: Option<Box<BookResult>>,
+        title: String,
+        at: Instant,
+    },
+    /// Not moved, or not put back (the message's key, the system's reason).
+    Failed(&'static str, String, Instant),
 }
 
 struct Validate {
@@ -318,6 +333,9 @@ struct App {
     /// The last save's outcome: (lamp, message).
     meta_msg: Option<(Lamp, String)>,
     pending_report: Option<usize>,
+    /// SPIKE_TRASH=<i>: move the library's book i to the Trash once it is
+    /// checked (measurement; use it on a copy).
+    pending_trash: Option<usize>,
     /// The window had focus last frame: coming back rescans the library.
     was_focused: bool,
     /// The book Repair will work on (from Validate, or Metadata's last save).
@@ -364,6 +382,7 @@ struct App {
     one: OneState,
     one_input: Option<PathBuf>,
     one_pick: Option<PathBuf>,
+    bin: Option<BinNote>,
     /// SPIKE_REPAIR_APPLY=1: apply the ticked fixes once they are listed
     /// (measurement).
     rep_auto_apply: bool,
@@ -469,6 +488,7 @@ impl App {
             new_cover: None,
             meta_msg: None,
             pending_report: None,
+            pending_trash: None,
             was_focused: true,
             repair_input: None,
             rep: RepState::default(),
@@ -477,6 +497,7 @@ impl App {
             one: OneState::default(),
             one_input: None,
             one_pick: None,
+            bin: None,
             about: None,
             rep_pick: None,
             opt: OptState::default(),
@@ -558,6 +579,9 @@ impl App {
         }
         // SPIKE_REPORT=<i>: open the Library's book i in Validate once the
         // Library is checked; SPIKE_OPEN_ALL=1 opens every kind in its report.
+        app.pending_trash = std::env::var("SPIKE_TRASH")
+            .ok()
+            .and_then(|v| v.parse().ok());
         app.pending_report = std::env::var("SPIKE_REPORT")
             .ok()
             .and_then(|v| v.parse().ok());
@@ -707,6 +731,87 @@ impl App {
             } else {
                 self.run_tasks(all, true, plan.removed, ctx);
             }
+        }
+    }
+
+    /// The library's results as they are, `skip` left out: the memory a
+    /// rescan starts from.
+    fn memory(&self, skip: Option<&std::path::Path>) -> Vec<BookResult> {
+        self.v
+            .shared
+            .lock()
+            .unwrap()
+            .results
+            .iter()
+            .flatten()
+            .filter(|r| Some(r.path.as_path()) != skip)
+            .cloned()
+            .collect()
+    }
+
+    /// Move the Library's book `i` to the Trash; the row below it (or above,
+    /// at the end) is selected next, so duplicates go one key at a time.
+    fn trash_book(&mut self, i: usize, ctx: &egui::Context) {
+        let (Some(path), Some(dir)) = (self.v.paths.get(i).cloned(), self.v.folder.clone()) else {
+            return;
+        };
+        let record = self
+            .v
+            .shared
+            .lock()
+            .unwrap()
+            .results
+            .get(i)
+            .cloned()
+            .flatten();
+        let title = record
+            .as_ref()
+            .map(|r| r.title.clone())
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| {
+                path.file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            });
+        match trash::to_trash(&path) {
+            Ok(t) => {
+                let pos = self.v.order.iter().position(|&x| x == i);
+                let next = pos.and_then(|k| {
+                    self.v
+                        .order
+                        .get(k + 1)
+                        .or_else(|| k.checked_sub(1).and_then(|k| self.v.order.get(k)))
+                });
+                self.v.selected = next.copied();
+                let memory = self.memory(Some(&path));
+                self.open_library(dir, ctx, Some(memory));
+                self.bin = Some(BinNote::Moved {
+                    t,
+                    record: record.map(Box::new),
+                    title,
+                    at: Instant::now(),
+                });
+            }
+            Err(e) => self.bin = Some(BinNote::Failed("trash-failed", e, Instant::now())),
+        }
+    }
+
+    /// Undo the last Move to Trash: the book comes back with its record.
+    fn undo_trash(&mut self, ctx: &egui::Context) {
+        let Some(BinNote::Moved { t, record, .. }) = self.bin.take() else {
+            return;
+        };
+        let Some(dir) = self.v.folder.clone() else {
+            return;
+        };
+        match trash::put_back(&t) {
+            Ok(()) => {
+                let mut memory = self.memory(None);
+                memory.extend(record.map(|r| *r));
+                self.open_library(dir, ctx, Some(memory));
+                self.v.selected = self.v.paths.iter().position(|p| *p == t.original);
+            }
+            Err(e) => self.bin = Some(BinNote::Failed("put-back-failed", e, Instant::now())),
         }
     }
 
@@ -1387,6 +1492,13 @@ impl eframe::App for App {
                 self.go_to(Mode::Validate, i);
             }
         }
+        if let Some(i) = self.pending_trash
+            && self.v.shared.lock().unwrap().finished_at.is_some()
+            && !self.v.order.is_empty()
+        {
+            self.pending_trash = None;
+            self.trash_book(i, &ctx);
+        }
         if std::env::var_os("SPIKE_OPEN_ALL").is_some() && self.one.result.is_some() {
             self.one.open = (0..16).collect();
         }
@@ -2026,6 +2138,50 @@ impl App {
             }
             right = lrr.left() - 12.0;
         }
+        // The last Move to Trash, for a minute: what went, and Undo.
+        if self.bin.as_ref().is_some_and(|b| match b {
+            BinNote::Moved { at, .. } | BinNote::Failed(_, _, at) => at.elapsed() > BIN_NOTE,
+        }) {
+            self.bin = None;
+        }
+        let mut undo = false;
+        let ptext = match &self.bin {
+            Some(BinNote::Moved { title, .. }) => {
+                let uw = key_w(ui, cx, &cx.t("undo"), 12.0, false);
+                let ur = Rect::from_min_size(pos2(right - uw, py), vec2(uw, 30.0));
+                if key(
+                    ui,
+                    cx,
+                    ur,
+                    "undo",
+                    &cx.t("undo"),
+                    KeyKind::Plain,
+                    false,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    undo = true;
+                }
+                right = ur.left() - 12.0;
+                ctx.request_repaint_after(BIN_NOTE);
+                cx.ta(
+                    if cfg!(windows) { "binned" } else { "trashed" },
+                    &[("file", Arg::S(title))],
+                )
+            }
+            Some(BinNote::Failed(k, e, _)) => {
+                ctx.request_repaint_after(BIN_NOTE);
+                cx.ta(k, &[("reason", Arg::S(e))])
+            }
+            None => ptext,
+        };
+        // The table changes under this frame: it is drawn again next frame.
+        if undo {
+            self.undo_trash(&ctx);
+            return;
+        }
         let ptw = draw::text_width(ui, &ptext, cx.f(11.0, Weight::Regular));
         let bar = Rect::from_min_size(
             pos2(sr.right() + 16.0, py + 12.0),
@@ -2059,7 +2215,7 @@ impl App {
         }
 
         // Table.
-        let detail_h = 118.0;
+        let detail_h = 136.0;
         let dr = Rect::from_min_max(pos2(main.left(), main.bottom() - detail_h), main.max);
         let tr = Rect::from_min_max(
             pos2(main.left(), py + 30.0 + 16.0),
@@ -2227,6 +2383,8 @@ impl App {
                                 item(ui, cx.t("open-in-optimize"), RowAct::Optimize);
                                 item(ui, cx.t("open-in-ereader"), RowAct::EReader);
                                 item(ui, cx.t("open-in-archive"), RowAct::Archive);
+                                ui.separator();
+                                item(ui, cx.t(trash_label()), RowAct::Trash);
                             });
                             let painter = ui.painter();
                             painter.hline(
@@ -2397,7 +2555,25 @@ impl App {
                     self.go_to(Mode::Archive, i);
                     return;
                 }
+                RowAct::Trash => {
+                    self.trash_book(i, &ctx);
+                    return;
+                }
             }
+        }
+        // The selected book to the Trash: ⌘⌫ on macOS, Delete elsewhere (not
+        // while the search is being typed in).
+        let del = !ui.ctx().egui_wants_keyboard_input()
+            && ui.ctx().input_mut(|inp| {
+                if cfg!(target_os = "macos") {
+                    inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Backspace)
+                } else {
+                    inp.consume_key(egui::Modifiers::NONE, egui::Key::Delete)
+                }
+            });
+        if del && let Some(i) = self.v.selected {
+            self.trash_book(i, &ctx);
+            return;
         }
 
         // Detail: one line per kind of problem, the full report one key away.
@@ -2474,9 +2650,35 @@ impl App {
                         (ar.left() - 16.0 - head.right() - 6.0).max(1.0),
                     );
                 }
+                // Its file, inside the library folder: what tells two copies
+                // of a book apart (shortened at the front, where they agree).
+                let rel = self
+                    .v
+                    .folder
+                    .as_ref()
+                    .and_then(|f| b.path.strip_prefix(f).ok())
+                    .unwrap_or(&b.path)
+                    .display()
+                    .to_string();
+                let ff = cx.f(11.0, Weight::Regular);
+                let room = ar.left() - 16.0 - dr.left() - 14.0;
+                let mut shown = rel.clone();
+                let mut cut = 0;
+                while draw::text_width(ui, &shown, ff.clone()) > room && cut < rel.len() {
+                    cut = rel.ceil_char_boundary(cut + 1);
+                    shown = format!("…{}", &rel[cut..]);
+                }
+                let fy = dr.top() + 42.0;
+                painter.text(
+                    pos2(dr.left() + 14.0, fy),
+                    Align2::LEFT_CENTER,
+                    shown,
+                    ff,
+                    c(p.muted),
+                );
                 let groups = engine::group_book(b);
                 for (k, g) in groups.iter().take(3).enumerate() {
-                    let yy = dr.top() + 44.0 + k as f32 * 18.0;
+                    let yy = dr.top() + 62.0 + k as f32 * 18.0;
                     group_line(
                         &painter,
                         cx,
@@ -2489,7 +2691,7 @@ impl App {
                 }
                 if groups.len() > 3 {
                     painter.text(
-                        pos2(dr.left() + 14.0, dr.top() + 44.0 + 3.0 * 18.0),
+                        pos2(dr.left() + 14.0, dr.top() + 62.0 + 3.0 * 18.0),
                         Align2::LEFT_CENTER,
                         cx.ta("more-kinds", &[("n", Arg::N(groups.len() as i64 - 3))]),
                         cx.f(11.0, Weight::Regular),
@@ -2498,7 +2700,7 @@ impl App {
                 }
                 if b.findings.is_empty() {
                     painter.text(
-                        pos2(dr.left() + 14.0, dr.top() + 50.0),
+                        pos2(dr.left() + 14.0, dr.top() + 68.0),
                         Align2::LEFT_CENTER,
                         cx.t("detail-none"),
                         cx.f(12.0, Weight::Regular),
@@ -8128,6 +8330,17 @@ fn app_icon() -> egui::IconData {
 }
 
 /// "Show in Finder" on macOS, "Show in folder" elsewhere.
+/// How long the Library's status line tells of the last Move to Trash.
+const BIN_NOTE: Duration = Duration::from_secs(60);
+
+fn trash_label() -> &'static str {
+    if cfg!(windows) {
+        "move-to-bin"
+    } else {
+        "move-to-trash"
+    }
+}
+
 fn reveal_label() -> &'static str {
     if cfg!(target_os = "macos") {
         "reveal-finder"

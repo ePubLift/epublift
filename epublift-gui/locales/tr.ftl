@@ -256,6 +256,13 @@ shown = { $total } kitaptan { $shown } tanesi gösteriliyor
 reveal-finder = Finder'da göster
 reveal-folder = Klasörde göster
 revalidate = Yeniden doğrula
+move-to-trash = Çöp Sepeti'ne taşı
+move-to-bin = Geri Dönüşüm Kutusu'na taşı
+trashed = { $file } Çöp Sepeti'ne taşındı
+binned = { $file } Geri Dönüşüm Kutusu'na taşındı
+undo = Geri al
+trash-failed = Taşınmadı: { $reason }
+put-back-failed = Geri konmadı: { $reason }
 open-in-metadata = Üst veri'de aç
 
 ## Validation profile
