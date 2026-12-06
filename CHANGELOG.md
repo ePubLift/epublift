@@ -10,6 +10,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop app)
+- **An icon.** The app had none: macOS showed a blank app in the Dock,
+  Applications and the disk image. Now a grey and an orange bookmark ribbon over
+  the app's LCD page, the orange one higher. It is also the window's icon on
+  Windows and Linux.
+
+### Added (web service)
+- The same icon as the page's favicon and home-screen icon.
+
 ## [gui-v0.2.4] - 2026-12-06
 
 On macOS the app now updates itself: Update and restart puts the new version in

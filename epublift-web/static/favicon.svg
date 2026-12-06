@@ -1,0 +1,30 @@
+<!-- ePubLift icon (2026-12-06): a grey and an orange bookmark ribbon over the app's LCD page; the orange one hangs higher, the book after the upgrade. Master for every size: assets/README.md. -->
+<svg width="1024" height="1024" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="ePubLift logo">
+  <defs>
+    <linearGradient id="p2-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#36373B"/>
+      <stop offset="1" stop-color="#26272A"/>
+    </linearGradient>
+    <linearGradient id="p2-glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D3D8CF"/>
+      <stop offset="1" stop-color="#C2C8BE"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#p2-body)"/>
+  <rect x="180" y="250" width="664" height="540" rx="46" fill="#17181A"/>
+  <rect x="196" y="266" width="632" height="508" rx="32" fill="url(#p2-glass)"/>
+  <rect x="248" y="346" width="200" height="32" rx="16" fill="#22261E"/>
+  <rect x="248" y="420" width="200" height="32" rx="16" fill="#22261E"/>
+  <rect x="248" y="494" width="200" height="32" rx="16" fill="#22261E"/>
+  <rect x="248" y="568" width="200" height="32" rx="16" fill="#22261E"/>
+  <rect x="248" y="642" width="140" height="32" rx="16" fill="#22261E"/>
+  <g clip-path="url(#tile)">
+    <polygon points="498,266 628,266 628,862 563,800 498,862" fill="#000000" opacity="0.28"/>
+    <polygon points="486,100 616,100 616,850 551,788 486,850" fill="#8C8F94"/>
+    <rect x="486" y="100" width="130" height="40" fill="#6E7176"/>
+    <polygon points="670,266 800,266 800,676 735,614 670,676" fill="#000000" opacity="0.28"/>
+    <polygon points="658,100 788,100 788,664 723,602 658,664" fill="#E85E22"/>
+    <rect x="658" y="100" width="130" height="40" fill="#BF4D19"/>
+  </g>
+</svg>

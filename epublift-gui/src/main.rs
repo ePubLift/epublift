@@ -7576,6 +7576,23 @@ impl App {
     }
 }
 
+/// The window's icon (the taskbar on Windows and Linux; macOS takes the
+/// bundle's AppIcon.icns). Drawn from assets/logo.svg; see assets/README.md.
+fn app_icon() -> egui::IconData {
+    let img = image::load_from_memory_with_format(
+        include_bytes!("../assets/icon-256.png"),
+        image::ImageFormat::Png,
+    )
+    .expect("the built-in icon is a PNG")
+    .into_rgba8();
+    let (width, height) = img.dimensions();
+    egui::IconData {
+        rgba: img.into_raw(),
+        width,
+        height,
+    }
+}
+
 /// "Show in Finder" on macOS, "Show in folder" elsewhere.
 fn reveal_label() -> &'static str {
     if cfg!(target_os = "macos") {
@@ -8103,7 +8120,8 @@ fn main() -> eframe::Result {
             .with_min_inner_size([980.0, 640.0])
             .with_fullsize_content_view(true)
             .with_titlebar_shown(false)
-            .with_title_shown(false),
+            .with_title_shown(false)
+            .with_icon(app_icon()),
         centered: true,
         // The window's last size and place, kept beside settings.toml.
         persist_window: true,

@@ -250,6 +250,10 @@ async fn main() {
         .route("/", get(index))
         .route("/app.js", get(app_js))
         .route("/i18n.js", get(i18n_js))
+        .route("/favicon.svg", get(favicon_svg))
+        .route("/favicon.ico", get(favicon_png))
+        .route("/favicon-32.png", get(favicon_png))
+        .route("/apple-touch-icon.png", get(apple_touch_icon))
         .route("/vendor/epubveri.js", get(epubveri_js))
         .route("/vendor/epubveri_bg.js", get(epubveri_bg_js))
         .route("/vendor/epubveri_bg.wasm", get(epubveri_wasm))
@@ -478,6 +482,37 @@ async fn i18n_js() -> impl IntoResponse {
             header::HeaderValue::from_static("text/javascript; charset=utf-8"),
         )],
         include_str!("../static/i18n.js"),
+    )
+}
+
+/// The icon (drawn from assets/logo.svg, see assets/README.md), cached for a
+/// day: it changes with a release at most.
+fn icon(kind: &'static str, body: &'static [u8]) -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, header::HeaderValue::from_static(kind)),
+            (
+                header::CACHE_CONTROL,
+                header::HeaderValue::from_static("public, max-age=86400"),
+            ),
+        ],
+        body,
+    )
+}
+
+async fn favicon_svg() -> impl IntoResponse {
+    icon("image/svg+xml", include_bytes!("../static/favicon.svg"))
+}
+
+/// `/favicon.ico` too: browsers that ask for it read a PNG.
+async fn favicon_png() -> impl IntoResponse {
+    icon("image/png", include_bytes!("../static/favicon-32.png"))
+}
+
+async fn apple_touch_icon() -> impl IntoResponse {
+    icon(
+        "image/png",
+        include_bytes!("../static/apple-touch-icon.png"),
     )
 }
 

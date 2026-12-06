@@ -98,7 +98,8 @@ jobs:
             cargo build --release --locked -p epublift-gui --target "$t"
           done
           app=ePubLift.app
-          mkdir -p "$app/Contents/MacOS"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp epublift-gui/assets/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
           lipo -create -output "$app/Contents/MacOS/epublift-gui" \
             target/aarch64-apple-darwin/release/epublift-gui \
             target/x86_64-apple-darwin/release/epublift-gui
@@ -112,6 +113,7 @@ jobs:
             <key>CFBundleDisplayName</key><string>ePubLift</string>
             <key>CFBundleIdentifier</key><string>com.github.epublift.desktop</string>
             <key>CFBundleExecutable</key><string>epublift-gui</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleShortVersionString</key><string>$v</string>
             <key>CFBundleVersion</key><string>$v</string>
