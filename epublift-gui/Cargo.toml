@@ -1,6 +1,6 @@
 [package]
 name = "epublift-gui"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 rust-version = "1.97"
 description = "ePubLift desktop app (egui) over the epublift engine"

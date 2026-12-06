@@ -10,6 +10,11 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [gui-v0.2.4] - 2026-12-06
+
+On macOS the app now updates itself: Update and restart puts the new version in
+place and starts it again. A disk image to install from.
+
 ### Added (desktop app)
 - **macOS: Update and restart.** The update downloads the new version, checks
   its signature against the key built into the app, puts it in place of the
@@ -19,6 +24,9 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   before, and the notice says why. Windows and Linux still download.
 - **macOS: a disk image** (`ePubLift-<version>-macos.dmg`) to install from: drag
   the app onto Applications. The zip stays, for the update.
+
+This version still arrives the old way (Download, then replace the app); the
+updates after it install themselves.
 
 ## [gui-v0.2.3] - 2026-12-06
 
