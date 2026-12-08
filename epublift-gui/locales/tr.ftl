@@ -410,3 +410,39 @@ eng-epubveri = Doğrulayıcı: kitabı EPUB belirtimine göre denetler
 eng-epubsana = Onarıcı: düzeltmeleri önerir, seçtiklerinizi uygular
 eng-imagoverto = Görseller: dönüştürür, orijinal daha iyiyse onu korur
 eng-kepubverto = Kobo: e-okuyucu kopyasını hazırlar (.kepub.epub)
+
+## Repair all and Organize by author
+lib-cancel = İptal
+ok = Tamam
+bat-key = { $n ->
+    [one] Bu kitabı onar
+   *[other] Bu { $n } kitabı onar
+}
+bat-ask = { $n } kitap yerinde onarılsın mı? Orijinaller { $folder } klasörüne gider
+bat-go = Güvenli düzeltmeler
+bat-go-all = Tüm düzeltmeler
+bat-running = Onarılıyor: { $done } / { $total }…
+bat-repaired = { $n } kitap onarıldı
+bat-left = { $n } kitapta hâlâ hata var
+bat-untouched = { $n } kitap Onar’da karar bekliyor
+bat-unchanged = { $n } kitapta düzeltilecek bir şey yoktu
+bat-failed = { $n } kitap onarılamadı: { $reason }
+bat-stopped = durduruldu
+bat-show = Orijinalleri göster
+bat-undone = { $n } orijinal geri kondu
+organize = Yazara göre düzenle
+org-reading = Yazarlar okunuyor: { $done } / { $total }
+org-plan = { $n } kitap, { $folders } yazar klasörüne
+org-in-place = { $n } kitap zaten yerinde
+org-no-author = yazarı olmayan { $n } kitap yerinde kalır
+org-nothing = Her kitap yazarının klasöründe
+org-go = { $n } kitabı taşı
+org-moving = Kitaplar taşınıyor…
+org-moved = { $n } kitap taşındı
+org-failed = { $n } kitap taşınamadı: { $reason }
+org-undone = { $n } kitap geri taşındı
+org-style-name = Ad Soyad
+org-style-sort = Soyad, Ad
+col-folder = Klasör
+col-file = Dosya
+col-now-in = Şu an

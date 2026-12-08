@@ -10,6 +10,20 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop app)
+- **Repair all** in the Library: with Needs repair chosen, repair the books
+  shown in place, with the safe fixes or with every fix. Each original is
+  kept in the hidden `.epublift-backup` folder of the library; **Undo** puts
+  them all back.
+- **Organize by author** in the Library: every book into a folder named
+  after its first author ("Jane Austen" or "Austen, Jane"), shown first and
+  then moved, with **Undo**. Spellings of one author share a folder; a
+  KOReader `.sdr` folder moves with its book; books without an author stay.
+
+### Changed (desktop app)
+- The Library no longer looks into hidden folders (`.Trashes`, `.kobo`, the
+  backup folder).
+
 ### Added (web service)
 - The same icon as the desktop app, as the page's favicon and home-screen icon.
 

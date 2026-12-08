@@ -423,3 +423,75 @@ eng-epubveri = Validador: verifica o livro segundo a especificação EPUB
 eng-epubsana = Reparador: propõe correções e aplica as que escolher
 eng-imagoverto = Imagens: converte-as e mantém o original quando é melhor
 eng-kepubverto = Kobo: prepara a cópia para o leitor (.kepub.epub)
+
+## Repair all and Organize by author
+lib-cancel = Cancelar
+ok = OK
+bat-key = { $n ->
+    [one] Reparar este livro
+   *[other] Reparar estes { $n } livros
+}
+bat-ask = { $n ->
+    [one] Reparar 1 livro no próprio ficheiro? O original vai para { $folder }
+   *[other] Reparar { $n } livros no próprio ficheiro? Os originais vão para { $folder }
+}
+bat-go = Correções seguras
+bat-go-all = Todas as correções
+bat-running = A reparar { $done } de { $total }…
+bat-repaired = { $n ->
+    [one] 1 livro reparado
+   *[other] { $n } livros reparados
+}
+bat-left = { $n ->
+    [one] 1 ainda tem erros
+   *[other] { $n } ainda têm erros
+}
+bat-untouched = { $n ->
+    [one] 1 precisa de uma decisão em Reparar
+   *[other] { $n } precisam de uma decisão em Reparar
+}
+bat-unchanged = { $n ->
+    [one] 1 sem nada a corrigir
+   *[other] { $n } sem nada a corrigir
+}
+bat-failed = { $n } falharam: { $reason }
+bat-stopped = parado
+bat-show = Mostrar originais
+bat-undone = { $n ->
+    [one] 1 original reposto
+   *[other] { $n } originais repostos
+}
+organize = Organizar por autor
+org-reading = A ler autores: { $done } de { $total }
+org-plan = { $n ->
+    [one] 1 livro
+   *[other] { $n } livros
+} em { $folders ->
+    [one] 1 pasta de autor
+   *[other] { $folders } pastas de autor
+}
+org-in-place = { $n } já no sítio
+org-no-author = { $n ->
+    [one] 1 sem autor fica
+   *[other] { $n } sem autor ficam
+}
+org-nothing = Cada livro está na pasta do seu autor
+org-go = { $n ->
+    [one] Mover 1 livro
+   *[other] Mover { $n } livros
+}
+org-moving = A mover livros…
+org-moved = { $n ->
+    [one] 1 livro movido
+   *[other] { $n } livros movidos
+}
+org-failed = { $n } não movidos: { $reason }
+org-undone = { $n ->
+    [one] 1 livro devolvido ao lugar
+   *[other] { $n } livros devolvidos ao lugar
+}
+org-style-name = Nome Apelido
+org-style-sort = Apelido, Nome
+col-folder = Pasta
+col-file = Ficheiro
+col-now-in = Agora em

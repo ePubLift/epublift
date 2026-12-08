@@ -226,13 +226,14 @@ mod tests {
                 let mut a = FluentArgs::new();
                 for k in [
                     "n", "done", "total", "errors", "warnings", "shown", "new", "changed",
+                    "folders",
                 ] {
                     a.set(k, FluentValue::from(3));
                 }
                 for k in [
                     "secs", "ms", "mb", "version", "name", "file", "reason", "kb", "fields", "tag",
                     "d", "dd", "m", "mm", "month", "y", "isbn", "provider", "s", "f", "field",
-                    "files", "kinds", "mode",
+                    "files", "kinds", "mode", "folder",
                 ] {
                     a.set(k, FluentValue::from("1"));
                 }

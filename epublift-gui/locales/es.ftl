@@ -423,3 +423,75 @@ eng-epubveri = Validador: comprueba el libro según la especificación EPUB
 eng-epubsana = Reparador: propone correcciones y aplica las que elija
 eng-imagoverto = Imágenes: las convierte y conserva el original si es mejor
 eng-kepubverto = Kobo: prepara la copia para el lector (.kepub.epub)
+
+## Repair all and Organize by author
+lib-cancel = Cancelar
+ok = Aceptar
+bat-key = { $n ->
+    [one] Reparar este libro
+   *[other] Reparar estos { $n } libros
+}
+bat-ask = { $n ->
+    [one] ¿Reparar 1 libro en su sitio? El original va a { $folder }
+   *[other] ¿Reparar { $n } libros en su sitio? Los originales van a { $folder }
+}
+bat-go = Arreglos seguros
+bat-go-all = Todos los arreglos
+bat-running = Reparando { $done } de { $total }…
+bat-repaired = { $n ->
+    [one] 1 libro reparado
+   *[other] { $n } libros reparados
+}
+bat-left = { $n ->
+    [one] 1 aún tiene errores
+   *[other] { $n } aún tienen errores
+}
+bat-untouched = { $n ->
+    [one] 1 requiere una decisión en Reparar
+   *[other] { $n } requieren una decisión en Reparar
+}
+bat-unchanged = { $n ->
+    [one] 1 sin nada que arreglar
+   *[other] { $n } sin nada que arreglar
+}
+bat-failed = { $n } fallaron: { $reason }
+bat-stopped = detenido
+bat-show = Mostrar originales
+bat-undone = { $n ->
+    [one] 1 original restaurado
+   *[other] { $n } originales restaurados
+}
+organize = Ordenar por autor
+org-reading = Leyendo autores: { $done } de { $total }
+org-plan = { $n ->
+    [one] 1 libro
+   *[other] { $n } libros
+} en { $folders ->
+    [one] 1 carpeta de autor
+   *[other] { $folders } carpetas de autor
+}
+org-in-place = { $n } ya en su sitio
+org-no-author = { $n ->
+    [one] 1 sin autor se queda
+   *[other] { $n } sin autor se quedan
+}
+org-nothing = Cada libro está en la carpeta de su autor
+org-go = { $n ->
+    [one] Mover 1 libro
+   *[other] Mover { $n } libros
+}
+org-moving = Moviendo libros…
+org-moved = { $n ->
+    [one] 1 libro movido
+   *[other] { $n } libros movidos
+}
+org-failed = { $n } sin mover: { $reason }
+org-undone = { $n ->
+    [one] 1 libro devuelto a su sitio
+   *[other] { $n } libros devueltos a su sitio
+}
+org-style-name = Nombre Apellido
+org-style-sort = Apellido, Nombre
+col-folder = Carpeta
+col-file = Archivo
+col-now-in = Ahora en

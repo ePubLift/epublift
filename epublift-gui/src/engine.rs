@@ -89,7 +89,12 @@ pub fn scan(dir: &Path) -> Vec<PathBuf> {
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
-                stack.push(p);
+                // Hidden folders are not the library's: the originals a
+                // batch repair kept (`.epublift-backup`), a volume's
+                // `.Trashes`, a reader's own `.kobo`.
+                if !e.file_name().to_string_lossy().starts_with('.') {
+                    stack.push(p);
+                }
             } else if p
                 .extension()
                 .is_some_and(|x| x.eq_ignore_ascii_case("epub"))
@@ -2040,7 +2045,8 @@ mod tests {
     fn scan_finds_epubs_recursively_and_sorted() {
         let dir = std::env::temp_dir().join(format!("epublift-gui-scan-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
-        for f in ["b.epub", "sub/a.EPUB", "c.txt"] {
+        std::fs::create_dir_all(dir.join(".epublift-backup")).unwrap();
+        for f in ["b.epub", "sub/a.EPUB", "c.txt", ".epublift-backup/b.epub"] {
             std::fs::write(dir.join(f), b"x").unwrap();
         }
         let found = scan(&dir);

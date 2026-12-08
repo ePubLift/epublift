@@ -430,3 +430,39 @@ eng-epubveri = Валидатор: проверяет книгу по специ
 eng-epubsana = Исправитель: предлагает исправления и применяет выбранные
 eng-imagoverto = Изображения: преобразует их, оставляя оригинал, если он лучше
 eng-kepubverto = Kobo: готовит копию для читалки (.kepub.epub)
+
+## Repair all and Organize by author
+lib-cancel = Отмена
+ok = OK
+bat-key = { $n ->
+    [one] Исправить эту книгу
+   *[other] Исправить эти книги ({ $n })
+}
+bat-ask = Исправить книги ({ $n }) на месте? Оригиналы будут перемещены в { $folder }
+bat-go = Безопасные исправления
+bat-go-all = Все исправления
+bat-running = Исправление: { $done } из { $total }…
+bat-repaired = Исправлено книг: { $n }
+bat-left = Ещё с ошибками: { $n }
+bat-untouched = Требуют решения в «Исправить»: { $n }
+bat-unchanged = Нечего исправлять: { $n }
+bat-failed = Не удалось: { $n }: { $reason }
+bat-stopped = остановлено
+bat-show = Показать оригиналы
+bat-undone = Оригиналов возвращено: { $n }
+organize = Разложить по авторам
+org-reading = Чтение авторов: { $done } из { $total }
+org-plan = Книг: { $n } → папок авторов: { $folders }
+org-in-place = Уже на месте: { $n }
+org-no-author = Без автора, остаются: { $n }
+org-nothing = Каждая книга лежит в папке своего автора
+org-go = Переместить книги ({ $n })
+org-moving = Перемещение книг…
+org-moved = Перемещено книг: { $n }
+org-failed = Не перемещено: { $n }: { $reason }
+org-undone = Возвращено книг: { $n }
+org-style-name = Имя Фамилия
+org-style-sort = Фамилия, Имя
+col-folder = Папка
+col-file = Файл
+col-now-in = Сейчас в

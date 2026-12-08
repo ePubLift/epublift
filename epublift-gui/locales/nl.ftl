@@ -424,3 +424,75 @@ eng-epubveri = Validator: controleert het boek aan de EPUB-specificatie
 eng-epubsana = Hersteller: stelt reparaties voor en past de gekozen toe
 eng-imagoverto = Afbeeldingen: zet ze om en houdt het origineel als dat beter is
 eng-kepubverto = Kobo: maakt de e-readerkopie (.kepub.epub)
+
+## Repair all and Organize by author
+lib-cancel = Annuleren
+ok = OK
+bat-key = { $n ->
+    [one] Dit boek repareren
+   *[other] Deze { $n } boeken repareren
+}
+bat-ask = { $n ->
+    [one] 1 boek ter plekke repareren? Het origineel gaat naar { $folder }
+   *[other] { $n } boeken ter plekke repareren? De originelen gaan naar { $folder }
+}
+bat-go = Veilige correcties
+bat-go-all = Alle correcties
+bat-running = Repareren { $done } van { $total }…
+bat-repaired = { $n ->
+    [one] 1 boek gerepareerd
+   *[other] { $n } boeken gerepareerd
+}
+bat-left = { $n ->
+    [one] 1 heeft nog fouten
+   *[other] { $n } hebben nog fouten
+}
+bat-untouched = { $n ->
+    [one] 1 vraagt een keuze in Repareren
+   *[other] { $n } vragen een keuze in Repareren
+}
+bat-unchanged = { $n ->
+    [one] 1 had niets te corrigeren
+   *[other] { $n } hadden niets te corrigeren
+}
+bat-failed = { $n } mislukt: { $reason }
+bat-stopped = gestopt
+bat-show = Originelen tonen
+bat-undone = { $n ->
+    [one] 1 origineel teruggezet
+   *[other] { $n } originelen teruggezet
+}
+organize = Ordenen op auteur
+org-reading = Auteurs lezen: { $done } van { $total }
+org-plan = { $n ->
+    [one] 1 boek
+   *[other] { $n } boeken
+} naar { $folders ->
+    [one] 1 auteursmap
+   *[other] { $folders } auteursmappen
+}
+org-in-place = { $n } staan al goed
+org-no-author = { $n ->
+    [one] 1 zonder auteur blijft staan
+   *[other] { $n } zonder auteur blijven staan
+}
+org-nothing = Elk boek staat in de map van zijn auteur
+org-go = { $n ->
+    [one] 1 boek verplaatsen
+   *[other] { $n } boeken verplaatsen
+}
+org-moving = Boeken verplaatsen…
+org-moved = { $n ->
+    [one] 1 boek verplaatst
+   *[other] { $n } boeken verplaatst
+}
+org-failed = { $n } niet verplaatst: { $reason }
+org-undone = { $n ->
+    [one] 1 boek teruggezet
+   *[other] { $n } boeken teruggezet
+}
+org-style-name = Voornaam Achternaam
+org-style-sort = Achternaam, Voornaam
+col-folder = Map
+col-file = Bestand
+col-now-in = Nu in

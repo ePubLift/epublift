@@ -54,6 +54,8 @@ pub struct Prefs {
     pub repair_save: usize,
     /// Index into `engine::PROFILES`: 0 base EPUB, then dict, edupub, idx, preview.
     pub profile: usize,
+    /// Organize by author names folders "Austen, Jane" (else "Jane Austen").
+    pub organize_sort: bool,
 }
 
 impl Default for Prefs {
@@ -83,6 +85,7 @@ impl Default for Prefs {
             meta_save: 0,
             repair_save: 0,
             last_folder: String::new(),
+            organize_sort: false,
         }
     }
 }

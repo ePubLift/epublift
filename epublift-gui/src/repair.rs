@@ -197,13 +197,13 @@ pub fn output_for(input: &Path, fixed: &Path, naming: Naming, dir: Option<&Path>
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Write;
 
     /// A book with an undeclared `&nbsp;` (a safe fix) and a repeated spine
     /// entry (a fix that needs a decision).
-    fn broken_book(dir: &Path) -> PathBuf {
+    pub(crate) fn broken_book(dir: &Path) -> PathBuf {
         let path = dir.join("broken.epub");
         let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
         let stored = zip::write::SimpleFileOptions::default()

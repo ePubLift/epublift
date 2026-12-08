@@ -209,6 +209,23 @@ the system.
   `restore_all`). Undo never writes over a file in the book's place; it
   brings back the book's record, so Done survives. The detail panel names
   the book's file relative to the library folder.
+- Repair all and Organize by author (`src/batch.rs`). Repair all runs
+  epubsana on the books the Needs repair filter shows, on all cores but two:
+  safe fixes only, or every fix with epubsana's choice (`-y`); up to three
+  passes; written only when something changed and errors did not rise, by a
+  temporary file beside the book, after the original was renamed into
+  `.epublift-backup/<UTC date_time>/<path in the library>`; Undo renames the
+  originals back. Organize reads each book's first author (no role or `aut`;
+  the part before a `;`; "Unknown" counts as none), groups spellings by a key
+  (`Surname, Given` turned round, accents, case, dots and spaces dropped),
+  names the folder after the most common spelling (or sort name), never moves
+  over a file, moves a KOReader `.sdr` folder with its book, removes folders
+  it emptied, and keeps each record (renamed paths keep their results). The
+  scan skips hidden folders. Shelf copy (573 books, 313 with errors, 8
+  workers, each book also checked before and after): safe fixes changed 68
+  (9 valid; their errors 14 916 → 12 471) in 7.6 s, all fixes 252 (126 valid;
+  45 161 → 18 992) in 11.6 s, none with more errors by epubveri; Organize read 573 authors in 0.17 s, planned 563 moves into 325
+  folders (10 without an author) and made them in 0.08 s; all moved back.
 - Findings are shown by kind (same id and rule: over 562 books a median of 8
   findings is 1 kind, the most is 7), three in the Library's detail panel;
   "All findings" or a double-click opens the book in Validate.

@@ -431,3 +431,75 @@ eng-epubveri = Validator: checks the book against the EPUB specification
 eng-epubsana = Repairer: proposes fixes and applies the ones you choose
 eng-imagoverto = Images: converts them, keeping the original when it is better
 eng-kepubverto = Kobo: prepares the eReader copy (.kepub.epub)
+
+## Repair all and Organize by author
+lib-cancel = Cancel
+ok = OK
+bat-key = { $n ->
+    [one] Repair this book
+   *[other] Repair these { $n } books
+}
+bat-ask = { $n ->
+    [one] Repair 1 book in place? The original goes to { $folder }
+   *[other] Repair { $n } books in place? The originals go to { $folder }
+}
+bat-go = Safe fixes
+bat-go-all = All fixes
+bat-running = Repairing { $done } of { $total }…
+bat-repaired = { $n ->
+    [one] 1 book repaired
+   *[other] { $n } books repaired
+}
+bat-left = { $n ->
+    [one] 1 still has errors
+   *[other] { $n } still have errors
+}
+bat-untouched = { $n ->
+    [one] 1 needs a decision in Repair
+   *[other] { $n } need a decision in Repair
+}
+bat-unchanged = { $n ->
+    [one] 1 had nothing to fix
+   *[other] { $n } had nothing to fix
+}
+bat-failed = { $n } failed: { $reason }
+bat-stopped = stopped
+bat-show = Show originals
+bat-undone = { $n ->
+    [one] 1 original put back
+   *[other] { $n } originals put back
+}
+organize = Organize by author
+org-reading = Reading authors: { $done } of { $total }
+org-plan = { $n ->
+    [one] 1 book
+   *[other] { $n } books
+} into { $folders ->
+    [one] 1 author folder
+   *[other] { $folders } author folders
+}
+org-in-place = { $n } already in place
+org-no-author = { $n ->
+    [one] 1 without an author stays
+   *[other] { $n } without an author stay
+}
+org-nothing = Every book is in its author’s folder
+org-go = { $n ->
+    [one] Move 1 book
+   *[other] Move { $n } books
+}
+org-moving = Moving books…
+org-moved = { $n ->
+    [one] 1 book moved
+   *[other] { $n } books moved
+}
+org-failed = { $n } not moved: { $reason }
+org-undone = { $n ->
+    [one] 1 book moved back
+   *[other] { $n } books moved back
+}
+org-style-name = Name Surname
+org-style-sort = Surname, Name
+col-folder = Folder
+col-file = File
+col-now-in = Now in

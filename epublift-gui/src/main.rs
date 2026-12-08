@@ -9,6 +9,7 @@
 //!   SPIKE_EXIT=1       quit when that run is done, after printing the numbers
 
 mod archive;
+mod batch;
 mod dates;
 mod draw;
 mod engine;
@@ -264,6 +265,50 @@ enum BinNote {
     Failed(&'static str, String, Instant),
 }
 
+/// Repair all, on the Library's status line: asked, running, done.
+enum Bat {
+    /// The books it would repair, waiting for the user's OK.
+    Ask(Vec<PathBuf>),
+    Running {
+        total: usize,
+        /// Every fix, decisions taken by epubsana (else the safe ones).
+        all: bool,
+        root: PathBuf,
+        got: Arc<Mutex<Vec<(PathBuf, batch::Repaired)>>>,
+        run: batch::Run,
+    },
+    /// What it did; Undo puts the originals back.
+    Done {
+        all: bool,
+        root: PathBuf,
+        got: Vec<(PathBuf, batch::Repaired)>,
+        /// Stopped before every book was done.
+        stopped: bool,
+    },
+    /// Undo's outcome: books put back, and the first refusal.
+    Undone(usize, Option<String>),
+}
+
+/// Organize by author: the authors read, the moves shown, then made.
+enum Org {
+    Reading {
+        books: Vec<PathBuf>,
+        got: Arc<Mutex<Vec<(usize, batch::Author)>>>,
+        run: batch::Run,
+    },
+    Preview {
+        books: Vec<(PathBuf, batch::Author)>,
+        style: batch::Style,
+        plan: batch::OrgPlan,
+    },
+    Moving(std::sync::mpsc::Receiver<batch::Applied>),
+    Done {
+        moves: Vec<batch::Move>,
+        failed: Vec<(batch::Move, String)>,
+    },
+    Undone(usize, Option<String>),
+}
+
 struct Validate {
     folder: Option<PathBuf>,
     paths: Vec<PathBuf>,
@@ -336,6 +381,10 @@ struct App {
     /// SPIKE_TRASH=<i>: move the library's book i to the Trash once it is
     /// checked (measurement; use it on a copy).
     pending_trash: Option<usize>,
+    /// SPIKE_BATCH=ask|repair|repair-all|organize: once the library is
+    /// checked, ask Repair all, run it, or open Organize's preview
+    /// (measurement; use it on a copy).
+    batch_hook: Option<String>,
     /// The window had focus last frame: coming back rescans the library.
     was_focused: bool,
     /// The book Repair will work on (from Validate, or Metadata's last save).
@@ -383,6 +432,9 @@ struct App {
     one_input: Option<PathBuf>,
     one_pick: Option<PathBuf>,
     bin: Option<BinNote>,
+    /// The Library's Repair all and Organize by author.
+    bat: Option<Bat>,
+    org: Option<Org>,
     /// SPIKE_REPAIR_APPLY=1: apply the ticked fixes once they are listed
     /// (measurement).
     rep_auto_apply: bool,
@@ -489,6 +541,7 @@ impl App {
             meta_msg: None,
             pending_report: None,
             pending_trash: None,
+            batch_hook: None,
             was_focused: true,
             repair_input: None,
             rep: RepState::default(),
@@ -498,6 +551,8 @@ impl App {
             one_input: None,
             one_pick: None,
             bin: None,
+            bat: None,
+            org: None,
             about: None,
             rep_pick: None,
             opt: OptState::default(),
@@ -579,6 +634,7 @@ impl App {
         }
         // SPIKE_REPORT=<i>: open the Library's book i in Validate once the
         // Library is checked; SPIKE_OPEN_ALL=1 opens every kind in its report.
+        app.batch_hook = std::env::var("SPIKE_BATCH").ok();
         app.pending_trash = std::env::var("SPIKE_TRASH")
             .ok()
             .and_then(|v| v.parse().ok());
@@ -752,6 +808,9 @@ impl App {
     /// Move the Library's book `i` to the Trash; the row below it (or above,
     /// at the end) is selected next, so duplicates go one key at a time.
     fn trash_book(&mut self, i: usize, ctx: &egui::Context) {
+        if self.lib_busy() {
+            return;
+        }
         let (Some(path), Some(dir)) = (self.v.paths.get(i).cloned(), self.v.folder.clone()) else {
             return;
         };
@@ -813,6 +872,230 @@ impl App {
             }
             Err(e) => self.bin = Some(BinNote::Failed("put-back-failed", e, Instant::now())),
         }
+    }
+
+    /// A Library job of its own (Repair all, Organize) is under way: the
+    /// table must not change under it.
+    fn lib_busy(&self) -> bool {
+        matches!(self.bat, Some(Bat::Running { .. }))
+            || matches!(self.org, Some(Org::Reading { .. } | Org::Moving(_)))
+    }
+
+    /// Repair `books` with the fixes that need no decision, on the worker
+    /// threads; each original is kept in the library's backup folder.
+    fn bat_start(&mut self, books: Vec<PathBuf>, all: bool, ctx: &egui::Context) {
+        let Some(dir) = self.v.folder.clone() else {
+            return;
+        };
+        let root = batch::backup_root(&dir);
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let (g, c, lib, r) = (got.clone(), ctx.clone(), dir.clone(), root.clone());
+        let total = books.len();
+        let run = batch::run(
+            books,
+            self.s.cores,
+            move |b: &PathBuf| (b.clone(), batch::repair_in_place(b, &lib, &r, all)),
+            move |_, out| {
+                g.lock().unwrap().push(out);
+                c.request_repaint();
+            },
+        );
+        self.bat = Some(Bat::Running {
+            total,
+            all,
+            root,
+            got,
+            run,
+        });
+    }
+
+    /// A finished Repair all: its books are marked and checked again.
+    fn bat_poll(&mut self, ctx: &egui::Context) {
+        let Some(Bat::Running { run, .. }) = &self.bat else {
+            return;
+        };
+        if !run.ended() {
+            return;
+        }
+        let Some(Bat::Running {
+            total,
+            all,
+            root,
+            got,
+            ..
+        }) = self.bat.take()
+        else {
+            return;
+        };
+        let got = std::mem::take(&mut *got.lock().unwrap());
+        for (p, r) in &got {
+            if matches!(r, batch::Repaired::Done { .. }) {
+                self.marks.push((p.clone(), "repaired"));
+            }
+        }
+        self.apply_marks();
+        self.bat = Some(Bat::Done {
+            all,
+            root,
+            stopped: got.len() < total,
+            got,
+        });
+        self.rescan(ctx);
+    }
+
+    /// Undo Repair all: every original comes back; the books are checked
+    /// again and lose their Repaired mark.
+    fn bat_undo(&mut self, ctx: &egui::Context) {
+        let Some(Bat::Done { root, got, .. }) = self.bat.take() else {
+            return;
+        };
+        let mut back = Vec::new();
+        let mut err = None;
+        for (p, r) in &got {
+            if let batch::Repaired::Done { backup, .. } = r {
+                match batch::put_back(p, backup, &root) {
+                    Ok(()) => back.push(p.clone()),
+                    Err(e) => {
+                        err.get_or_insert(e);
+                    }
+                }
+            }
+        }
+        {
+            let mut sh = self.v.shared.lock().unwrap();
+            for r in sh.results.iter_mut().flatten() {
+                if back.contains(&r.path) {
+                    r.done.retain(|k| k != "repaired");
+                }
+            }
+            sh.dirty = true;
+        }
+        self.bat = Some(Bat::Undone(back.len(), err));
+        self.rescan(ctx);
+    }
+
+    /// Rescan the library from the table as it is (only what changed is
+    /// checked).
+    fn rescan(&mut self, ctx: &egui::Context) {
+        if let Some(dir) = self.v.folder.clone() {
+            let memory = self.memory(None);
+            self.open_library(dir, ctx, Some(memory));
+        }
+    }
+
+    /// Organize by author: read every book's first author (worker threads).
+    fn org_start(&mut self, ctx: &egui::Context) {
+        let books = self.v.paths.clone();
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let (g, c) = (got.clone(), ctx.clone());
+        let run = batch::run(
+            books.clone(),
+            self.s.cores,
+            |b: &PathBuf| batch::first_author(b),
+            move |i, a| {
+                g.lock().unwrap().push((i, a));
+                c.request_repaint();
+            },
+        );
+        self.org = Some(Org::Reading { books, got, run });
+    }
+
+    fn org_poll(&mut self, ctx: &egui::Context) {
+        match &self.org {
+            Some(Org::Reading { run, .. }) if run.ended() => {
+                let Some(Org::Reading { books, got, run }) = self.org.take() else {
+                    return;
+                };
+                let got = std::mem::take(&mut *got.lock().unwrap());
+                // Stopped: nothing to show.
+                if got.len() < books.len() {
+                    drop(run);
+                    return;
+                }
+                let mut authors = vec![None; books.len()];
+                for (i, a) in got {
+                    authors[i] = a;
+                }
+                let books: Vec<_> = books.into_iter().zip(authors).collect();
+                let style = self.org_style();
+                let Some(dir) = self.v.folder.clone() else {
+                    return;
+                };
+                let plan = batch::plan(&dir, &books, style);
+                self.org = Some(Org::Preview { books, style, plan });
+            }
+            Some(Org::Moving(rx)) => {
+                let Ok((moves, failed)) = rx.try_recv() else {
+                    return;
+                };
+                self.org_moved(&moves, false, ctx);
+                self.org = Some(Org::Done { moves, failed });
+            }
+            _ => {}
+        }
+    }
+
+    fn org_style(&self) -> batch::Style {
+        if self.s.organize_sort {
+            batch::Style::Sort
+        } else {
+            batch::Style::Name
+        }
+    }
+
+    /// Make the moves shown, in the background.
+    fn org_apply(&mut self) {
+        let (Some(Org::Preview { plan, .. }), Some(dir)) = (self.org.take(), self.v.folder.clone())
+        else {
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(batch::apply(&dir, &plan.moves));
+        });
+        self.org = Some(Org::Moving(rx));
+    }
+
+    /// The table follows books that moved (`back`: Undo's way): each record
+    /// keeps its result under the new path, so nothing is checked again.
+    fn org_moved(&mut self, moves: &[batch::Move], back: bool, ctx: &egui::Context) {
+        let pairs: Vec<(PathBuf, PathBuf)> = moves
+            .iter()
+            .map(|m| {
+                if back {
+                    (m.to.clone(), m.from.clone())
+                } else {
+                    (m.from.clone(), m.to.clone())
+                }
+            })
+            .collect();
+        let map: std::collections::HashMap<&PathBuf, &PathBuf> =
+            pairs.iter().map(|(a, b)| (a, b)).collect();
+        {
+            let mut sh = self.v.shared.lock().unwrap();
+            for r in sh.results.iter_mut().flatten() {
+                if let Some(to) = map.get(&r.path) {
+                    r.path = (*to).clone();
+                }
+            }
+            sh.dirty = true;
+        }
+        for (a, b) in &pairs {
+            self.repath(a, b);
+        }
+        self.rescan(ctx);
+    }
+
+    fn org_undo(&mut self, ctx: &egui::Context) {
+        let (Some(Org::Done { moves, .. }), Some(dir)) = (self.org.take(), self.v.folder.clone())
+        else {
+            return;
+        };
+        let (n, errors) = batch::undo(&dir, &moves);
+        // Only the books that went back follow (a refused one stays moved).
+        let back: Vec<batch::Move> = moves.into_iter().filter(|m| m.from.exists()).collect();
+        self.org_moved(&back, true, ctx);
+        self.org = Some(Org::Undone(n, errors.into_iter().next()));
     }
 
     fn reset_results(&mut self) {
@@ -1415,6 +1698,13 @@ impl eframe::App for App {
             self.note_written(&w, &ctx);
         }
         self.apply_marks();
+        // Repair all and Organize run on in any mode; their ends are seen
+        // here (a worker's last result can come before it stops).
+        self.bat_poll(&ctx);
+        self.org_poll(&ctx);
+        if self.lib_busy() {
+            ctx.request_repaint_after(Duration::from_millis(150));
+        }
 
         let full = ui.max_rect();
         let painter = ui.painter().clone();
@@ -1499,6 +1789,32 @@ impl eframe::App for App {
             self.pending_trash = None;
             self.trash_book(i, &ctx);
         }
+        if self.batch_hook.is_some()
+            && self.v.shared.lock().unwrap().finished_at.is_some()
+            && !self.v.order.is_empty()
+            && let Some(h) = self.batch_hook.take()
+        {
+            let books: Vec<PathBuf> = {
+                let sh = self.v.shared.lock().unwrap();
+                sh.results
+                    .iter()
+                    .flatten()
+                    .filter(|r| matches!(next_step(r), Some(m) if m != Mode::Metadata))
+                    .map(|r| r.path.clone())
+                    .collect()
+            };
+            match h.as_str() {
+                "organize" => self.org_start(&ctx),
+                "ask" => {
+                    self.v.show = 3;
+                    self.bat = Some(Bat::Ask(books));
+                }
+                _ => {
+                    self.v.show = 3;
+                    self.bat_start(books, h == "repair-all", &ctx);
+                }
+            }
+        }
         if std::env::var_os("SPIKE_OPEN_ALL").is_some() && self.one.result.is_some() {
             self.one.open = (0..16).collect();
         }
@@ -1512,6 +1828,8 @@ impl eframe::App for App {
             && self.v.library
             && idle
             && self.v.pending_rules.is_none()
+            && !self.lib_busy()
+            && !matches!(self.org, Some(Org::Preview { .. }))
             && let Some(dir) = self.v.folder.clone()
         {
             let memory: Vec<BookResult> = self
@@ -1570,7 +1888,11 @@ impl eframe::App for App {
                 && !self.opt_run_pending
                 && !self.rep_auto_apply
                 && !self.rep_apply_pending
-                && self.v.shared.lock().unwrap().rechecking.is_empty();
+                && self.v.shared.lock().unwrap().rechecking.is_empty()
+                && self.batch_hook.is_none()
+                && !self.lib_busy()
+                && (!matches!(self.bat, Some(Bat::Done { .. }))
+                    || self.v.shared.lock().unwrap().finished_at.is_some());
             if ready {
                 self.shot_state += 1;
                 if self.shot_state == 6 {
@@ -1801,7 +2123,7 @@ impl App {
                 if let Some(j) = self.v.job.take() {
                     j.cancel();
                 }
-            } else if !self.v.paths.is_empty() {
+            } else if !self.v.paths.is_empty() && !self.lib_busy() {
                 self.start(&ctx);
             }
         }
@@ -1821,11 +2143,42 @@ impl App {
             false,
         )
         .clicked()
+            && !self.lib_busy()
             && let Some(dir) = rfd::FileDialog::new().pick_folder()
         {
+            self.bat = None;
+            self.org = None;
             self.load_folder(dir, &ctx);
         }
-        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(cr.left() - 12.0, y + 36.0));
+        // Organize by author: a preview first, then the moves.
+        let mut well_right = cr.left() - 12.0;
+        if self.v.library && !self.v.paths.is_empty() {
+            let lo = cx.t("organize");
+            let ow = key_w(ui, cx, &lo, 14.0, false);
+            let or = Rect::from_min_size(pos2(well_right - ow, y), vec2(ow, 36.0));
+            if key(
+                ui,
+                cx,
+                or,
+                "organize",
+                &lo,
+                KeyKind::Plain,
+                self.org.is_some(),
+                Lead::None,
+                false,
+            )
+            .clicked()
+                && !busy
+                && !self.lib_busy()
+                && self.org.is_none()
+            {
+                // Its moves would leave Repair all's Undo pointing nowhere.
+                self.bat = None;
+                self.org_start(&ctx);
+            }
+            well_right = or.left() - 12.0;
+        }
+        let wr = Rect::from_min_max(pos2(main.left(), y), pos2(well_right, y + 36.0));
         let painter = ui.painter().clone();
         well(&painter, p, wr, 6.0, c(p.well));
         draw::folder_icon(
@@ -2076,27 +2429,63 @@ impl App {
         };
         // As wide as the Books tile above it.
         let sr = Rect::from_min_size(pos2(main.left(), py), vec2(tw, 30.0));
-        well(&painter, p, sr, 6.0, c(p.field));
-        painter.rect_stroke(sr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(Rect::from_center_size(
-                    sr.center(),
-                    vec2(sr.width() - 20.0, 18.0),
-                ))
-                .id_salt("search")
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.v.query)
-                        .frame(egui::Frame::NONE)
-                        .hint_text(cx.t("search-hint"))
-                        .font(cx.f(12.0, Weight::Regular))
-                        .text_color(c(p.ink))
-                        .desired_width(sr.width() - 20.0),
+        // Organize's preview: how author folders are named, in the
+        // search's place.
+        let previewing = matches!(self.org, Some(Org::Preview { .. }));
+        if previewing {
+            let half = (sr.width() - 8.0) / 2.0;
+            let sort = self.s.organize_sort;
+            for (k, (id, label, on)) in [
+                ("org-name", cx.t("org-style-name"), !sort),
+                ("org-sort", cx.t("org-style-sort"), sort),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let r = Rect::from_min_size(
+                    pos2(sr.left() + k as f32 * (half + 8.0), py),
+                    vec2(half, 30.0),
                 );
-            },
-        );
+                if key(ui, cx, r, id, &label, KeyKind::Plain, on, Lead::None, false).clicked()
+                    && !on
+                {
+                    self.s.organize_sort = !sort;
+                    if let (Some(Org::Preview { books, style, plan }), Some(dir)) =
+                        (&mut self.org, &self.v.folder)
+                    {
+                        *style = if sort {
+                            batch::Style::Name
+                        } else {
+                            batch::Style::Sort
+                        };
+                        *plan = batch::plan(dir, books, *style);
+                    }
+                }
+            }
+        }
+        if !previewing {
+            well(&painter, p, sr, 6.0, c(p.field));
+            painter.rect_stroke(sr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(Rect::from_center_size(
+                        sr.center(),
+                        vec2(sr.width() - 20.0, 18.0),
+                    ))
+                    .id_salt("search")
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.v.query)
+                            .frame(egui::Frame::NONE)
+                            .hint_text(cx.t("search-hint"))
+                            .font(cx.f(12.0, Weight::Regular))
+                            .text_color(c(p.ink))
+                            .desired_width(sr.width() - 20.0),
+                    );
+                },
+            );
+        }
         let mut right = main.right();
         if self.v.pending_rules.is_some() {
             let (ll, lr) = (cx.t("later"), cx.t("recheck-all"));
@@ -2182,6 +2571,58 @@ impl App {
             self.undo_trash(&ctx);
             return;
         }
+        // Repair all and Organize by author: their question, progress or
+        // outcome, with their keys (in place of the status line's own).
+        let mut bar_of = (done, tasks);
+        let repairable: Vec<PathBuf> = if self.v.show == 3 {
+            order
+                .iter()
+                .filter(|&&i| {
+                    rows[i]
+                        .as_ref()
+                        .is_some_and(|r| matches!(next_step(r), Some(m) if m != Mode::Metadata))
+                })
+                .map(|&i| self.v.paths[i].clone())
+                .collect()
+        } else {
+            vec![]
+        };
+        let idle = !busy && !self.lib_busy() && self.v.pending_rules.is_none();
+        let (line, keys) = self.lib_line(cx, &repairable, idle, &mut bar_of);
+        let ptext = line.unwrap_or(ptext);
+        let mut act_key = None;
+        for (id, label, primary) in keys.iter().rev() {
+            let w = key_w(ui, cx, label, 12.0, *primary);
+            let r = Rect::from_min_size(pos2(right - w, py), vec2(w, 30.0));
+            if key(
+                ui,
+                cx,
+                r,
+                *id,
+                label,
+                if *primary {
+                    KeyKind::Primary
+                } else {
+                    KeyKind::Plain
+                },
+                false,
+                Lead::None,
+                false,
+            )
+            .clicked()
+            {
+                act_key = Some(*id);
+            }
+            right = r.left() - 8.0;
+        }
+        if !keys.is_empty() {
+            right -= 4.0;
+        }
+        if let Some(id) = act_key {
+            self.lib_act(id, repairable, &ctx);
+            return;
+        }
+        let (done, tasks) = bar_of;
         let ptw = draw::text_width(ui, &ptext, cx.f(11.0, Weight::Regular));
         let bar = Rect::from_min_size(
             pos2(sr.right() + 16.0, py + 12.0),
@@ -2212,6 +2653,13 @@ impl App {
                 .clicked()
         {
             self.v.show = 4;
+        }
+
+        // Organize by author: the moves it would make, in the table's place.
+        if let Some(Org::Preview { plan, .. }) = &self.org {
+            let area = Rect::from_min_max(pos2(main.left(), py + 30.0 + 16.0), main.max);
+            org_table(ui, cx, area, plan, self.v.folder.as_deref());
+            return;
         }
 
         // Table.
@@ -2753,6 +3201,217 @@ impl App {
         }
     }
 
+    /// The status line of Repair all and Organize by author: its text (None:
+    /// the line's own) and keys (action, label, primary). `bar` is set to
+    /// their progress while they run. `repairable`: the books the Needs
+    /// repair filter shows, which Repair all would take.
+    fn lib_line(
+        &self,
+        cx: &Ctx,
+        repairable: &[PathBuf],
+        idle: bool,
+        bar: &mut (usize, usize),
+    ) -> (Option<String>, Vec<(&'static str, String, bool)>) {
+        let n = |k: &str, v: usize| cx.ta(k, &[("n", Arg::N(v as i64))]);
+        match (&self.org, &self.bat) {
+            (Some(Org::Reading { books, got, .. }), _) => {
+                let d = got.lock().unwrap().len();
+                *bar = (d, books.len());
+                (
+                    Some(cx.ta(
+                        "org-reading",
+                        &[
+                            ("done", Arg::N(d as i64)),
+                            ("total", Arg::N(books.len() as i64)),
+                        ],
+                    )),
+                    vec![("org-cancel", cx.t("lib-cancel"), false)],
+                )
+            }
+            (Some(Org::Preview { plan, .. }), _) => {
+                let mut parts = vec![];
+                if !plan.moves.is_empty() {
+                    parts.push(cx.ta(
+                        "org-plan",
+                        &[
+                            ("n", Arg::N(plan.moves.len() as i64)),
+                            ("folders", Arg::N(plan.folders as i64)),
+                        ],
+                    ));
+                }
+                if plan.in_place > 0 {
+                    parts.push(n("org-in-place", plan.in_place));
+                }
+                if plan.no_author > 0 {
+                    parts.push(n("org-no-author", plan.no_author));
+                }
+                let mut keys = vec![("org-cancel", cx.t("lib-cancel"), false)];
+                if plan.moves.is_empty() {
+                    parts.insert(0, cx.t("org-nothing"));
+                } else {
+                    keys.push(("org-go", n("org-go", plan.moves.len()), true));
+                }
+                (Some(parts.join(" · ")), keys)
+            }
+            (Some(Org::Moving(_)), _) => (Some(cx.t("org-moving")), vec![]),
+            (Some(Org::Done { moves, failed }), _) => {
+                let mut parts = vec![n("org-moved", moves.len())];
+                if let Some((_, e)) = failed.first() {
+                    parts.push(cx.ta(
+                        "org-failed",
+                        &[("n", Arg::N(failed.len() as i64)), ("reason", Arg::S(e))],
+                    ));
+                }
+                let mut keys = vec![];
+                if !moves.is_empty() {
+                    keys.push(("org-undo", cx.t("undo"), false));
+                }
+                keys.push(("org-ok", cx.t("ok"), false));
+                (Some(parts.join(" · ")), keys)
+            }
+            (Some(Org::Undone(k, err)), _) => {
+                let mut t = n("org-undone", *k);
+                if let Some(e) = err {
+                    t = format!(
+                        "{t} · {}",
+                        cx.ta("put-back-failed", &[("reason", Arg::S(e))])
+                    );
+                }
+                (Some(t), vec![("org-ok", cx.t("ok"), false)])
+            }
+            (None, Some(Bat::Ask(books))) => (
+                Some(cx.ta(
+                    "bat-ask",
+                    &[
+                        ("n", Arg::N(books.len() as i64)),
+                        ("folder", Arg::S(batch::BACKUP_DIR)),
+                    ],
+                )),
+                vec![
+                    ("bat-cancel", cx.t("lib-cancel"), false),
+                    ("bat-go-all", cx.t("bat-go-all"), false),
+                    ("bat-go", cx.t("bat-go"), true),
+                ],
+            ),
+            (None, Some(Bat::Running { total, got, .. })) => {
+                let d = got.lock().unwrap().len();
+                *bar = (d, *total);
+                (
+                    Some(cx.ta(
+                        "bat-running",
+                        &[("done", Arg::N(d as i64)), ("total", Arg::N(*total as i64))],
+                    )),
+                    vec![("bat-stop", cx.t("stop"), false)],
+                )
+            }
+            (
+                None,
+                Some(Bat::Done {
+                    got, stopped, all, ..
+                }),
+            ) => {
+                let (mut fixed, mut left, mut untouched, mut failed) = (0, 0, 0, 0);
+                let mut reason = None;
+                for (_, r) in got {
+                    match r {
+                        batch::Repaired::Done { valid, .. } => {
+                            fixed += 1;
+                            if !valid {
+                                left += 1;
+                            }
+                        }
+                        batch::Repaired::Untouched | batch::Repaired::Worse => untouched += 1,
+                        batch::Repaired::Failed(e) => {
+                            failed += 1;
+                            reason.get_or_insert(e.as_str());
+                        }
+                    }
+                }
+                let mut parts = vec![n("bat-repaired", fixed)];
+                if left > 0 {
+                    parts.push(n("bat-left", left));
+                }
+                if untouched > 0 {
+                    parts.push(n(
+                        if *all {
+                            "bat-unchanged"
+                        } else {
+                            "bat-untouched"
+                        },
+                        untouched,
+                    ));
+                }
+                if let Some(e) = reason {
+                    parts.push(cx.ta(
+                        "bat-failed",
+                        &[("n", Arg::N(failed as i64)), ("reason", Arg::S(e))],
+                    ));
+                }
+                if *stopped {
+                    parts.push(cx.t("bat-stopped"));
+                }
+                let mut keys = vec![];
+                if fixed > 0 {
+                    keys.push(("bat-show", cx.t("bat-show"), false));
+                    keys.push(("bat-undo", cx.t("undo"), false));
+                }
+                keys.push(("bat-ok", cx.t("ok"), false));
+                (Some(parts.join(" · ")), keys)
+            }
+            (None, Some(Bat::Undone(k, err))) => {
+                let mut t = n("bat-undone", *k);
+                if let Some(e) = err {
+                    t = format!(
+                        "{t} · {}",
+                        cx.ta("put-back-failed", &[("reason", Arg::S(e))])
+                    );
+                }
+                (Some(t), vec![("bat-ok", cx.t("ok"), false)])
+            }
+            (None, None) if idle && !repairable.is_empty() => (
+                None,
+                vec![("bat-ask", n("bat-key", repairable.len()), false)],
+            ),
+            _ => (None, vec![]),
+        }
+    }
+
+    /// A key of [`Self::lib_line`] was pressed.
+    fn lib_act(&mut self, id: &str, repairable: Vec<PathBuf>, ctx: &egui::Context) {
+        match id {
+            "bat-ask" => {
+                self.org = None;
+                self.bat = Some(Bat::Ask(repairable));
+            }
+            "bat-go" | "bat-go-all" => {
+                if let Some(Bat::Ask(books)) = self.bat.take() {
+                    self.bat_start(books, id == "bat-go-all", ctx);
+                }
+            }
+            "bat-stop" => {
+                if let Some(Bat::Running { run, .. }) = &self.bat {
+                    run.job.cancel();
+                }
+            }
+            "bat-show" => {
+                if let Some(Bat::Done { root, .. }) = &self.bat {
+                    reveal(root);
+                }
+            }
+            "bat-undo" => self.bat_undo(ctx),
+            "bat-cancel" | "bat-ok" => self.bat = None,
+            "org-go" => self.org_apply(),
+            "org-undo" => self.org_undo(ctx),
+            "org-cancel" | "org-ok" => {
+                if let Some(Org::Reading { run, .. }) = &self.org {
+                    run.job.cancel();
+                }
+                self.org = None;
+            }
+            _ => {}
+        }
+    }
+
     /// Open the Library's book `i` in another mode (its report in Validate,
     /// its next step).
     fn go_to(&mut self, m: Mode, i: usize) {
@@ -2786,6 +3445,13 @@ impl App {
         if to == path || std::fs::rename(path, &to).is_err() {
             return path.to_path_buf();
         }
+        self.repath(path, &to);
+        to
+    }
+
+    /// The book at `path` is now at `to`: every mode that holds it follows.
+    fn repath(&mut self, path: &std::path::Path, to: &std::path::Path) {
+        let to = to.to_path_buf();
         for p in [
             &mut self.meta_path,
             &mut self.meta_pick,
@@ -2825,7 +3491,6 @@ impl App {
         {
             m.file_name = n.to_string_lossy().into_owned();
         }
-        to
     }
 
     /// A book another mode just wrote: when it lies in Validate's library,
@@ -8179,6 +8844,92 @@ impl App {
 /// One book's findings: each kind on a line, opening (click) to list its
 /// places; virtualised, as a book can carry thousands. Returns the kind
 /// clicked.
+/// Organize's preview: each move as author folder, file and where the book
+/// is now (relative to the library).
+fn org_table(
+    ui: &mut egui::Ui,
+    cx: &Ctx,
+    area: Rect,
+    plan: &batch::OrgPlan,
+    library: Option<&std::path::Path>,
+) {
+    let p = cx.p;
+    let painter = ui.painter().clone();
+    panel(&painter, p, area);
+    let rel = |path: &std::path::Path| -> String {
+        let r = library
+            .and_then(|l| path.strip_prefix(l).ok())
+            .unwrap_or(path);
+        let s = r.display().to_string();
+        if s.is_empty() { "–".into() } else { s }
+    };
+    let w = area.width() - 28.0;
+    let x0 = area.left() + 14.0;
+    let cols = [
+        (x0, w * 0.3),
+        (x0 + w * 0.3, w * 0.4),
+        (x0 + w * 0.7, w * 0.3),
+    ];
+    let hy = area.top() + 18.0;
+    for (k, head) in ["col-folder", "col-file", "col-now-in"].iter().enumerate() {
+        caps(
+            ui,
+            cx,
+            pos2(cols[k].0, hy),
+            &cx.t(head),
+            Align2::LEFT_CENTER,
+        );
+    }
+    let body = Rect::from_min_max(
+        pos2(area.left() + 1.0, area.top() + 36.0),
+        pos2(area.right() - 1.0, area.bottom() - 1.0),
+    );
+    let row_h = 26.0;
+    let f = cx.f(12.0, Weight::Regular);
+    ui.scope_builder(
+        egui::UiBuilder::new().max_rect(body).id_salt("org-table"),
+        |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show_rows(ui, row_h, plan.moves.len(), |ui, range| {
+                    for k in range {
+                        let m = &plan.moves[k];
+                        let (rr, _) =
+                            ui.allocate_exact_size(vec2(body.width(), row_h), Sense::hover());
+                        let painter = ui.painter();
+                        painter.hline(rr.x_range(), rr.top() + 0.5, Stroke::new(1.0, c(p.line)));
+                        let cy = rr.center().y;
+                        let folder =
+                            m.to.parent()
+                                .and_then(|d| d.file_name())
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                        let file =
+                            m.to.file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                        let now = m.from.parent().map(rel).unwrap_or_default();
+                        for (j, (text, col)) in
+                            [(folder, c(p.ink)), (file, c(p.ink)), (now, c(p.muted))]
+                                .into_iter()
+                                .enumerate()
+                        {
+                            draw::text_clip(
+                                painter,
+                                pos2(cols[j].0, cy),
+                                &text,
+                                f.clone(),
+                                col,
+                                cols[j].1 - 12.0,
+                            );
+                        }
+                    }
+                });
+        },
+    );
+}
+
 fn findings_list(
     ui: &mut egui::Ui,
     cx: &Ctx,

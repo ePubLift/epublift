@@ -162,7 +162,7 @@ pub fn free(input: &Path, dir: Option<&Path>, base: &str, ext: &str) -> PathBuf 
 /// no control or invisible direction characters, single spaces, no dot
 /// (hidden on Unix, dropped on Windows) or dash (an option to a command) at
 /// either end.
-fn clean(s: &str) -> String {
+pub fn clean(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {
@@ -191,7 +191,7 @@ fn clean(s: &str) -> String {
 
 /// At most `chars` characters and `bytes` bytes, at the end of a word when
 /// that keeps more than half.
-fn cut(s: &str, chars: usize, bytes: usize) -> String {
+pub fn cut(s: &str, chars: usize, bytes: usize) -> String {
     let end = s
         .char_indices()
         .enumerate()
