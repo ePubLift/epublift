@@ -10,6 +10,13 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (web service)
+- The same icon as the desktop app, as the page's favicon and home-screen icon.
+
+## [gui-v0.4.0] - 2026-12-08
+
+The Library repairs many books at once and sorts them into author folders.
+
 ### Added (desktop app)
 - **Repair all** in the Library: with Needs repair chosen, repair the books
   shown in place, with the safe fixes or with every fix. Each original is
@@ -23,9 +30,6 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 ### Changed (desktop app)
 - The Library no longer looks into hidden folders (`.Trashes`, `.kobo`, the
   backup folder).
-
-### Added (web service)
-- The same icon as the desktop app, as the page's favicon and home-screen icon.
 
 ## [gui-v0.3.1] - 2026-12-06
 
