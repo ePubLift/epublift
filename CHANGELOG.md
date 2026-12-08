@@ -31,6 +31,10 @@ The Library repairs many books at once and sorts them into author folders.
 - The Library no longer looks into hidden folders (`.Trashes`, `.kobo`, the
   backup folder).
 
+### Security
+- serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659: a deep JSON value
+  could overflow the stack; a raw value read from a map skipped validation).
+
 ## [gui-v0.3.1] - 2026-12-06
 
 Extra copies of a book leave the Library for the Trash, with Undo.
