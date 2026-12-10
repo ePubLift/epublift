@@ -10,6 +10,11 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [gui-v0.6.1] - 2026-12-11
+
+Tick boxes select books in the Library. On Windows and Linux, this is the
+first version 0.6.0 can install by itself with Update and restart.
+
 ### Added (desktop app)
 - A **tick** left of each book in the Library selects it without ⌘-click
   (Ctrl-click); Shift with a tick selects every book from the last one. The
