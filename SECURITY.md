@@ -11,7 +11,7 @@ report.
 A useful report includes the smallest input that shows the problem (an EPUB,
 PDF, Markdown file or `.eparc`, or the file inside it that matters), where you
 ran it (the CLI with `epublift --version`, a self-hosted `epublift-web`, or the
-hosted instance at <https://epublift.itpax.net>), what you did, and what
+hosted instance at <https://epublift.veripublica.org>), what you did, and what
 happened: the crash message, the memory or time used, or what was read, written
 or sent.
 

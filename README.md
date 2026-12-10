@@ -2,7 +2,7 @@
 
 ePubLift turns an old EPUB into a current one. It is for people who keep a library of e-books, and for people who publish them. It checks a book against the specification, repairs what can be safely repaired, fixes the metadata and upgrades the book to EPUB 3.3. It can also make a KEPUB for a Kobo, shrink a library into lossless archives, and import a PDF or Markdown into a reflowable EPUB. PDF and Markdown import are still experimental.
 
-The easiest way to use it is [the web page](https://epublift.itpax.net). Validate and Repair run in your browser, so your book is never uploaded. The other modes do upload it. It is processed in a temporary folder and deleted, and you can [run the service yourself](docs/web-service.md) with Docker if you prefer:
+The easiest way to use it is [the web page](https://epublift.veripublica.org). Validate and Repair run in your browser, so your book is never uploaded. The other modes do upload it. It is processed in a temporary folder and deleted, and you can [run the service yourself](docs/web-service.md) with Docker if you prefer:
 
 ```sh
 docker run -d -p 127.0.0.1:8080:8080 ghcr.io/epublift/epublift-web:latest

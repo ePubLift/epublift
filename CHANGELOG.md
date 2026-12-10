@@ -10,6 +10,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [web-v1.45.1] - 2026-12-11
+
+The hosted instance moves to epublift.veripublica.org.
+
+### Changed (web service)
+- The hosted instance moves to <https://epublift.veripublica.org>; the page
+  footer and the docs name the new address. The old address,
+  epublift.itpax.net, keeps working.
+
 ## [gui-v0.6.0] - 2026-12-10
 
 Several books at once in the Library: Rename and Edit metadata, with a

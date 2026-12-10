@@ -15,7 +15,7 @@ workspace holds three components, each with its own version:
   pre-releases `gui-vX.Y.Z` for macOS (universal), Windows x64 and Linux
   x64/arm64, built and signed by `gui-release.yml`.
 
-A hosted instance runs at <https://epublift.itpax.net>. The image is
+A hosted instance runs at <https://epublift.veripublica.org>. The image is
 `ghcr.io/epublift/epublift-web` (amd64, arm64).
 
 It declines:

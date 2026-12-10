@@ -56,7 +56,7 @@ behavior.
 Goal: serve the non-technical users asking "how do I use the CLI?" *now*, with
 zero install — a browser page that converts EPUBs — while the desktop GUI is
 built. A new `epublift-web` workspace member wraps the v1.1 library; the public
-instance runs at **epublift.itpax.net** (behind Nginx Proxy Manager, which
+instance runs at **epublift.veripublica.org** (behind Nginx Proxy Manager, which
 terminates TLS).
 
 - [x] **Axum web service** over the `convert()` library API: upload an EPUB →
