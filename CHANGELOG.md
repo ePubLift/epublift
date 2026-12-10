@@ -23,7 +23,16 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   could not be moved to the Trash) no longer runs over the search field: it
   is cut to fit, and shows whole when the pointer rests on it.
 
+### Changed (CLI)
+- PDF import reads through paginaverto 0.3.8: page numbers printed with
+  something around them (`- 12 -`, `~ 12 ~`, or a number with a short running
+  head) are taken out too, and a paragraph they split across two pages is
+  joined again. On 12 test PDFs one book changed: 50 page numbers with their
+  running head gone, 36 paragraphs joined, 3 hyphenated words made whole; the
+  other 11 are unchanged.
+
 ### Changed (web service)
+- Import PDF takes out decorated page numbers too (paginaverto 0.3.8).
 - The image runs on Alpine 3.25.
 
 ## [gui-v0.5.0] - 2026-12-10

@@ -137,7 +137,8 @@ upload in memory and deletes it immediately, like every other mode.
 - **Accurate word spacing** from the font's real glyph widths (`/Widths`,
   `/W`), not estimates. On a born-digital test book the converted text matched
   the publisher's own EPUB at **~99.8% word overlap**.
-- Structure: running headers/footers and page numbers stripped, line-break
+- Structure: running headers/footers and page numbers stripped (decorated ones
+  such as `- 12 -` too, and a paragraph they split is joined again), line-break
   hyphens re-joined ("in-\ncreased" → "increased"), paragraphs reassembled, and
   headings detected (font size on born-digital pages, ALL-CAPS otherwise).
   Chapters follow the PDF's own outline when it is a real table of contents,

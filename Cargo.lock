@@ -3979,9 +3979,9 @@ dependencies = [
 
 [[package]]
 name = "paginaverto"
-version = "0.3.6"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef5c2e6c26616a31a302670dfab85a6d76bc803f45d83fe7d52eea8cd2f81d8c"
+checksum = "bceface3c6b4ba22e50349cb1811bed8f956d7f76d5e6796da3c8bfbdcb1592a"
 dependencies = [
  "hayro-ccitt",
  "hayro-jbig2",
@@ -3995,9 +3995,9 @@ dependencies = [
 
 [[package]]
 name = "paginaverto-ocr"
-version = "0.3.6"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0492486eaad307a42c310f1d143d84171a6e17114a78a13ec637a6856fb24b92"
+checksum = "085cc9533db3831373d6f527ec2a92dce031a4471d65aec100766ce50ad3fed3"
 dependencies = [
  "image",
  "ocrs",
