@@ -8,9 +8,9 @@
 //!
 //! A download is offered only with a signature that holds against the
 //! public key built into the app (Ed25519; the private key is a release
-//! secret, never in the repository). On macOS, when the app can replace
-//! itself, the verified file is put in place of the app and the app starts
-//! again (`install.rs`); otherwise the file goes to Downloads and is shown
+//! secret, never in the repository). When the app can replace itself, the
+//! verified file is put in place of the app and the app starts again
+//! (`install.rs`); otherwise the file goes to Downloads and is shown
 //! there, and the user replaces the app.
 
 use semver::Version;

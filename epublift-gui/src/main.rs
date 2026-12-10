@@ -466,7 +466,7 @@ struct App {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>, started: Instant) -> Self {
-        // What an interrupted update left beside the app (macOS).
+        // What an interrupted update left beside the app.
         std::thread::spawn(install::cleanup);
         let mut fonts = egui::FontDefinitions::default();
         for (name, bytes) in [
@@ -1890,6 +1890,7 @@ impl eframe::App for App {
                 && !self.rep_apply_pending
                 && self.v.shared.lock().unwrap().rechecking.is_empty()
                 && self.batch_hook.is_none()
+                && self.pending_trash.is_none()
                 && !self.lib_busy()
                 && (!matches!(self.bat, Some(Bat::Done { .. }))
                     || self.v.shared.lock().unwrap().finished_at.is_some());
@@ -2566,6 +2567,16 @@ impl App {
             }
             None => ptext,
         };
+        // ⌘Z (Ctrl+Z elsewhere) does what the Undo key does, while it shows
+        // (not while the search is being typed in: there it undoes typing).
+        if !undo
+            && matches!(self.bin, Some(BinNote::Moved { .. }))
+            && !ctx.egui_wants_keyboard_input()
+        {
+            undo = ctx.input_mut(|inp| {
+                !inp.modifiers.shift && inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)
+            });
+        }
         // The table changes under this frame: it is drawn again next frame.
         if undo {
             self.undo_trash(&ctx);
@@ -2623,7 +2634,19 @@ impl App {
             return;
         }
         let (done, tasks) = bar_of;
-        let ptw = draw::text_width(ui, &ptext, cx.f(11.0, Weight::Regular));
+        // A long line (a system's reason why a book was not moved) is cut at
+        // the end to the room right of the search field; the whole of it is
+        // in the tooltip.
+        let pf = cx.f(11.0, Weight::Regular);
+        let room = (right - sr.right() - 16.0 - 20.0 - 12.0).max(0.0);
+        let full = ptext;
+        let mut ptext = full.clone();
+        let mut end = full.len();
+        while end > 0 && draw::text_width(ui, &ptext, pf.clone()) > room {
+            end = full.floor_char_boundary(end - 1);
+            ptext = format!("{}…", full[..end].trim_end());
+        }
+        let ptw = draw::text_width(ui, &ptext, pf.clone());
         let bar = Rect::from_min_size(
             pos2(sr.right() + 16.0, py + 12.0),
             vec2((right - ptw - 12.0 - sr.right() - 16.0).max(20.0), 6.0),
@@ -2638,13 +2661,17 @@ impl App {
             pos2(right, bar.center().y),
             Align2::RIGHT_CENTER,
             &ptext,
-            cx.f(11.0, Weight::Regular),
+            pf,
             if fresh.is_empty() {
                 c(p.muted)
             } else {
                 c(p.ink)
             },
         );
+        if ptext != full {
+            ui.interact(pr, ui.scope_id().with("status-full"), Sense::hover())
+                .on_hover_text(&full);
+        }
         // The rescan summary filters the table to what it found.
         if !fresh.is_empty()
             && ui
@@ -9618,6 +9645,9 @@ fn tilde(p: &std::path::Path) -> String {
 const GOOGLE_BOOKS: bool = false;
 
 fn main() -> eframe::Result {
+    // Started by an update (Windows): wait for the old app to end first.
+    #[cfg(windows)]
+    install::after_update();
     let started = Instant::now();
     // SPIKE_SIZE=<w>x<h>: the window's first size (measurement).
     let size = std::env::var("SPIKE_SIZE")

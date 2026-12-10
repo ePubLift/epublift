@@ -37,6 +37,7 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
+tar = { version = "0.4", default-features = false }
 
 # Moving a book to the Trash: macOS asks NSFileManager itself (it says where
 # the book went, for Undo; objc2 is already in the build through winit);
@@ -48,5 +49,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 trash = "5.4"
 
 # Linux needs a windowing backend; both load their system libraries at run time.
+# tar: the Linux update is a .tar.gz (pure Rust; xattr left out).
 [target.'cfg(target_os = "linux")'.dependencies]
+tar = { version = "0.4", default-features = false }
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence", "clipboard", "x11", "wayland"] }

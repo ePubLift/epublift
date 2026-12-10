@@ -163,6 +163,9 @@ jobs:
         shell: bash
         run: |
           cargo build --release --locked -p epublift-gui --target ${{ matrix.target }}
+          # The app's update takes `<name>/ePubLift.exe` out of this zip (name =
+          # ePubLift-<version>-windows-x64): keep the names, every released app
+          # looks for them.
           n="${{ steps.v.outputs.name }}"
           mkdir "$n"
           cp "target/${{ matrix.target }}/release/epublift-gui.exe" "$n/ePubLift.exe"
@@ -174,6 +177,9 @@ jobs:
         shell: bash
         run: |
           cargo build --release --locked -p epublift-gui --target ${{ matrix.target }}
+          # The app's update takes `<name>/epublift-gui` out of this .tar.gz
+          # (name = ePubLift-<version>-linux-<arch>): keep the names, every
+          # released app looks for them.
           n="${{ steps.v.outputs.name }}"
           mkdir "$n"
           cp "target/${{ matrix.target }}/release/epublift-gui" "$n/"

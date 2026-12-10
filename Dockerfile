@@ -32,7 +32,10 @@ RUN cargo chef prepare --recipe-path recipe.json
 # ---- builder -------------------------------------------------------------
 FROM chef AS builder
 COPY --from=planner /app/recipe.json recipe.json
-RUN cargo chef cook --release --locked -p epublift-web --recipe-path recipe.json
+# `cook` builds an empty skeleton of our crates, so Cargo's unused_dependencies
+# lint names every dependency; warnings are off for this step only. The real
+# build below keeps them.
+RUN CARGO_BUILD_WARNINGS=allow cargo chef cook --release --locked -p epublift-web --recipe-path recipe.json
 
 # Only the sources needed to build the web binary (see .dockerignore).
 COPY Cargo.toml Cargo.lock ./
@@ -51,7 +54,7 @@ ENV GIT_SHA=$GIT_SHA
 RUN cargo build --release --locked -p epublift-web
 
 # ---- runtime -------------------------------------------------------------
-FROM alpine:3.24
+FROM alpine:3.25
 
 # Run as an unprivileged user.
 RUN adduser -D -u 10001 epublift

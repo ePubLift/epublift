@@ -10,6 +10,22 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop app)
+- **Update and restart** on Windows and Linux too: the new version is
+  downloaded, its signature checked, put in place of the app and started.
+  When the app's folder is not writable (on Windows, `C:\Program Files`), the
+  update is saved to Downloads as before.
+- ⌘Z (Ctrl+Z on Windows and Linux) undoes Move to Trash in the Library, as
+  long as the status line offers Undo.
+
+### Fixed (desktop app)
+- A long status line in the Library (such as the system's reason why a book
+  could not be moved to the Trash) no longer runs over the search field: it
+  is cut to fit, and shows whole when the pointer rests on it.
+
+### Changed (web service)
+- The image runs on Alpine 3.25.
+
 ## [gui-v0.5.0] - 2026-12-10
 
 The checks and repairs of cli-v7.2.0: EPUB 2 style sheets are held to CSS2.

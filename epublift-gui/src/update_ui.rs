@@ -1,6 +1,6 @@
 //! The update notice on screen: the title bar's line, the release notes and
 //! Settings › Updates' state. Checking and downloading are `update.rs`,
-//! replacing the app (macOS) is `install.rs`.
+//! replacing the app is `install.rs`.
 
 use super::*;
 use crate::install::{self, Why};

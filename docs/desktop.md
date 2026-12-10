@@ -60,7 +60,7 @@ optimize it.
 
 | Mode | What it does | What it writes |
 |---|---|---|
-| **Library** | Your folder of books, checked against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator) on all cores but two. Remembers the folder and checks only what changed, by itself, when the app opens or comes back to the front; **Check all** checks every book again. Each book shows its author, language, next step (Metadata, then Repair) and what the app has done to it (**Done**: repaired, optimized, edited, Kobo copy). The counters (ready, needs metadata, needs repair) filter the table. The detail below the table names the selected book's file, which tells two copies apart. **Move to Trash** (a row's menu, or ⌘⌫ on macOS and Delete elsewhere) moves a book to the system's Trash; the status line offers **Undo** for a minute, and the next book is selected. **Repair all**: with the Needs repair counter chosen, the status line offers to repair the books shown, in place: **Safe fixes** applies only the fixes that need no decision, **All fixes** also takes the repairer's own choice where one is needed (as `epublift repair -y`). A book is written over only when a fix applied and no error was added; its original goes to the hidden `.epublift-backup/<date_time>/` folder inside the library (same path as in the library), and **Undo** puts every original back. **Organize by author** moves each book into a folder named after its first author (`Jane Austen/`, or `Austen, Jane/`): it shows every move first, then moves; spellings of one author share a folder ("J.R.R. Tolkien" and "Tolkien, J. R. R."), books without an author stay, a taken name gets "-2", and a KOReader `.sdr` folder moves with its book. **Undo** moves them back. Otherwise the books stay where they are. | Repair all: the books, over themselves (originals in `.epublift-backup/`); Organize: the books, moved |
+| **Library** | Your folder of books, checked against the EPUB specification (the [epubveri](https://github.com/veripublica/epubveri) validator) on all cores but two. Remembers the folder and checks only what changed, by itself, when the app opens or comes back to the front; **Check all** checks every book again. Each book shows its author, language, next step (Metadata, then Repair) and what the app has done to it (**Done**: repaired, optimized, edited, Kobo copy). The counters (ready, needs metadata, needs repair) filter the table. The detail below the table names the selected book's file, which tells two copies apart. **Move to Trash** (a row's menu, or ⌘⌫ on macOS and Delete elsewhere) moves a book to the system's Trash; the status line offers **Undo** for a minute (or ⌘Z on macOS, Ctrl+Z elsewhere), and the next book is selected. **Repair all**: with the Needs repair counter chosen, the status line offers to repair the books shown, in place: **Safe fixes** applies only the fixes that need no decision, **All fixes** also takes the repairer's own choice where one is needed (as `epublift repair -y`). A book is written over only when a fix applied and no error was added; its original goes to the hidden `.epublift-backup/<date_time>/` folder inside the library (same path as in the library), and **Undo** puts every original back. **Organize by author** moves each book into a folder named after its first author (`Jane Austen/`, or `Austen, Jane/`): it shows every move first, then moves; spellings of one author share a folder ("J.R.R. Tolkien" and "Tolkien, J. R. R."), books without an author stay, a taken name gets "-2", and a KOReader `.sdr` folder moves with its book. **Undo** moves them back. Otherwise the books stay where they are. | Repair all: the books, over themselves (originals in `.epublift-backup/`); Organize: the books, moved |
 | **Validate** | Checks one book on its own and keeps nothing: drop it or **Open book…**; a new book replaces it. Shows its EPUB version, errors, warnings and missing metadata, and its full report, which saves as JSON or text. **Copy to library** copies the book into the Library's folder (the original stays where it is). Several files or a folder dropped here: **Open in Library** or **Check the first**. | a copy in the library folder (when asked); reports when you save one |
 | **Metadata** | Shows and edits title, subtitle (EPUB 3), authors, translators, editors, illustrators, series, language, date, ISBN, identifier, publisher, subjects, description and cover. Emptying a field (its **×**, or deleting the text) takes it out of the book; the line beside **Save** names what will go (title and language must stay). **‹ ›** step through the books as the Library's table shows them. **Fill gaps** looks up missing fields by the book's ISBN on Open Library (Google Books follows once it is tested here). | `<name>_meta.epub` |
 | **Repair** | Lists what the [epubsana](https://github.com/veripublica/epubsana) repairer can fix, then fixes it. Says when nothing is left to fix. | `<name>_repaired.epub` |
@@ -91,13 +91,16 @@ The app tells you in the title bar when a newer version is out: **What's new**
 shows the release notes, **Later** hides the notice until the next check,
 **Skip this version** until a newer one.
 
-- **macOS: Update and restart** downloads the new version, checks its
-  signature, puts it in place of the app and starts it again. When the app
-  cannot replace itself (it runs from Downloads, or its folder is not yours to
-  write), the file is saved to Downloads instead and shown there, and the
-  notice says why.
-- **Windows and Linux: Download** saves the file for your computer to
-  Downloads and shows it there; quit the app and replace it with the new one.
+- **Update and restart** downloads the new version, checks its signature,
+  puts it in place of the app and starts it again, on macOS, Windows and
+  Linux. Keep the app in a folder that is yours to write to (Applications on
+  macOS; on Windows and Linux, the folder you unpacked it into).
+- **Download** is offered instead when the app cannot replace itself: on
+  macOS it runs from Downloads, or its folder is not yours to write (on
+  Windows, `C:\Program Files` is not). It saves the file for your computer
+  to Downloads and shows it there; quit the app and replace it with the new
+  one. When an update could not replace the app, the file goes there too and
+  the notice says why.
 
 - **Settings › Updates › Check**: at launch, daily (the default), weekly or
   never. **Check now** checks at once and shows a skipped version again.

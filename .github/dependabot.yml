@@ -1,8 +1,12 @@
-# Dependabot: weekly update PRs for the Rust workspace, the GitHub Actions the
-# workflows use, and the Docker base images. Minor and patch bumps arrive
-# grouped in one PR per ecosystem; a major bump gets its own PR, because it is
-# the kind that needs reading (quick-xml 0.42 and lopdf 0.44 both changed
-# behaviour, not just API). Nothing here merges on its own.
+# Dependabot: weekly update PRs for the GitHub Actions the workflows use and
+# the Docker base images. Minor and patch bumps arrive grouped in one PR per
+# ecosystem; a major bump gets its own PR, because it is the kind that needs
+# reading. Nothing here merges on its own.
+#
+# Rust crates take no version-update PRs (limit 0): their versions move in the
+# family's update rounds, to the targets the family's dependency check names.
+# Security-update PRs come from the repository's security settings, not from
+# this file, and still arrive.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -10,7 +14,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
