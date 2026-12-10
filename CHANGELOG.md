@@ -10,6 +10,18 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop app)
+- A **tick** left of each book in the Library selects it without ⌘-click
+  (Ctrl-click); Shift with a tick selects every book from the last one. The
+  tick over the table selects every book shown, or none once they all are.
+  The status line counts the selected books.
+
+### Changed (desktop app)
+- **Rename** and **Edit metadata** take the selected books even when only one
+  is selected; before, a single selected book made them take every book
+  shown. With nothing selected they still take every book shown, and the
+  preview's line now says so first ("No selection: all 8 books shown").
+
 ## [web-v1.45.1] - 2026-12-11
 
 The hosted instance moves to epublift.veripublica.org.

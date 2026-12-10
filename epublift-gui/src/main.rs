@@ -457,6 +457,9 @@ struct App {
     bulk: Option<Bulk>,
     /// What is wrong with that form, when Preview was pressed.
     bulk_msg: Option<&'static str>,
+    /// The Library job under way was started with nothing selected, so it
+    /// takes every book shown.
+    bulk_all: bool,
     /// SPIKE_REPAIR_APPLY=1: apply the ticked fixes once they are listed
     /// (measurement).
     rep_auto_apply: bool,
@@ -579,6 +582,7 @@ impl App {
             org: None,
             bulk: None,
             bulk_msg: None,
+            bulk_all: false,
             about: None,
             rep_pick: None,
             opt: OptState::default(),
@@ -2240,7 +2244,7 @@ impl App {
             // Rename files and Edit metadata: the selected books, else
             // every book the table shows.
             let books = self.bulk_books().len();
-            let scope = if self.v.chosen.len() >= 2 {
+            let scope = if !self.v.chosen.is_empty() {
                 cx.ta("bulk-scope-chosen", &[("n", Arg::N(books as i64))])
             } else {
                 cx.ta("bulk-scope-shown", &[("n", Arg::N(books as i64))])
@@ -2505,6 +2509,16 @@ impl App {
             )
         } else {
             ptext
+        };
+        // The selection, ahead of the rest of the line.
+        let ptext = if self.v.chosen.is_empty() || self.bulk.is_some() {
+            ptext
+        } else {
+            format!(
+                "{} · {}",
+                cx.ta("chosen-count", &[("n", Arg::N(self.v.chosen.len() as i64))]),
+                ptext
+            )
         };
         let ptext = if order.len() != total {
             format!(
@@ -2933,11 +2947,38 @@ impl App {
                     .add(egui::Shape::convex_polygon(pts, c(p.accent), Stroke::NONE));
             }
         }
+        // The tick over the table: every book shown, or none.
+        {
+            let shown = order
+                .iter()
+                .filter(|&&i| self.v.chosen.contains(&self.v.paths[i]));
+            let n = shown.count();
+            let all = n > 0 && n == order.len();
+            let tip = if all {
+                cx.t("tick-none")
+            } else {
+                cx.t("tick-all")
+            };
+            if tick(
+                ui,
+                cx,
+                pos2(tr.left() + TICK_X, hy),
+                "tick-all",
+                all,
+                n > 0,
+                &tip,
+            ) && self.bulk.is_none()
+            {
+                self.tick_all(&order);
+            }
+        }
         let body = Rect::from_min_max(
             pos2(tr.left() + 1.0, tr.top() + 36.0),
             pos2(tr.right() - 1.0, tr.bottom() - 1.0),
         );
         let row_h = 30.0;
+        let mut ticked = None;
+        let tick_tip = cx.t("tick-row");
         let mut clicked = None;
         let mut double = None;
         let mut act: Option<(usize, RowAct)> = None;
@@ -2989,7 +3030,7 @@ impl App {
                                 item(ui, cx.t("open-in-archive"), RowAct::Archive);
                                 ui.separator();
                                 // In a selection of several: all of them.
-                                let many = if chosen.len() >= 2 && chosen.contains(&paths[i]) {
+                                let many = if chosen.contains(&paths[i]) {
                                     chosen.len()
                                 } else {
                                     1
@@ -3123,6 +3164,19 @@ impl App {
                                     );
                                 }
                             }
+                            // The tick: drawn last, so it takes the click
+                            // from its row.
+                            if tick(
+                                ui,
+                                cx,
+                                pos2(tr.left() + TICK_X, cy),
+                                ("tick", i),
+                                chosen.contains(&paths[i]),
+                                false,
+                                &tick_tip,
+                            ) {
+                                ticked = Some(i);
+                            }
                         }
                     });
             },
@@ -3135,7 +3189,9 @@ impl App {
             ui.interact(*r, ui.scope_id().with("lamptip"), Sense::hover())
                 .on_hover_text(t.as_str());
         }
-        if let Some(i) = clicked {
+        if let Some(i) = ticked {
+            self.tick_row(i, &order, ctx.input(|inp| inp.modifiers.shift));
+        } else if let Some(i) = clicked {
             self.click_row(i, &order, ctx.input(|inp| inp.modifiers));
         }
         if let Some(i) = double {
@@ -3177,7 +3233,7 @@ impl App {
                 }
                 RowAct::Rename | RowAct::EditMany => {
                     let path = self.v.paths[i].clone();
-                    let books = if self.v.chosen.len() >= 2 && self.v.chosen.contains(&path) {
+                    let books = if self.v.chosen.contains(&path) {
                         self.bulk_books()
                     } else {
                         vec![path]
@@ -9767,7 +9823,8 @@ fn system_lang_label(cx: &Ctx) -> String {
 /// Done and Size, measured from the language's words; Title and Author share
 /// the rest (Title the larger part).
 fn col_layout(tr: Rect, w: [f32; 6]) -> [(f32, f32, bool); 8] {
-    let l = tr.left() + 14.0;
+    // The ticks that select rows sit left of the first column.
+    let l = tr.left() + 14.0 + TICK_W;
     let r = tr.right() - 14.0;
     let fixed: f32 = w.iter().sum();
     let flex = (r - l - fixed).max(120.0);
@@ -9790,6 +9847,43 @@ fn col_layout(tr: Rect, w: [f32; 6]) -> [(f32, f32, bool); 8] {
         x += w;
     }
     out
+}
+
+/// The Library's tick column: its width, and the centre of a tick from the
+/// table's left edge.
+const TICK_W: f32 = 30.0;
+const TICK_X: f32 = 25.0;
+
+/// A tick of the Library: a small key whose lamp is lit when `on`; `some`
+/// (the tick over the table, when only some rows are) shows a bar instead.
+#[allow(clippy::too_many_arguments)]
+fn tick(
+    ui: &mut egui::Ui,
+    cx: &Ctx,
+    center: egui::Pos2,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    on: bool,
+    some: bool,
+    tip: &str,
+) -> bool {
+    let p = cx.p;
+    let kr = Rect::from_center_size(center, vec2(22.0, 18.0));
+    let clicked = key(ui, cx, kr, id, "", KeyKind::Plain, on, Lead::None, false)
+        .on_hover_text(tip)
+        .clicked();
+    let painter = ui.painter();
+    let lc = kr.center() + vec2(0.0, if on { 1.0 } else { 0.0 });
+    if some && !on {
+        painter.rect_filled(Rect::from_center_size(lc, vec2(8.0, 2.5)), 1, c(p.accent));
+    } else {
+        lamp(
+            painter,
+            lc,
+            6.0,
+            if on { c(p.accent) } else { c(p.lamp_off) },
+        );
+    }
+    clicked
 }
 
 fn tilde(p: &std::path::Path) -> String {

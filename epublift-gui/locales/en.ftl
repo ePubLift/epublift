@@ -515,6 +515,14 @@ bulk-scope-shown = { $n ->
     [one] The book shown
    *[other] The { $n } books shown
 }
+bulk-scope-all = No selection: all { $n } books shown
+tick-row = Select this book; with Shift, the books in between too
+tick-all = Select every book shown
+tick-none = Clear the selection
+chosen-count = { $n ->
+    [one] 1 selected
+   *[other] { $n } selected
+}
 bulk-rename-menu = { $n ->
     [one] Rename…
    *[other] Rename { $n } books…

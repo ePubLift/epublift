@@ -472,6 +472,11 @@ bulk-rename-key = Переименовать
 bulk-edit-key = Изменить метаданные
 bulk-scope-chosen = Выбрано книг: { $n }
 bulk-scope-shown = Показано книг: { $n }
+bulk-scope-all = Ничего не выбрано: все показанные книги ({ $n })
+tick-row = Выбрать эту книгу; с Shift — и книги между ними
+tick-all = Выбрать все показанные книги
+tick-none = Снять выделение
+chosen-count = Выбрано: { $n }
 bulk-rename-menu = { $n ->
     [one] Переименовать…
    *[other] Переименовать книги ({ $n })…

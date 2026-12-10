@@ -452,6 +452,11 @@ bulk-rename-key = Yeniden adlandır
 bulk-edit-key = Meta verileri düzenle
 bulk-scope-chosen = Seçili { $n } kitap
 bulk-scope-shown = Gösterilen { $n } kitap
+bulk-scope-all = Seçim yok: gösterilen { $n } kitabın hepsi
+tick-row = Bu kitabı seç; Shift ile aradakileri de
+tick-all = Gösterilen bütün kitapları seç
+tick-none = Seçimi kaldır
+chosen-count = { $n } seçili
 bulk-rename-menu = { $n ->
     [one] Yeniden adlandır…
    *[other] { $n } kitabı yeniden adlandır…

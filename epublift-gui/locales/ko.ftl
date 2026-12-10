@@ -445,6 +445,11 @@ bulk-rename-key = 이름 바꾸기
 bulk-edit-key = 메타데이터 편집
 bulk-scope-chosen = 선택한 책 { $n }권
 bulk-scope-shown = 표시된 책 { $n }권
+bulk-scope-all = 선택 없음: 표시된 { $n }권 모두
+tick-row = 이 책 선택 (Shift: 사이의 책도)
+tick-all = 표시된 책 모두 선택
+tick-none = 선택 해제
+chosen-count = { $n }권 선택됨
 bulk-rename-menu = { $n ->
     [one] 이름 바꾸기…
    *[other] 책 { $n }권 이름 바꾸기…

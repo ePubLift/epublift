@@ -445,6 +445,11 @@ bulk-rename-key = 重命名
 bulk-edit-key = 编辑元数据
 bulk-scope-chosen = 选中的 { $n } 本书
 bulk-scope-shown = 显示的 { $n } 本书
+bulk-scope-all = 未选择：显示的全部 { $n } 本书
+tick-row = 选择这本书（按 Shift 同时选中中间的书）
+tick-all = 选择显示的所有书
+tick-none = 清除选择
+chosen-count = 已选 { $n } 本
 bulk-rename-menu = { $n ->
     [one] 重命名…
    *[other] 重命名 { $n } 本书…

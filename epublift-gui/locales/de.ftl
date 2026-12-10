@@ -507,6 +507,11 @@ bulk-scope-shown = { $n ->
     [one] Das angezeigte Buch
    *[other] Die { $n } angezeigten Bücher
 }
+bulk-scope-all = Nichts ausgewählt: alle { $n } angezeigten Bücher
+tick-row = Dieses Buch auswählen; mit Umschalt auch die dazwischen
+tick-all = Alle angezeigten Bücher auswählen
+tick-none = Auswahl aufheben
+chosen-count = { $n } ausgewählt
 bulk-rename-menu = { $n ->
     [one] Umbenennen…
    *[other] { $n } Bücher umbenennen…

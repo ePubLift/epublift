@@ -472,6 +472,11 @@ bulk-rename-key = Zmień nazwy
 bulk-edit-key = Edytuj metadane
 bulk-scope-chosen = Zaznaczone książki: { $n }
 bulk-scope-shown = Pokazane książki: { $n }
+bulk-scope-all = Nic nie zaznaczono: wszystkie pokazane książki ({ $n })
+tick-row = Zaznacz tę książkę; z Shift także te pomiędzy
+tick-all = Zaznacz wszystkie pokazane książki
+tick-none = Wyczyść zaznaczenie
+chosen-count = Zaznaczone: { $n }
 bulk-rename-menu = { $n ->
     [one] Zmień nazwę…
    *[other] Zmień nazwy książek ({ $n })…

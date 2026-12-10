@@ -445,6 +445,11 @@ bulk-rename-key = 名前を変更
 bulk-edit-key = メタデータを編集
 bulk-scope-chosen = 選択した { $n } 冊
 bulk-scope-shown = 表示中の { $n } 冊
+bulk-scope-all = 選択なし: 表示中の { $n } 冊すべて
+tick-row = この本を選択（Shift で間の本も）
+tick-all = 表示中の本をすべて選択
+tick-none = 選択を解除
+chosen-count = { $n } 冊を選択中
 bulk-rename-menu = { $n ->
     [one] 名前を変更…
    *[other] { $n } 冊の名前を変更…

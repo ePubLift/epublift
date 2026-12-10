@@ -166,7 +166,7 @@ fn file_name(p: &std::path::Path) -> String {
 }
 
 impl App {
-    /// The books a Library job takes: the selected rows (two or more), in
+    /// The books a Library job takes: the selected rows (one or more), in
     /// the table's order, else every row the table shows.
     pub(crate) fn bulk_books(&self) -> Vec<PathBuf> {
         let shown: Vec<PathBuf> = self
@@ -175,7 +175,7 @@ impl App {
             .iter()
             .filter_map(|&i| self.v.paths.get(i).cloned())
             .collect();
-        if self.v.chosen.len() < 2 {
+        if self.v.chosen.is_empty() {
             return shown;
         }
         let mut books: Vec<PathBuf> = shown
@@ -209,6 +209,8 @@ impl App {
         self.bat = None;
         self.org = None;
         self.bulk_msg = None;
+        // Nothing selected: the job takes every book shown, and says so.
+        self.bulk_all = self.v.chosen.is_empty() && books.len() > 1;
         let got = Arc::new(Mutex::new(Vec::new()));
         let (g, c) = (got.clone(), ctx.clone());
         let run = batch::run(
@@ -554,6 +556,25 @@ impl App {
 
     /// The status line while a job of this kind is on: its text and keys.
     pub(crate) fn bulk_line(
+        &self,
+        cx: &Ctx,
+        bar: &mut (usize, usize),
+    ) -> Option<(String, Vec<LineKey>)> {
+        let n = |k: &str, v: usize| cx.ta(k, &[("n", Arg::N(v as i64))]);
+        // Nothing was selected: the line opens with "every book shown".
+        let all = match self.bulk.as_ref()? {
+            Bulk::Names { books, .. } if self.bulk_all => Some(books.len()),
+            Bulk::Form { books, .. } if self.bulk_all => Some(books.len()),
+            _ => None,
+        };
+        let (text, keys) = self.bulk_line_inner(cx, bar)?;
+        Some(match all {
+            Some(t) => (format!("{} · {}", n("bulk-scope-all", t), text), keys),
+            None => (text, keys),
+        })
+    }
+
+    fn bulk_line_inner(
         &self,
         cx: &Ctx,
         bar: &mut (usize, usize),
@@ -1132,6 +1153,43 @@ impl App {
             self.v.chosen.clear();
         }
         self.v.selected = Some(i);
+    }
+
+    /// A click on row `i`'s tick: adds the book to the selection or takes it
+    /// away, as ⌘-click does; with Shift, every row from the last one.
+    pub(crate) fn tick_row(&mut self, i: usize, order: &[usize], shift: bool) {
+        let at = |x: usize| order.iter().position(|&o| o == x);
+        if shift
+            && let Some(a) = self.v.selected.and_then(at)
+            && let Some(b) = at(i)
+        {
+            let (lo, hi) = (a.min(b), a.max(b));
+            for &k in &order[lo..=hi] {
+                self.v.chosen.insert(self.v.paths[k].clone());
+            }
+            return;
+        }
+        let path = self.v.paths[i].clone();
+        if !self.v.chosen.remove(&path) {
+            self.v.chosen.insert(path);
+        }
+        self.v.selected = Some(i);
+    }
+
+    /// The tick over the table: every row shown, or (when they all are)
+    /// none of them.
+    pub(crate) fn tick_all(&mut self, order: &[usize]) {
+        let shown: Vec<PathBuf> = order
+            .iter()
+            .filter_map(|&i| self.v.paths.get(i).cloned())
+            .collect();
+        if !shown.is_empty() && shown.iter().all(|p| self.v.chosen.contains(p)) {
+            for p in &shown {
+                self.v.chosen.remove(p);
+            }
+        } else {
+            self.v.chosen.extend(shown);
+        }
     }
 
     /// ⌘A chooses every row shown, Escape none (not while typing).
