@@ -446,3 +446,65 @@ org-style-sort = Soyad, Ad
 col-folder = Klasör
 col-file = Dosya
 col-now-in = Şu an
+
+# Library: Rename files and Edit metadata of N books
+bulk-rename-key = Yeniden adlandır
+bulk-edit-key = Meta verileri düzenle
+bulk-scope-chosen = Seçili { $n } kitap
+bulk-scope-shown = Gösterilen { $n } kitap
+bulk-rename-menu = { $n ->
+    [one] Yeniden adlandır…
+   *[other] { $n } kitabı yeniden adlandır…
+}
+bulk-edit-menu = { $n } kitabın meta verilerini düzenle…
+bulk-reading = Meta veriler okunuyor: { $done } / { $total }
+bulk-by-title = Başlık - Yazar
+bulk-by-author = Yazar - Başlık
+bulk-rename-plan = { $n } yeni ad
+bulk-same-name = { $n } kitap zaten böyle adlandırılmış
+bulk-no-title = başlığı olmayan { $n } kitap adını korur
+bulk-unreadable = { $n } kitap okunamadı
+bulk-rename-nothing = Her kitap zaten böyle adlandırılmış
+bulk-rename-go = { $n } kitabı yeniden adlandır
+bulk-form = { $n } kitabı düzenle
+bulk-form-hint = { $n ->
+    [one] Bu kitapta bu alanları değiştir. Koru’da bırakılan alan olduğu gibi kalır.
+   *[other] Bu alanları { $n } kitabın hepsinde değiştir. Koru’da bırakılan alan her kitapta olduğu gibi kalır.
+}
+bulk-keep = Koru
+bulk-set = Şuna ayarla
+bulk-clear = Temizle
+bulk-number = Şundan numarala
+bulk-add = Ekle
+bulk-remove = Çıkar
+bulk-replace = Şununla değiştir
+f-series-number = Seri numarası
+bulk-hint-list = ; ile ayırın
+bulk-hint-language = ör. en, tr, pt-BR
+bulk-rename-too = Dosyaları da yeniden adlandır
+bulk-preview = Önizle
+bulk-back = Geri
+bulk-empty = Bir değere ayarlanan alan boş olamaz
+bulk-bad-number = Başlangıç seri numarası tam sayı olmalı
+bulk-bad-language = Dil, bir dil etiketi değil (en, tr, pt-BR)
+bulk-nothing-chosen = Değiştirilecek bir alan seçin ya da Dosyaları da yeniden adlandır’ı açın
+bulk-file-name = Dosya adı
+bulk-change = { $n } kitap değişiyor
+bulk-same = { $n } kitapta bu değerler zaten var
+bulk-refused-n = { $n } kitap atlandı
+bulk-refused = atlandı
+bulk-refused-required = atlandı: kitabın başlığı ve dili olmalı
+bulk-refused-series = atlandı: numara için seri adı gerekir
+bulk-nothing = Değişecek bir şey yok
+bulk-backup = özgün dosyalar { $folder } klasörüne gider
+bulk-save = { $n } kitabı kaydet
+bulk-saving = Kaydediliyor: { $done } / { $total }…
+bulk-saved = { $n } kitap kaydedildi
+bulk-renamed = { $n } kitap yeniden adlandırıldı
+bulk-worse = { $n } kitap olduğu gibi bırakıldı: kaydetmek hata eklerdi
+bulk-undone = { $n } kitap geri kondu
+col-new-name = Yeni ad
+col-now = Şimdi
+col-book = Kitap
+col-field = Alan
+col-new = Yeni

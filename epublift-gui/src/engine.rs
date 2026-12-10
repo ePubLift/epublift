@@ -852,18 +852,7 @@ pub fn save_form(
         }
         SaveTo::Replace => temp_for(input),
     };
-    let before = error_count(input);
-    let written = epublift::write_metadata_and_cover(input, &update, cover.as_ref(), &out)
-        .map_err(|e| SaveError::Failed(e.to_string()));
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&out);
-        return Err(e);
-    }
-    let after = error_count(&out);
-    if after > before {
-        let _ = std::fs::remove_file(&out);
-        return Err(SaveError::Worse { before, after });
-    }
+    let after = write_checked(input, &update, cover.as_ref(), &out)?;
     let path = match to {
         SaveTo::Copy(..) => out,
         SaveTo::Replace => {
@@ -882,7 +871,31 @@ pub fn save_form(
 
 /// A free hidden name beside `input` for a write that replaces it (same
 /// folder, so the rename cannot cross file systems).
-fn temp_for(input: &Path) -> PathBuf {
+/// Write `input` with `update` (and a cover) to `out`, and check the result:
+/// one with more errors than the input is deleted (`Worse`). Returns the
+/// errors left.
+pub fn write_checked(
+    input: &Path,
+    update: &epublift::meta::MetadataUpdate,
+    cover: Option<&epublift::cover::CoverImage>,
+    out: &Path,
+) -> Result<usize, SaveError> {
+    let before = error_count(input);
+    let written = epublift::write_metadata_and_cover(input, update, cover, out)
+        .map_err(|e| SaveError::Failed(e.to_string()));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(out);
+        return Err(e);
+    }
+    let after = error_count(out);
+    if after > before {
+        let _ = std::fs::remove_file(out);
+        return Err(SaveError::Worse { before, after });
+    }
+    Ok(after)
+}
+
+pub fn temp_for(input: &Path) -> PathBuf {
     let dir = input.parent().map(Path::to_path_buf).unwrap_or_default();
     let name = input
         .file_name()

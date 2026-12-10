@@ -496,3 +496,98 @@ org-style-sort = Achternaam, Voornaam
 col-folder = Map
 col-file = Bestand
 col-now-in = Nu in
+
+# Library: Rename files and Edit metadata of N books
+bulk-rename-key = Hernoemen
+bulk-edit-key = Metadata bewerken
+bulk-scope-chosen = { $n ->
+    [one] Het geselecteerde boek
+   *[other] De { $n } geselecteerde boeken
+}
+bulk-scope-shown = { $n ->
+    [one] Het getoonde boek
+   *[other] De { $n } getoonde boeken
+}
+bulk-rename-menu = { $n ->
+    [one] Hernoemen…
+   *[other] { $n } boeken hernoemen…
+}
+bulk-edit-menu = { $n ->
+    [one] Metadata van 1 boek bewerken…
+   *[other] Metadata van { $n } boeken bewerken…
+}
+bulk-reading = Metadata lezen: { $done } van { $total }
+bulk-by-title = Titel - Auteur
+bulk-by-author = Auteur - Titel
+bulk-rename-plan = { $n ->
+    [one] 1 nieuwe naam
+   *[other] { $n } nieuwe namen
+}
+bulk-same-name = { $n } hebben deze naam al
+bulk-no-title = { $n ->
+    [one] 1 zonder titel houdt zijn naam
+   *[other] { $n } zonder titel houden hun naam
+}
+bulk-unreadable = { $n } niet leesbaar
+bulk-rename-nothing = Elk boek heeft deze naam al
+bulk-rename-go = { $n ->
+    [one] 1 boek hernoemen
+   *[other] { $n } boeken hernoemen
+}
+bulk-form = { $n ->
+    [one] 1 boek bewerken
+   *[other] { $n } boeken bewerken
+}
+bulk-form-hint = { $n ->
+    [one] Wijzig deze velden in dit boek. Een veld op Houden blijft zoals het is.
+   *[other] Wijzig deze velden in alle { $n } boeken. Een veld op Houden blijft zoals elk boek het heeft.
+}
+bulk-keep = Houden
+bulk-set = Instellen op
+bulk-clear = Wissen
+bulk-number = Nummeren vanaf
+bulk-add = Toevoegen
+bulk-remove = Verwijderen
+bulk-replace = Vervangen door
+f-series-number = Nummer in de reeks
+bulk-hint-list = Scheiden met ;
+bulk-hint-language = bijv. en, tr, pt-BR
+bulk-rename-too = Ook bestanden hernoemen
+bulk-preview = Voorbeeld
+bulk-back = Terug
+bulk-empty = Een veld dat wordt ingesteld heeft een waarde nodig
+bulk-bad-number = Het eerste nummer van de reeks moet een geheel getal zijn
+bulk-bad-language = De taal is geen taalcode (en, tr, pt-BR)
+bulk-nothing-chosen = Kies een veld om te wijzigen, of Ook bestanden hernoemen
+bulk-file-name = Bestandsnaam
+bulk-change = { $n ->
+    [one] 1 boek verandert
+   *[other] { $n } boeken veranderen
+}
+bulk-same = { $n } hebben deze waarden al
+bulk-refused-n = { $n } overgeslagen
+bulk-refused = overgeslagen
+bulk-refused-required = overgeslagen: een boek heeft een titel en een taal nodig
+bulk-refused-series = overgeslagen: een nummer heeft een reeksnaam nodig
+bulk-nothing = Niets te wijzigen
+bulk-backup = de originelen gaan naar { $folder }
+bulk-save = { $n ->
+    [one] 1 boek opslaan
+   *[other] { $n } boeken opslaan
+}
+bulk-saving = Opslaan: { $done } van { $total }…
+bulk-saved = { $n ->
+    [one] 1 boek opgeslagen
+   *[other] { $n } boeken opgeslagen
+}
+bulk-renamed = { $n } hernoemd
+bulk-worse = { $n } ongewijzigd gelaten: opslaan zou fouten toevoegen
+bulk-undone = { $n ->
+    [one] 1 boek teruggezet
+   *[other] { $n } boeken teruggezet
+}
+col-new-name = Nieuwe naam
+col-now = Nu
+col-book = Boek
+col-field = Veld
+col-new = Nieuw

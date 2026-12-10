@@ -503,3 +503,101 @@ org-style-sort = Surname, Name
 col-folder = Folder
 col-file = File
 col-now-in = Now in
+
+# Library: Rename files and Edit metadata of N books
+bulk-rename-key = Rename
+bulk-edit-key = Edit metadata
+bulk-scope-chosen = { $n ->
+    [one] The selected book
+   *[other] The { $n } selected books
+}
+bulk-scope-shown = { $n ->
+    [one] The book shown
+   *[other] The { $n } books shown
+}
+bulk-rename-menu = { $n ->
+    [one] Rename…
+   *[other] Rename { $n } books…
+}
+bulk-edit-menu = { $n ->
+    [one] Edit metadata of 1 book…
+   *[other] Edit metadata of { $n } books…
+}
+bulk-reading = Reading metadata: { $done } of { $total }
+bulk-by-title = Title - Author
+bulk-by-author = Author - Title
+bulk-rename-plan = { $n ->
+    [one] 1 new name
+   *[other] { $n } new names
+}
+bulk-same-name = { $n } already named this way
+bulk-no-title = { $n ->
+    [one] 1 without a title keeps its name
+   *[other] { $n } without a title keep their names
+}
+bulk-unreadable = { $n } could not be read
+bulk-rename-nothing = Every book is already named this way
+bulk-rename-go = { $n ->
+    [one] Rename 1 book
+   *[other] Rename { $n } books
+}
+bulk-form = { $n ->
+    [one] Edit 1 book
+   *[other] Edit { $n } books
+}
+bulk-form-hint = { $n ->
+    [one] Change these fields in this book. A field left on Keep stays as it is.
+   *[other] Change these fields in all { $n } books. A field left on Keep stays as each book has it.
+}
+bulk-keep = Keep
+bulk-set = Set to
+bulk-clear = Clear
+bulk-number = Number from
+bulk-add = Add
+bulk-remove = Remove
+bulk-replace = Replace with
+f-series-number = Series number
+bulk-hint-list = Separate with ;
+bulk-hint-language = e.g. en, tr, pt-BR
+bulk-rename-too = Rename files too
+bulk-preview = Preview
+bulk-back = Back
+bulk-empty = A field set to a value needs one
+bulk-bad-number = The series number to start from must be a whole number
+bulk-bad-language = The language is not a language tag (en, tr, pt-BR)
+bulk-nothing-chosen = Choose a field to change, or Rename files too
+bulk-file-name = File name
+bulk-change = { $n ->
+    [one] 1 book changes
+   *[other] { $n } books change
+}
+bulk-same = { $n } already have these values
+bulk-refused-n = { $n } skipped
+bulk-refused = skipped
+bulk-refused-required = skipped: a book needs a title and a language
+bulk-refused-series = skipped: a number needs a series name
+bulk-nothing = Nothing to change
+bulk-backup = the originals go to { $folder }
+bulk-save = { $n ->
+    [one] Save 1 book
+   *[other] Save { $n } books
+}
+bulk-saving = Saving { $done } of { $total }…
+bulk-saved = { $n ->
+    [one] 1 book saved
+   *[other] { $n } books saved
+}
+bulk-renamed = { $n ->
+    [one] 1 renamed
+   *[other] { $n } renamed
+}
+bulk-worse = { $n } kept as they were: saving would add errors
+bulk-undone = { $n ->
+    [one] 1 book put back
+   *[other] { $n } books put back
+}
+col-new-name = New name
+col-now = Now
+col-book = Book
+col-field = Field
+col-new = New

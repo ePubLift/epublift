@@ -495,3 +495,101 @@ org-style-sort = Apellido, Nombre
 col-folder = Carpeta
 col-file = Archivo
 col-now-in = Ahora en
+
+# Library: Rename files and Edit metadata of N books
+bulk-rename-key = Renombrar
+bulk-edit-key = Editar metadatos
+bulk-scope-chosen = { $n ->
+    [one] El libro seleccionado
+   *[other] Los { $n } libros seleccionados
+}
+bulk-scope-shown = { $n ->
+    [one] El libro mostrado
+   *[other] Los { $n } libros mostrados
+}
+bulk-rename-menu = { $n ->
+    [one] Renombrar…
+   *[other] Renombrar { $n } libros…
+}
+bulk-edit-menu = { $n ->
+    [one] Editar los metadatos de 1 libro…
+   *[other] Editar los metadatos de { $n } libros…
+}
+bulk-reading = Leyendo metadatos: { $done } de { $total }
+bulk-by-title = Título - Autor
+bulk-by-author = Autor - Título
+bulk-rename-plan = { $n ->
+    [one] 1 nombre nuevo
+   *[other] { $n } nombres nuevos
+}
+bulk-same-name = { $n } ya tienen este nombre
+bulk-no-title = { $n ->
+    [one] 1 sin título conserva su nombre
+   *[other] { $n } sin título conservan su nombre
+}
+bulk-unreadable = { $n } no se pudieron leer
+bulk-rename-nothing = Todos los libros ya tienen este nombre
+bulk-rename-go = { $n ->
+    [one] Renombrar 1 libro
+   *[other] Renombrar { $n } libros
+}
+bulk-form = { $n ->
+    [one] Editar 1 libro
+   *[other] Editar { $n } libros
+}
+bulk-form-hint = { $n ->
+    [one] Cambia estos campos en este libro. Un campo en Mantener queda como está.
+   *[other] Cambia estos campos en los { $n } libros. Un campo en Mantener queda como lo tiene cada libro.
+}
+bulk-keep = Mantener
+bulk-set = Poner
+bulk-clear = Vaciar
+bulk-number = Numerar desde
+bulk-add = Añadir
+bulk-remove = Quitar
+bulk-replace = Sustituir por
+f-series-number = Número en la serie
+bulk-hint-list = Separa con ;
+bulk-hint-language = p. ej. en, tr, pt-BR
+bulk-rename-too = Renombrar también los archivos
+bulk-preview = Vista previa
+bulk-back = Atrás
+bulk-empty = Un campo que se pone necesita un valor
+bulk-bad-number = El primer número de la serie debe ser un número entero
+bulk-bad-language = El idioma no es una etiqueta de idioma (en, tr, pt-BR)
+bulk-nothing-chosen = Elige un campo que cambiar, o Renombrar también los archivos
+bulk-file-name = Nombre de archivo
+bulk-change = { $n ->
+    [one] Cambia 1 libro
+   *[other] Cambian { $n } libros
+}
+bulk-same = { $n } ya tienen estos valores
+bulk-refused-n = { $n } omitidos
+bulk-refused = omitido
+bulk-refused-required = omitido: un libro necesita título e idioma
+bulk-refused-series = omitido: un número necesita el nombre de la serie
+bulk-nothing = Nada que cambiar
+bulk-backup = los originales van a { $folder }
+bulk-save = { $n ->
+    [one] Guardar 1 libro
+   *[other] Guardar { $n } libros
+}
+bulk-saving = Guardando { $done } de { $total }…
+bulk-saved = { $n ->
+    [one] 1 libro guardado
+   *[other] { $n } libros guardados
+}
+bulk-renamed = { $n ->
+    [one] 1 renombrado
+   *[other] { $n } renombrados
+}
+bulk-worse = { $n } quedan como estaban: guardar añadiría errores
+bulk-undone = { $n ->
+    [one] 1 libro restaurado
+   *[other] { $n } libros restaurados
+}
+col-new-name = Nombre nuevo
+col-now = Ahora
+col-book = Libro
+col-field = Campo
+col-new = Nuevo

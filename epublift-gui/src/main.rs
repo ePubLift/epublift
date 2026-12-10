@@ -10,6 +10,8 @@
 
 mod archive;
 mod batch;
+mod bulk;
+mod bulk_ui;
 mod dates;
 mod draw;
 mod engine;
@@ -27,6 +29,7 @@ mod update;
 mod update_ui;
 
 use crate::engine::{BookResult, MetaForm, Palette, Status};
+use bulk_ui::Bulk;
 use draw::{Ctx, KeyKind, Lead, Weight, c, caps, caps_w, key, key_w, lamp, lcd, panel, ring, well};
 use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, TextureHandle, pos2, vec2};
 use i18n::{Arg, I18n};
@@ -210,7 +213,13 @@ struct Shared {
     /// Done marks waiting for their book's next result (a row being checked
     /// again, a book checked from scratch).
     marks: std::collections::HashMap<PathBuf, Vec<String>>,
+    /// The job whose results these are: a job stopped for another may still
+    /// finish the book it had, and that result is not this table's.
+    job: u64,
 }
+
+/// Each check of the library gets the next number (see `Shared::job`).
+static JOB_IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Shared {
     /// Put a fresh result in row `i`, keeping what was done to the book:
@@ -239,7 +248,7 @@ impl Shared {
 }
 
 /// What a row's context menu asked for.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum RowAct {
     Reveal,
     Revalidate,
@@ -250,6 +259,9 @@ enum RowAct {
     EReader,
     Archive,
     Trash,
+    /// Rename files / Edit metadata: the selection the row is in, or the row.
+    Rename,
+    EditMany,
 }
 
 /// What the last Move to Trash did, on the Library's status line.
@@ -315,6 +327,9 @@ struct Validate {
     shared: Arc<Mutex<Shared>>,
     job: Option<engine::Job>,
     selected: Option<usize>,
+    /// The rows ⌘-click and Shift-click chose (two or more: what Rename and
+    /// Edit metadata take).
+    chosen: std::collections::HashSet<PathBuf>,
     /// Counter tile used as a filter: 0 all, 1 ready, 2 needs metadata,
     /// 3 needs repair, 4 new or changed in the last rescan.
     show: usize,
@@ -381,10 +396,13 @@ struct App {
     /// SPIKE_TRASH=<i>: move the library's book i to the Trash once it is
     /// checked (measurement; use it on a copy).
     pending_trash: Option<usize>,
-    /// SPIKE_BATCH=ask|repair|repair-all|organize: once the library is
-    /// checked, ask Repair all, run it, or open Organize's preview
-    /// (measurement; use it on a copy).
+    /// SPIKE_BATCH=ask|repair|repair-all|organize|choose|rename|rename-go|
+    /// edit|edit-preview|edit-save|edit-undo: once the library is checked, ask Repair
+    /// all, run it, open Organize's preview, choose the first three rows, or
+    /// run Rename / Edit metadata that far (measurement; use it on a copy).
     batch_hook: Option<String>,
+    /// The step of Rename / Edit metadata SPIKE_BATCH still has to take.
+    bulk_auto: Option<String>,
     /// The window had focus last frame: coming back rescans the library.
     was_focused: bool,
     /// The book Repair will work on (from Validate, or Metadata's last save).
@@ -435,6 +453,10 @@ struct App {
     /// The Library's Repair all and Organize by author.
     bat: Option<Bat>,
     org: Option<Org>,
+    /// The Library's Rename files and Edit metadata of N books.
+    bulk: Option<Bulk>,
+    /// What is wrong with that form, when Preview was pressed.
+    bulk_msg: Option<&'static str>,
     /// SPIKE_REPAIR_APPLY=1: apply the ticked fixes once they are listed
     /// (measurement).
     rep_auto_apply: bool,
@@ -509,6 +531,7 @@ impl App {
                 shared: Arc::default(),
                 job: None,
                 selected: None,
+                chosen: Default::default(),
                 show: 0,
                 sort: None,
                 query: String::new(),
@@ -542,6 +565,7 @@ impl App {
             pending_report: None,
             pending_trash: None,
             batch_hook: None,
+            bulk_auto: None,
             was_focused: true,
             repair_input: None,
             rep: RepState::default(),
@@ -553,6 +577,8 @@ impl App {
             bin: None,
             bat: None,
             org: None,
+            bulk: None,
+            bulk_msg: None,
             about: None,
             rep_pick: None,
             opt: OptState::default(),
@@ -761,6 +787,8 @@ impl App {
         self.v.paths = plan.paths;
         self.v.order.clear();
         self.v.selected = keep_sel.and_then(|p| self.v.paths.iter().position(|x| *x == p));
+        let present: std::collections::HashSet<&PathBuf> = self.v.paths.iter().collect();
+        self.v.chosen.retain(|p| present.contains(p));
         *self.v.shared.lock().unwrap() = Shared {
             results: plan.results,
             ..Default::default()
@@ -879,6 +907,7 @@ impl App {
     fn lib_busy(&self) -> bool {
         matches!(self.bat, Some(Bat::Running { .. }))
             || matches!(self.org, Some(Org::Reading { .. } | Org::Moving(_)))
+            || self.bulk_busy()
     }
 
     /// Repair `books` with the fixes that need no decision, on the worker
@@ -1081,6 +1110,9 @@ impl App {
             sh.dirty = true;
         }
         for (a, b) in &pairs {
+            if self.v.chosen.remove(a) {
+                self.v.chosen.insert(b.clone());
+            }
             self.repath(a, b);
         }
         self.rescan(ctx);
@@ -1153,8 +1185,10 @@ impl App {
             j.cancel();
         }
         let total = tasks.len();
+        let job = JOB_IDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         {
             let mut s = self.v.shared.lock().unwrap();
+            s.job = job;
             s.done = 0;
             s.tasks = total;
             s.full = full;
@@ -1178,6 +1212,9 @@ impl App {
             engine::PROFILES[self.s.profile],
             move |r, origin| {
                 let mut s = shared.lock().unwrap();
+                if s.job != job {
+                    return;
+                }
                 let i = r.index;
                 s.settle(i, r);
                 match origin {
@@ -1702,6 +1739,8 @@ impl eframe::App for App {
         // here (a worker's last result can come before it stops).
         self.bat_poll(&ctx);
         self.org_poll(&ctx);
+        self.bulk_poll(&ctx);
+        self.bulk_auto_step(&ctx);
         if self.lib_busy() {
             ctx.request_repaint_after(Duration::from_millis(150));
         }
@@ -1805,6 +1844,20 @@ impl eframe::App for App {
             };
             match h.as_str() {
                 "organize" => self.org_start(&ctx),
+                "choose" => {
+                    self.v.chosen = self
+                        .v
+                        .order
+                        .iter()
+                        .take(3)
+                        .map(|&i| self.v.paths[i].clone())
+                        .collect();
+                }
+                "rename" | "rename-go" | "edit" | "edit-preview" | "edit-save" | "edit-undo" => {
+                    let books = self.bulk_books();
+                    self.bulk_start(books, h.starts_with("edit"), &ctx);
+                    self.bulk_auto = Some(h);
+                }
                 "ask" => {
                     self.v.show = 3;
                     self.bat = Some(Bat::Ask(books));
@@ -1891,8 +1944,11 @@ impl eframe::App for App {
                 && self.v.shared.lock().unwrap().rechecking.is_empty()
                 && self.batch_hook.is_none()
                 && self.pending_trash.is_none()
+                && self.bulk_auto.is_none()
                 && !self.lib_busy()
                 && (!matches!(self.bat, Some(Bat::Done { .. }))
+                    || self.v.shared.lock().unwrap().finished_at.is_some())
+                && (!matches!(self.bulk, Some(Bulk::Done(_) | Bulk::Undone(..)))
                     || self.v.shared.lock().unwrap().finished_at.is_some());
             if ready {
                 self.shot_state += 1;
@@ -2149,6 +2205,8 @@ impl App {
         {
             self.bat = None;
             self.org = None;
+            self.bulk = None;
+            self.v.chosen.clear();
             self.load_folder(dir, &ctx);
         }
         // Organize by author: a preview first, then the moves.
@@ -2175,9 +2233,43 @@ impl App {
             {
                 // Its moves would leave Repair all's Undo pointing nowhere.
                 self.bat = None;
+                self.bulk = None;
                 self.org_start(&ctx);
             }
             well_right = or.left() - 12.0;
+            // Rename files and Edit metadata: the selected books, else
+            // every book the table shows.
+            let books = self.bulk_books().len();
+            let scope = if self.v.chosen.len() >= 2 {
+                cx.ta("bulk-scope-chosen", &[("n", Arg::N(books as i64))])
+            } else {
+                cx.ta("bulk-scope-shown", &[("n", Arg::N(books as i64))])
+            };
+            for (id, edit) in [("bulk-rename-key", false), ("bulk-edit-key", true)] {
+                let l = cx.t(id);
+                let w = key_w(ui, cx, &l, 14.0, false);
+                let r = Rect::from_min_size(pos2(well_right - w, y), vec2(w, 36.0));
+                if key(
+                    ui,
+                    cx,
+                    r,
+                    id,
+                    &l,
+                    KeyKind::Plain,
+                    self.bulk_kind() == Some(edit),
+                    Lead::None,
+                    false,
+                )
+                .on_hover_text(&scope)
+                .clicked()
+                    && !busy
+                    && self.bulk.is_none()
+                {
+                    let books = self.bulk_books();
+                    self.bulk_start(books, edit, &ctx);
+                }
+                well_right = r.left() - 12.0;
+            }
         }
         let wr = Rect::from_min_max(pos2(main.left(), y), pos2(well_right, y + 36.0));
         let painter = ui.painter().clone();
@@ -2401,6 +2493,7 @@ impl App {
             });
         }
         self.v.order.clone_from(&order);
+        self.choose_keys(&ctx, &order);
         let ptext = if self.s.profile > 0 {
             format!(
                 "{} · {}",
@@ -2464,6 +2557,7 @@ impl App {
                 }
             }
         }
+        let previewing = previewing || self.bulk_top(ui, cx, sr);
         if !previewing {
             well(&painter, p, sr, 6.0, c(p.field));
             painter.rect_stroke(sr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
@@ -2577,6 +2671,28 @@ impl App {
                 !inp.modifiers.shift && inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)
             });
         }
+        // ⌘Z also undoes the last Library job while its Undo shows.
+        if !undo && self.bin.is_none() && !ctx.egui_wants_keyboard_input() {
+            let job = if self.bulk_can_undo() {
+                Some("bulk-undo")
+            } else if matches!(&self.org, Some(Org::Done { moves, .. }) if !moves.is_empty()) {
+                Some("org-undo")
+            } else if matches!(&self.bat, Some(Bat::Done { got, .. })
+                if got.iter().any(|(_, r)| matches!(r, batch::Repaired::Done { .. })))
+            {
+                Some("bat-undo")
+            } else {
+                None
+            };
+            if let Some(id) = job
+                && ctx.input_mut(|inp| {
+                    !inp.modifiers.shift && inp.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)
+                })
+            {
+                self.lib_act(id, vec![], &ctx);
+                return;
+            }
+        }
         // The table changes under this frame: it is drawn again next frame.
         if undo {
             self.undo_trash(&ctx);
@@ -2599,7 +2715,10 @@ impl App {
             vec![]
         };
         let idle = !busy && !self.lib_busy() && self.v.pending_rules.is_none();
-        let (line, keys) = self.lib_line(cx, &repairable, idle, &mut bar_of);
+        let (line, keys) = match self.bulk_line(cx, &mut bar_of) {
+            Some((l, k)) => (Some(l), k),
+            None => self.lib_line(cx, &repairable, idle, &mut bar_of),
+        };
         let ptext = line.unwrap_or(ptext);
         let mut act_key = None;
         for (id, label, primary) in keys.iter().rev() {
@@ -2682,6 +2801,15 @@ impl App {
             self.v.show = 4;
         }
 
+        // Rename's moves, the metadata form or its preview, in the table's
+        // place.
+        if self.bulk_area(
+            ui,
+            cx,
+            Rect::from_min_max(pos2(main.left(), py + 30.0 + 16.0), main.max),
+        ) {
+            return;
+        }
         // Organize by author: the moves it would make, in the table's place.
         if let Some(Org::Preview { plan, .. }) = &self.org {
             let area = Rect::from_min_max(pos2(main.left(), py + 30.0 + 16.0), main.max);
@@ -2816,6 +2944,7 @@ impl App {
         let selected = self.v.selected;
         let running = self.v.job.is_some();
         let paths = &self.v.paths;
+        let chosen = &self.v.chosen;
         let mut lamp_tips: Vec<(Rect, String)> = Vec::new();
         ui.scope_builder(
             egui::UiBuilder::new().max_rect(body).id_salt("table"),
@@ -2859,6 +2988,18 @@ impl App {
                                 item(ui, cx.t("open-in-ereader"), RowAct::EReader);
                                 item(ui, cx.t("open-in-archive"), RowAct::Archive);
                                 ui.separator();
+                                // In a selection of several: all of them.
+                                let many = if chosen.len() >= 2 && chosen.contains(&paths[i]) {
+                                    chosen.len()
+                                } else {
+                                    1
+                                };
+                                let n = [("n", Arg::N(many as i64))];
+                                item(ui, cx.ta("bulk-rename-menu", &n), RowAct::Rename);
+                                if many > 1 {
+                                    item(ui, cx.ta("bulk-edit-menu", &n), RowAct::EditMany);
+                                }
+                                ui.separator();
                                 item(ui, cx.t(trash_label()), RowAct::Trash);
                             });
                             let painter = ui.painter();
@@ -2867,7 +3008,7 @@ impl App {
                                 rr.top() + 0.5,
                                 Stroke::new(1.0, c(p.line)),
                             );
-                            if selected == Some(i) {
+                            if selected == Some(i) || chosen.contains(&paths[i]) {
                                 painter.rect_filled(rr.shrink2(vec2(0.0, 0.5)), 0, c(p.sel));
                             } else if resp.hovered() {
                                 painter.rect_filled(
@@ -2995,7 +3136,7 @@ impl App {
                 .on_hover_text(t.as_str());
         }
         if let Some(i) = clicked {
-            self.v.selected = Some(i);
+            self.click_row(i, &order, ctx.input(|inp| inp.modifiers));
         }
         if let Some(i) = double {
             self.go_to(Mode::Validate, i);
@@ -3033,6 +3174,17 @@ impl App {
                 RowAct::Trash => {
                     self.trash_book(i, &ctx);
                     return;
+                }
+                RowAct::Rename | RowAct::EditMany => {
+                    let path = self.v.paths[i].clone();
+                    let books = if self.v.chosen.len() >= 2 && self.v.chosen.contains(&path) {
+                        self.bulk_books()
+                    } else {
+                        vec![path]
+                    };
+                    if self.bulk.is_none() {
+                        self.bulk_start(books, a == RowAct::EditMany, &ctx);
+                    }
                 }
             }
         }
@@ -3408,6 +3560,7 @@ impl App {
         match id {
             "bat-ask" => {
                 self.org = None;
+                self.bulk = None;
                 self.bat = Some(Bat::Ask(repairable));
             }
             "bat-go" | "bat-go-all" => {
@@ -3429,6 +3582,7 @@ impl App {
             "bat-cancel" | "bat-ok" => self.bat = None,
             "org-go" => self.org_apply(),
             "org-undo" => self.org_undo(ctx),
+            id if id.starts_with("bulk-") => self.bulk_act(id, ctx),
             "org-cancel" | "org-ok" => {
                 if let Some(Org::Reading { run, .. }) = &self.org {
                     run.job.cancel();
@@ -3586,14 +3740,22 @@ impl App {
         let path = self.v.paths[i].clone();
         let profile = engine::PROFILES[self.s.profile];
         let shared = self.v.shared.clone();
-        if !shared.lock().unwrap().rechecking.insert(i) {
-            return;
-        }
+        let job = {
+            let mut s = shared.lock().unwrap();
+            if !s.rechecking.insert(i) {
+                return;
+            }
+            s.job
+        };
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let mut r = engine::validate_one(i, &path, profile);
             engine::cap_findings(&mut r);
             let mut s = shared.lock().unwrap();
+            // The table was made again meanwhile: row i is another book.
+            if s.job != job {
+                return;
+            }
             s.settle(i, r);
             s.rechecking.remove(&i);
             s.dirty = true;

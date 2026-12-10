@@ -127,6 +127,25 @@ pub fn repair_in_place(book: &Path, library: &Path, backup_root: &Path, decide: 
         let _ = std::fs::remove_file(&temp);
         return Repaired::Failed(e.to_string());
     }
+    let backup = match swap_in(book, &temp, library, backup_root) {
+        Ok(b) => b,
+        Err(e) => return Repaired::Failed(e),
+    };
+    Repaired::Done {
+        backup,
+        valid: after == 0,
+    }
+}
+
+/// Put `temp` (a new version of `book`, written beside it) in its place; the
+/// original moves to `backup_root`, under its path in `library`, and that
+/// path is returned. On failure the book is as it was and `temp` is gone.
+pub fn swap_in(
+    book: &Path,
+    temp: &Path,
+    library: &Path,
+    backup_root: &Path,
+) -> Result<PathBuf, String> {
     let rel = book
         .strip_prefix(library)
         .map(Path::to_path_buf)
@@ -137,18 +156,15 @@ pub fn repair_in_place(book: &Path, library: &Path, backup_root: &Path, decide: 
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| std::fs::rename(book, &backup));
     if let Err(e) = kept {
-        let _ = std::fs::remove_file(&temp);
-        return Repaired::Failed(e.to_string());
+        let _ = std::fs::remove_file(temp);
+        return Err(e.to_string());
     }
-    if let Err(e) = std::fs::rename(&temp, book) {
+    if let Err(e) = std::fs::rename(temp, book) {
         let _ = std::fs::rename(&backup, book);
-        let _ = std::fs::remove_file(&temp);
-        return Repaired::Failed(e.to_string());
+        let _ = std::fs::remove_file(temp);
+        return Err(e.to_string());
     }
-    Repaired::Done {
-        backup,
-        valid: after == 0,
-    }
+    Ok(backup)
 }
 
 /// Undo a batch repair of `book`: its original comes back from `backup` in
@@ -160,7 +176,7 @@ pub fn put_back(book: &Path, backup: &Path, backup_root: &Path) -> Result<(), St
 }
 
 /// A free hidden name beside `book`.
-fn hidden_beside(book: &Path) -> PathBuf {
+pub fn hidden_beside(book: &Path) -> PathBuf {
     let dir = book.parent().map(Path::to_path_buf).unwrap_or_default();
     let name = book
         .file_name()
@@ -304,7 +320,7 @@ fn folder_name(s: &str) -> Option<String> {
 }
 
 /// The file name's base and extension, with `.kepub.epub` kept whole.
-fn split_ext(name: &str) -> (&str, &str) {
+pub fn split_ext(name: &str) -> (&str, &str) {
     let lower = name.to_ascii_lowercase();
     let n = if lower.ends_with(".kepub.epub") {
         ".kepub.epub".len()
@@ -316,7 +332,7 @@ fn split_ext(name: &str) -> (&str, &str) {
 
 /// KOReader keeps a book's notes and progress in `<name without its last
 /// extension>.sdr` beside it.
-fn sidecar_of(book: &Path) -> PathBuf {
+pub fn sidecar_of(book: &Path) -> PathBuf {
     book.with_extension("sdr")
 }
 
@@ -464,27 +480,53 @@ pub fn undo(library: &Path, moves: &[Move]) -> (usize, Vec<String>) {
 }
 
 fn move_one(from: &Path, to: &Path, sidecar: Option<&(PathBuf, PathBuf)>) -> Result<(), String> {
-    if to.exists() {
+    if to.exists() && !case_only(from, to) {
         return Err(format!("{} exists", to.display()));
     }
-    if let Some((_, st)) = sidecar
+    if let Some((sf, st)) = sidecar
         && st.exists()
+        && !case_only(sf, st)
     {
         return Err(format!("{} exists", st.display()));
     }
     if let Some(d) = to.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    std::fs::rename(from, to).map_err(|e| e.to_string())?;
+    rename_one(from, to)?;
     if let Some((sf, st)) = sidecar
         && sf.exists()
-        && let Err(e) = std::fs::rename(sf, st)
+        && let Err(e) = rename_one(sf, st)
     {
         // The book without its notes would lose them: it goes back.
-        let _ = std::fs::rename(to, from);
-        return Err(e.to_string());
+        let _ = rename_one(to, from);
+        return Err(e);
     }
     Ok(())
+}
+
+/// Two paths that differ only in letter case: on most Macs, Windows and
+/// memory cards they name one file.
+fn case_only(a: &Path, b: &Path) -> bool {
+    a != b && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
+/// Rename `from` to `to`, never over another file. A change of letter case
+/// only goes through a hidden name: where the system tells case apart and
+/// `to` is another file, the book goes back and the rename is refused.
+fn rename_one(from: &Path, to: &Path) -> Result<(), String> {
+    if !case_only(from, to) {
+        return std::fs::rename(from, to).map_err(|e| e.to_string());
+    }
+    let temp = hidden_beside(from);
+    std::fs::rename(from, &temp).map_err(|e| e.to_string())?;
+    if to.exists() {
+        let _ = std::fs::rename(&temp, from);
+        return Err(format!("{} exists", to.display()));
+    }
+    std::fs::rename(&temp, to).map_err(|e| {
+        let _ = std::fs::rename(&temp, from);
+        e.to_string()
+    })
 }
 
 // ---------------------------------------------------------------------------

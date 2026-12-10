@@ -11,14 +11,26 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 ## [Unreleased]
 
 ### Added (desktop app)
+- **Several books at once** in the Library: ⌘-click (Ctrl-click), Shift-click
+  and ⌘A select rows. **Rename** names the selected books (or every book
+  shown) from their metadata, Title - Author or Author - Title, in their own
+  folders. **Edit metadata** sets author, sort name, series, number in
+  series, publisher, language, subjects, translators, editors and
+  illustrators alike in all of them, and can rename the files too. Both show
+  every change before they make it; edited books are written over with their
+  originals kept in `.epublift-backup/`, and Undo (or ⌘Z) reverses the whole
+  job.
 - **Update and restart** on Windows and Linux too: the new version is
   downloaded, its signature checked, put in place of the app and started.
   When the app's folder is not writable (on Windows, `C:\Program Files`), the
   update is saved to Downloads as before.
-- ⌘Z (Ctrl+Z on Windows and Linux) undoes Move to Trash in the Library, as
-  long as the status line offers Undo.
+- ⌘Z (Ctrl+Z on Windows and Linux) undoes Move to Trash, Repair all and
+  Organize by author in the Library, as long as the status line offers Undo.
 
 ### Fixed (desktop app)
+- The Library could show a book under a name it no longer had (and miss
+  others) when a check still running finished a book after the folder had
+  changed, for example after Undo of Organize by author.
 - A long status line in the Library (such as the system's reason why a book
   could not be moved to the Trash) no longer runs over the search field: it
   is cut to fit, and shows whole when the pointer rests on it.

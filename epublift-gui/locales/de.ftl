@@ -495,3 +495,98 @@ org-style-sort = Nachname, Vorname
 col-folder = Ordner
 col-file = Datei
 col-now-in = Jetzt in
+
+# Library: Rename files and Edit metadata of N books
+bulk-rename-key = Umbenennen
+bulk-edit-key = Metadaten bearbeiten
+bulk-scope-chosen = { $n ->
+    [one] Das ausgewählte Buch
+   *[other] Die { $n } ausgewählten Bücher
+}
+bulk-scope-shown = { $n ->
+    [one] Das angezeigte Buch
+   *[other] Die { $n } angezeigten Bücher
+}
+bulk-rename-menu = { $n ->
+    [one] Umbenennen…
+   *[other] { $n } Bücher umbenennen…
+}
+bulk-edit-menu = { $n ->
+    [one] Metadaten von 1 Buch bearbeiten…
+   *[other] Metadaten von { $n } Büchern bearbeiten…
+}
+bulk-reading = Metadaten werden gelesen: { $done } von { $total }
+bulk-by-title = Titel - Autor
+bulk-by-author = Autor - Titel
+bulk-rename-plan = { $n ->
+    [one] 1 neuer Name
+   *[other] { $n } neue Namen
+}
+bulk-same-name = { $n } bereits so benannt
+bulk-no-title = { $n ->
+    [one] 1 ohne Titel behält seinen Namen
+   *[other] { $n } ohne Titel behalten ihren Namen
+}
+bulk-unreadable = { $n } nicht lesbar
+bulk-rename-nothing = Jedes Buch ist bereits so benannt
+bulk-rename-go = { $n ->
+    [one] 1 Buch umbenennen
+   *[other] { $n } Bücher umbenennen
+}
+bulk-form = { $n ->
+    [one] 1 Buch bearbeiten
+   *[other] { $n } Bücher bearbeiten
+}
+bulk-form-hint = { $n ->
+    [one] Diese Felder in diesem Buch ändern. Ein Feld auf Behalten bleibt, wie es ist.
+   *[other] Diese Felder in allen { $n } Büchern ändern. Ein Feld auf Behalten bleibt, wie es jedes Buch hat.
+}
+bulk-keep = Behalten
+bulk-set = Setzen auf
+bulk-clear = Leeren
+bulk-number = Nummerieren ab
+bulk-add = Hinzufügen
+bulk-remove = Entfernen
+bulk-replace = Ersetzen durch
+f-series-number = Nummer in der Reihe
+bulk-hint-list = Mit ; trennen
+bulk-hint-language = z. B. en, tr, pt-BR
+bulk-rename-too = Dateien auch umbenennen
+bulk-preview = Vorschau
+bulk-back = Zurück
+bulk-empty = Ein Feld, das gesetzt wird, braucht einen Wert
+bulk-bad-number = Die erste Nummer der Reihe muss eine ganze Zahl sein
+bulk-bad-language = Die Sprache ist kein Sprachkürzel (en, tr, pt-BR)
+bulk-nothing-chosen = Wählen Sie ein Feld zum Ändern oder Dateien auch umbenennen
+bulk-file-name = Dateiname
+bulk-change = { $n ->
+    [one] 1 Buch ändert sich
+   *[other] { $n } Bücher ändern sich
+}
+bulk-same = { $n } haben diese Werte schon
+bulk-refused-n = { $n } übersprungen
+bulk-refused = übersprungen
+bulk-refused-required = übersprungen: ein Buch braucht Titel und Sprache
+bulk-refused-series = übersprungen: eine Nummer braucht einen Reihennamen
+bulk-nothing = Nichts zu ändern
+bulk-backup = die Originale kommen nach { $folder }
+bulk-save = { $n ->
+    [one] 1 Buch speichern
+   *[other] { $n } Bücher speichern
+}
+bulk-saving = Speichern: { $done } von { $total }…
+bulk-saved = { $n ->
+    [one] 1 Buch gespeichert
+   *[other] { $n } Bücher gespeichert
+}
+bulk-renamed = { $n } umbenannt
+bulk-worse = { $n } unverändert: Speichern brächte Fehler hinzu
+bulk-undone = { $n ->
+    [one] 1 Buch zurückgelegt
+   *[other] { $n } Bücher zurückgelegt
+}
+col-new-name = Neuer Name
+col-now = Jetzt
+col-book = Buch
+col-field = Feld
+col-new = Neu
