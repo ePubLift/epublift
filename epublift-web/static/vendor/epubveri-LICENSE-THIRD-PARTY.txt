@@ -412,7 +412,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 ================================================================
-getrandom 0.4.3 (MIT)
+getrandom 0.4.4 (MIT)
 ================================================================
 
 Copyright (c) 2018-2026 The rust-random Project Developers
@@ -532,9 +532,9 @@ DEALINGS IN THE SOFTWARE.
 ================================================================
 itoa 1.0.19 (MIT)
 pin-project-lite 0.2.19 (MIT)
-serde 1.0.229 (MIT)
-serde_core 1.0.229 (MIT)
-serde_json 1.0.154 (MIT)
+serde 1.0.230 (MIT)
+serde_core 1.0.230 (MIT)
+serde_json 1.0.157 (MIT)
 typed-path 0.13.0 (MIT)
 unicode-ident 1.0.27 (MIT)
 zmij 1.0.23 (MIT)
@@ -597,7 +597,7 @@ DEALINGS IN THE SOFTWARE.
 
 
 ================================================================
-memchr 2.8.3 (MIT)
+memchr 2.8.4 (MIT)
 ================================================================
 
 The MIT License (MIT)

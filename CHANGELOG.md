@@ -10,6 +10,39 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [cli-v7.2.0] - 2026-12-10
+
+EPUB 2 style sheets are held to CSS2, and repair fixes five of the findings.
+
+### Changed
+- `check` (epubveri 0.58.0): an EPUB 2 book's style sheets are checked
+  against CSS2, as the EPUB 2 specification asks. What goes beyond it
+  (`::before`, `rem`, `vh`, `white-space: pre-wrap`, CSS3 properties, …) is
+  reported as CSS-008, so some EPUB 2 books that passed before no longer do.
+  Upgrading to EPUB 3 clears these findings.
+- `repair` (epubsana 0.52.0) fixes five of them in EPUB 2 books: without
+  asking, `border-…: currentColor` dropped, `::after` → `:after`, `grey` →
+  `gray`, `overflow: unset` → `visible`, `@charset utf-8;` quoted; after
+  asking, an unused `@namespace` rule removed. It also removes, without
+  asking, an end tag that closes no element (e.g. a second `</div>`), where
+  an HTML parser drops the same tag.
+- `--kepub` uses kepubverto 0.8.0; the output is the same.
+
+### Security
+- serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659: a deep JSON value
+  could overflow the stack; a raw value read from a map skipped validation).
+- serde 1.0.230 and ecdsa 0.17.1 replace releases withdrawn from crates.io
+  (serde 1.0.229, ecdsa 0.17.0).
+
+## [web-v1.44.0] - 2026-12-10
+
+Validate holds EPUB 2 style sheets to CSS2; Repair fixes five of the findings.
+
+### Changed (web service)
+- Validate and Repair run epubveri 0.58.0 and epubsana 0.52.0 in the
+  browser, Optimize runs cli-v7.2.0's engine: the changes listed under
+  cli-v7.2.0 apply here too.
+
 ## [web-v1.43.0] - 2026-12-10
 
 The page wears the desktop app's icon; dependency fixes.
