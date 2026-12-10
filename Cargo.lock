@@ -1781,7 +1781,7 @@ checksum = "cfc1cc505827f4c23eedc297975a0fd038268d41293f389dd8ff3b574aefab19"
 
 [[package]]
 name = "epublift"
-version = "7.2.0"
+version = "7.3.0"
 dependencies = [
  "any_ascii",
  "anyhow",
@@ -1821,7 +1821,7 @@ dependencies = [
 
 [[package]]
 name = "epublift-gui"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ed25519-dalek",
  "eframe",
@@ -1852,7 +1852,7 @@ dependencies = [
 
 [[package]]
 name = "epublift-web"
-version = "1.44.0"
+version = "1.45.0"
 dependencies = [
  "anyhow",
  "axum",

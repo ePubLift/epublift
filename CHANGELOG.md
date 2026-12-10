@@ -10,6 +10,11 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [gui-v0.6.0] - 2026-12-10
+
+Several books at once in the Library: Rename and Edit metadata, with a
+preview and Undo. Update and restart on Windows and Linux too.
+
 ### Added (desktop app)
 - **Several books at once** in the Library: ⌘-click (Ctrl-click), Shift-click
   and ⌘A select rows. **Rename** names the selected books (or every book
@@ -35,6 +40,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   could not be moved to the Trash) no longer runs over the search field: it
   is cut to fit, and shows whole when the pointer rests on it.
 
+## [cli-v7.3.0] - 2026-12-10
+
+PDF import takes out decorated page numbers too.
+
 ### Changed (CLI)
 - PDF import reads through paginaverto 0.3.8: page numbers printed with
   something around them (`- 12 -`, `~ 12 ~`, or a number with a short running
@@ -42,6 +51,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   joined again. On 12 test PDFs one book changed: 50 page numbers with their
   running head gone, 36 paragraphs joined, 3 hyphenated words made whole; the
   other 11 are unchanged.
+
+## [web-v1.45.0] - 2026-12-10
+
+Import PDF takes out decorated page numbers too; the image runs on Alpine 3.25.
 
 ### Changed (web service)
 - Import PDF takes out decorated page numbers too (paginaverto 0.3.8).
