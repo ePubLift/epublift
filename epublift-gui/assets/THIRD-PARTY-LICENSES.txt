@@ -118,7 +118,7 @@ dispatch2 0.3.1  —  Zlib OR Apache-2.0 OR MIT
 dlib 0.5.3  —  MIT
 downcast-rs 1.2.1  —  MIT/Apache-2.0
 dpi 0.1.2  —  Apache-2.0 AND MIT
-ecdsa 0.17.0  —  Apache-2.0 OR MIT
+ecdsa 0.17.1  —  Apache-2.0 OR MIT
 ecolor 0.37.0  —  MIT OR Apache-2.0
 ed25519 3.0.0  —  Apache-2.0 OR MIT
 ed25519-dalek 3.0.0  —  BSD-3-Clause
@@ -332,8 +332,8 @@ scopeguard 1.2.0  —  MIT OR Apache-2.0
 sec1 0.8.1  —  Apache-2.0 OR MIT
 self_cell 1.3.0  —  Apache-2.0 OR GPL-2.0-only
 semver 1.0.28  —  MIT OR Apache-2.0
-serde 1.0.229  —  MIT OR Apache-2.0
-serde_core 1.0.229  —  MIT OR Apache-2.0
+serde 1.0.230  —  MIT OR Apache-2.0
+serde_core 1.0.230  —  MIT OR Apache-2.0
 serde_json 1.0.157  —  MIT OR Apache-2.0
 serde_spanned 1.1.3  —  MIT OR Apache-2.0
 sha1_smol 1.0.1  —  BSD-3-Clause
@@ -941,7 +941,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ----------------------------------------------------------------------------
-Applies to: adler2 2.0.1 (LICENSE-MIT), allocator-api2 0.2.22 (LICENSE-MIT), anyhow 1.0.105 (LICENSE-MIT), async-channel 2.5.0 (LICENSE-MIT), async-executor 1.14.1 (LICENSE-MIT), async-fs 2.2.0 (LICENSE-MIT), async-io 2.6.0 (LICENSE-MIT), async-lock 3.5.0 (LICENSE-MIT), async-net 2.0.0 (LICENSE-MIT), async-process 2.5.0 (LICENSE-MIT), async-signal 0.2.14 (LICENSE-MIT), async-task 4.7.1 (LICENSE-MIT), atomic-waker 1.1.2 (LICENSE-MIT), blocking 1.7.0 (LICENSE-MIT), concurrent-queue 2.5.0 (LICENSE-MIT), endi 1.1.1 (LICENSE-MIT), event-listener 5.4.2 (LICENSE-MIT), event-listener-strategy 0.5.4 (LICENSE-MIT), fastrand 2.5.0 (LICENSE-MIT), futures-lite 2.6.1 (LICENSE-MIT), glow 0.17.0 (LICENSE-MIT), group 0.14.0 (LICENSE-MIT), itoa 1.0.19 (LICENSE-MIT), khronos-egl 6.0.0 (LICENSE-MIT), linux-raw-sys 0.12.1 (LICENSE-MIT), linux-raw-sys 0.4.15 (LICENSE-MIT), once_cell 1.21.4 (LICENSE-MIT), ordered-stream 0.2.0 (LICENSE-MIT), parking 2.2.1 (LICENSE-MIT), pin-project-lite 0.2.19 (LICENSE-MIT), piper 0.2.5 (LICENSE-MIT), polling 3.11.0 (LICENSE-MIT), quote 1.0.47 (LICENSE-MIT), rsa 0.10.0 (LICENSE-MIT), rustc-hash 1.1.0 (LICENSE-MIT), rustc-hash 2.1.4 (LICENSE-MIT), rustix 0.38.44 (LICENSE-MIT), rustix 1.1.6 (LICENSE-MIT), semver 1.0.28 (LICENSE-MIT), serde 1.0.229 (LICENSE-MIT), serde_core 1.0.229 (LICENSE-MIT), serde_json 1.0.157 (LICENSE-MIT), smol_str 0.2.2 (LICENSE-MIT), syn 2.0.119 (LICENSE-MIT), syn 3.0.10 (LICENSE-MIT), thiserror 1.0.69 (LICENSE-MIT), thiserror 2.0.21 (LICENSE-MIT), typed-path 0.13.0 (LICENSE-MIT), typeid 1.0.3 (LICENSE-MIT), unic-langid 0.9.6 (LICENSE-MIT), unic-langid-impl 0.9.6 (LICENSE-MIT), unicode-ident 1.0.27 (LICENSE-MIT), x11-dl 2.21.0 (LICENSE-MIT), zbus-lockstep 0.5.2 (LICENSE-MIT), zmij 1.0.23 (LICENSE-MIT), zvariant_utils 4.2.0 (LICENSE)
+Applies to: adler2 2.0.1 (LICENSE-MIT), allocator-api2 0.2.22 (LICENSE-MIT), anyhow 1.0.105 (LICENSE-MIT), async-channel 2.5.0 (LICENSE-MIT), async-executor 1.14.1 (LICENSE-MIT), async-fs 2.2.0 (LICENSE-MIT), async-io 2.6.0 (LICENSE-MIT), async-lock 3.5.0 (LICENSE-MIT), async-net 2.0.0 (LICENSE-MIT), async-process 2.5.0 (LICENSE-MIT), async-signal 0.2.14 (LICENSE-MIT), async-task 4.7.1 (LICENSE-MIT), atomic-waker 1.1.2 (LICENSE-MIT), blocking 1.7.0 (LICENSE-MIT), concurrent-queue 2.5.0 (LICENSE-MIT), endi 1.1.1 (LICENSE-MIT), event-listener 5.4.2 (LICENSE-MIT), event-listener-strategy 0.5.4 (LICENSE-MIT), fastrand 2.5.0 (LICENSE-MIT), futures-lite 2.6.1 (LICENSE-MIT), glow 0.17.0 (LICENSE-MIT), group 0.14.0 (LICENSE-MIT), itoa 1.0.19 (LICENSE-MIT), khronos-egl 6.0.0 (LICENSE-MIT), linux-raw-sys 0.12.1 (LICENSE-MIT), linux-raw-sys 0.4.15 (LICENSE-MIT), once_cell 1.21.4 (LICENSE-MIT), ordered-stream 0.2.0 (LICENSE-MIT), parking 2.2.1 (LICENSE-MIT), pin-project-lite 0.2.19 (LICENSE-MIT), piper 0.2.5 (LICENSE-MIT), polling 3.11.0 (LICENSE-MIT), quote 1.0.47 (LICENSE-MIT), rsa 0.10.0 (LICENSE-MIT), rustc-hash 1.1.0 (LICENSE-MIT), rustc-hash 2.1.4 (LICENSE-MIT), rustix 0.38.44 (LICENSE-MIT), rustix 1.1.6 (LICENSE-MIT), semver 1.0.28 (LICENSE-MIT), serde 1.0.230 (LICENSE-MIT), serde_core 1.0.230 (LICENSE-MIT), serde_json 1.0.157 (LICENSE-MIT), smol_str 0.2.2 (LICENSE-MIT), syn 2.0.119 (LICENSE-MIT), syn 3.0.10 (LICENSE-MIT), thiserror 1.0.69 (LICENSE-MIT), thiserror 2.0.21 (LICENSE-MIT), typed-path 0.13.0 (LICENSE-MIT), typeid 1.0.3 (LICENSE-MIT), unic-langid 0.9.6 (LICENSE-MIT), unic-langid-impl 0.9.6 (LICENSE-MIT), unicode-ident 1.0.27 (LICENSE-MIT), x11-dl 2.21.0 (LICENSE-MIT), zbus-lockstep 0.5.2 (LICENSE-MIT), zmij 1.0.23 (LICENSE-MIT), zvariant_utils 4.2.0 (LICENSE)
 ----------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any
@@ -1670,7 +1670,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------
-Applies to: allocator-api2 0.2.22 (LICENSE-APACHE), anyhow 1.0.105 (LICENSE-APACHE), constant_time_eq 0.6.2 (LICENSE-APACHE), glifo 0.3.0 (LICENSE-APACHE), itoa 1.0.19 (LICENSE-APACHE), libc 0.2.191 (LICENSE-APACHE), litrs 1.1.0 (LICENSE-APACHE), quote 1.0.47 (LICENSE-APACHE), rustc-hash 2.1.4 (LICENSE-APACHE), semver 1.0.28 (LICENSE-APACHE), serde 1.0.229 (LICENSE-APACHE), serde_core 1.0.229 (LICENSE-APACHE), serde_json 1.0.157 (LICENSE-APACHE), syn 2.0.119 (LICENSE-APACHE), syn 3.0.10 (LICENSE-APACHE), thiserror 1.0.69 (LICENSE-APACHE), thiserror 2.0.21 (LICENSE-APACHE), typed-path 0.13.0 (LICENSE-APACHE), typeid 1.0.3 (LICENSE-APACHE), unicode-ident 1.0.27 (LICENSE-APACHE), utf8parse 0.2.2 (LICENSE-APACHE)
+Applies to: allocator-api2 0.2.22 (LICENSE-APACHE), anyhow 1.0.105 (LICENSE-APACHE), constant_time_eq 0.6.2 (LICENSE-APACHE), glifo 0.3.0 (LICENSE-APACHE), itoa 1.0.19 (LICENSE-APACHE), libc 0.2.191 (LICENSE-APACHE), litrs 1.1.0 (LICENSE-APACHE), quote 1.0.47 (LICENSE-APACHE), rustc-hash 2.1.4 (LICENSE-APACHE), semver 1.0.28 (LICENSE-APACHE), serde 1.0.230 (LICENSE-APACHE), serde_core 1.0.230 (LICENSE-APACHE), serde_json 1.0.157 (LICENSE-APACHE), syn 2.0.119 (LICENSE-APACHE), syn 3.0.10 (LICENSE-APACHE), thiserror 1.0.69 (LICENSE-APACHE), thiserror 2.0.21 (LICENSE-APACHE), typed-path 0.13.0 (LICENSE-APACHE), typeid 1.0.3 (LICENSE-APACHE), unicode-ident 1.0.27 (LICENSE-APACHE), utf8parse 0.2.2 (LICENSE-APACHE)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -5766,7 +5766,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 
 ----------------------------------------------------------------------------
-Applies to: ecdsa 0.17.0 (LICENSE-APACHE), ed25519 3.0.0 (LICENSE-APACHE), rfc6979 0.6.0 (LICENSE-APACHE)
+Applies to: ecdsa 0.17.1 (LICENSE-APACHE), ed25519 3.0.0 (LICENSE-APACHE), rfc6979 0.6.0 (LICENSE-APACHE)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -5972,7 +5972,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ----------------------------------------------------------------------------
-Applies to: ecdsa 0.17.0 (LICENSE-MIT), ed25519 3.0.0 (LICENSE-MIT), rfc6979 0.6.0 (LICENSE-MIT), signature 3.0.0 (LICENSE-MIT)
+Applies to: ecdsa 0.17.1 (LICENSE-MIT), ed25519 3.0.0 (LICENSE-MIT), rfc6979 0.6.0 (LICENSE-MIT), signature 3.0.0 (LICENSE-MIT)
 ----------------------------------------------------------------------------
 
 Copyright (c) 2018-2026 RustCrypto Developers

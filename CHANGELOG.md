@@ -10,8 +10,26 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [web-v1.43.0] - 2026-12-10
+
+The page wears the desktop app's icon; dependency fixes.
+
 ### Added (web service)
 - The same icon as the desktop app, as the page's favicon and home-screen icon.
+
+### Security
+- serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659: a deep JSON value
+  could overflow the stack; a raw value read from a map skipped validation).
+- serde 1.0.230 and ecdsa 0.17.1 replace releases withdrawn from crates.io
+  (serde 1.0.229, ecdsa 0.17.0).
+
+## [gui-v0.4.1] - 2026-12-10
+
+Dependency fixes only; the app works as in gui-v0.4.0.
+
+### Security
+- serde 1.0.230 and ecdsa 0.17.1 replace releases withdrawn from crates.io
+  (serde 1.0.229, ecdsa 0.17.0).
 
 ## [gui-v0.4.0] - 2026-12-08
 
