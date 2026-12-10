@@ -10,6 +10,18 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [gui-v0.5.0] - 2026-12-10
+
+The checks and repairs of cli-v7.2.0: EPUB 2 style sheets are held to CSS2.
+
+### Changed (desktop app)
+- Validate and the Library (epubveri 0.58.0) check an EPUB 2 book's style
+  sheets against CSS2 (CSS-008), so some EPUB 2 books that passed before
+  now need repair; Optimize's upgrade to EPUB 3 clears these findings.
+- Repair (epubsana 0.52.0) fixes five of them in EPUB 2 books and removes an
+  end tag that closes no element; see cli-v7.2.0.
+- eReader (Kobo) uses kepubverto 0.8.0; the output is the same.
+
 ## [cli-v7.2.0] - 2026-12-10
 
 EPUB 2 style sheets are held to CSS2, and repair fixes five of the findings.
