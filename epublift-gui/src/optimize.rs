@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 pub struct Choice {
     /// EPUB 3.4 (experimental) instead of 3.3.
     pub v34: bool,
-    /// 0 keep the images, 1 WebP, 2 JPEG XL (3.4 only; WebP under 3.3).
+    /// 0 keep the images, 1 WebP, 2 JPEG XL, 3 AVIF (JPEG XL and AVIF 3.4
+    /// only; WebP under 3.3).
     pub images: usize,
     /// Image quality, 1–100, when images are converted.
     pub quality: u8,
@@ -34,11 +35,13 @@ impl Choice {
         };
         let keep = self.images == 0;
         // An explicit format, as the web page sends it: WebP stays WebP under
-        // 3.4 (not its content-adaptive default); JPEG XL only under 3.4.
+        // 3.4 (not its content-adaptive default); JPEG XL and AVIF only under
+        // 3.4.
         let image_policy = match self.images {
             1 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP)),
             2 if self.v34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
-            2 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP)),
+            3 if self.v34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Avif)),
+            2 | 3 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP)),
             _ => None,
         };
         epublift::Options {
@@ -547,6 +550,26 @@ mod tests {
         assert!(matches!(
             o.image_policy,
             Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl))
+        ));
+        let o = Choice {
+            v34: true,
+            images: 3,
+            quality: 80,
+        }
+        .options();
+        assert!(matches!(
+            o.image_policy,
+            Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Avif))
+        ));
+        let o = Choice {
+            v34: false,
+            images: 3,
+            quality: 80,
+        }
+        .options();
+        assert!(matches!(
+            o.image_policy,
+            Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP))
         ));
         let o = Choice {
             v34: true,

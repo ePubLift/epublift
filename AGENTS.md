@@ -301,7 +301,7 @@ Default: `archival`. Opt-in:
 | Feature | Adds |
 | --- | --- |
 | `metadata` | `meta enrich` |
-| `epub34` | `--target 3.4`, with JPEG XL images (AVIF output is paused) |
+| `epub34` | `--target 3.4`, with AVIF and JPEG XL images |
 | `validate` | `check` |
 | `pdf` | PDF import from a text layer |
 | `pdf-ocr` | `pdf` plus OCR; models download on first use and are checked by SHA-256 |

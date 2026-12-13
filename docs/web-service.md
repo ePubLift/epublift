@@ -7,8 +7,12 @@ choose a mode from the switcher at the top of the panel:
   *WebP* to re-encode them smaller), with an in-page audit report. Options:
   image format, image quality, ASCII filenames, and Kobo `.kepub` output. A **Target
   version** selector also offers **EPUB 3.4** (experimental) — the draft spec's
-  new **JPEG XL** image format; pick JPEG XL, WebP, or keep original. (The
-  draft also adds AVIF; its output is paused until its encoder is fixed.)
+  new **AVIF** and **JPEG XL** image formats; pick AVIF, JPEG XL, WebP, or
+  keep original. AVIF is slow to encode: an image whose AVIF would not be
+  done within 90 seconds of the upload is encoded as WebP instead, so the
+  request stays within the 120-second limit. The result then says how many
+  images became WebP. A book's images are converted on several cores at
+  once: all cores but two, shared among the conversions running.
 - **Archive** — pack a book into a compact, **lossless** [`.eparc`](archiving.md)
   archive (solid Zstandard on text + fonts, media stored verbatim). Optional
   ASCII output name. An `.eparc` is an archive, not a readable e-book — keep it

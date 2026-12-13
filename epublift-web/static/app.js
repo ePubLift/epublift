@@ -164,7 +164,7 @@ if (verpills) verpills.querySelectorAll('.pill').forEach(p => {
     updateOptionVisibility();
     // Snap the image format to the new version's default (3.3 → Keep original,
     // 3.4 → JPEG XL: asking for 3.4 is asking for its image formats); the JPEG
-    // XL pill doesn't exist on 3.3.
+    // XL and AVIF pills don't exist on 3.3.
     setImgfmt(ver === '3.4' ? 'jxl' : 'keep', false);
     renderKepubDesc(); // filename in the .kepub note follows the version
   });
@@ -176,7 +176,7 @@ function renderKepubDesc() {
   if (kepubDesc) kepubDesc.innerHTML = fill('kepub_desc', { ver });
 }
 
-// Image-format pills (Keep original / WebP / JPEG XL).
+// Image-format pills (Keep original / WebP / JPEG XL / AVIF).
 function setImgfmt(fmt, locked) {
   imgfmt = fmt;
   if (!imgfmtpills) return;
@@ -219,7 +219,7 @@ go.addEventListener('click', async () => {
       fd.append('ascii', ascii.checked ? 'true' : 'false');
       fd.append('kepub', kepub.checked ? 'true' : 'false');
       fd.append('target', ver);
-      // The image-format pill drives everything (keep | webp | jxl);
+      // The image-format pill drives everything (keep | webp | jxl | avif);
       // the backend maps it for both versions.
       fd.append('image_format', imgfmt);
     } else if (mode === 'archive'){
@@ -301,6 +301,11 @@ function renderResult(m, data){
     setLabel(labBefore, 'stat_before'); setLabel(labAfter, 'stat_after'); setLabel(labSaved, 'stat_saved');
     fillStats(data.original_size, data.final_size, data.saved_pct);
     renderImageReport(data);
+    // AVIF images that would have run past the time limit went to WebP.
+    if (data.avif_fallbacks > 0){
+      resultSub.textContent = fill('avif_fallback', { n: data.avif_fallbacks });
+      resultSub.hidden = false;
+    }
   } else if (m === 'archive'){
     setLabel(labBefore, 'stat_original'); setLabel(labAfter, 'stat_archive'); setLabel(labSaved, 'stat_saved');
     fillStats(data.original_size, data.archive_size, data.saved_pct);

@@ -28,6 +28,12 @@ use tower_http::timeout::TimeoutLayer;
 /// real defense — not obscurity.
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MiB
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long after a convert request arrives its images must be done. AVIF is
+/// slow (median 1.4 s per megapixel) and an AVIF encode cannot be stopped once
+/// begun, so an image predicted to end later is encoded as WebP instead. The
+/// rest of [`REQUEST_TIMEOUT`] is left for packaging, Kobo markup and the
+/// response.
+const IMAGE_DEADLINE: Duration = Duration::from_secs(90);
 /// The most pages Import PDF reads by OCR, so a scan finishes inside
 /// [`REQUEST_TIMEOUT`]; a longer one is refused before OCR starts. The CLI has
 /// no such limit.
@@ -128,10 +134,24 @@ fn client_ip(headers: &HeaderMap, peer: SocketAddr) -> IpAddr {
         .unwrap_or(peer_ip)
 }
 
+impl AppState {
+    /// Threads for one conversion's images: every core but two, shared out
+    /// among the conversions running now (this one included), at least one.
+    fn image_workers(&self) -> usize {
+        let running = self
+            .slots
+            .saturating_sub(self.convert_slots.available_permits())
+            .max(1);
+        (epublift::default_image_workers() / running).max(1)
+    }
+}
+
 /// Shared service state.
 struct AppState {
     /// Caps simultaneous (CPU-heavy) conversions so latency stays predictable.
     convert_slots: Semaphore,
+    /// `convert_slots`' size.
+    slots: usize,
     /// Converted files awaiting download, keyed by an unguessable token.
     pending: Mutex<HashMap<String, Pending>>,
     /// Per-IP request rate limiter.
@@ -224,6 +244,7 @@ async fn main() {
     }
     let state = Arc::new(AppState {
         convert_slots: Semaphore::new(slots),
+        slots,
         pending: Mutex::new(HashMap::new()),
         limiter: RateLimiter::default(),
         smart_providers,
@@ -531,6 +552,8 @@ struct ConvertResponse {
     final_size: u64,
     saved_pct: f64,
     images: Vec<ImageRow>,
+    /// Images encoded as WebP instead of AVIF to stay within the time limit.
+    avif_fallbacks: usize,
     /// The CLI-identical text audit report (for the "Download report" link).
     report_text: String,
     /// One-time token to fetch the converted EPUB from `/download/{token}`.
@@ -587,6 +610,7 @@ async fn convert(
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Json<ConvertResponse>, ApiError> {
+    let image_deadline = std::time::Instant::now() + IMAGE_DEADLINE;
     // Rate-limit before reading the (potentially large) upload body.
     if !state.limiter.allow(client_ip(&headers, peer)) {
         return Err(ApiError(
@@ -615,10 +639,9 @@ async fn convert(
     } else {
         EpubVersion::LATEST
     };
-    // The image-format pill drives everything: keep | webp | jxl (JXL only on
-    // 3.4). `webp` is forced explicitly so 3.4 emits WebP rather than its
-    // content-adaptive default. AVIF output is paused: an `avif` from a cached
-    // page gets the 3.4 default (JPEG XL for photos, WebP for line-art).
+    // The image-format pill drives everything: keep | webp | jxl | avif (JXL
+    // and AVIF only on 3.4). `webp` is forced explicitly so 3.4 emits WebP
+    // rather than its content-adaptive default.
     let image_format = fields
         .get("image_format")
         .map(|s| s.trim())
@@ -627,6 +650,7 @@ async fn convert(
     let image_policy = match image_format {
         "webp" => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP)),
         "jxl" if target_34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
+        "avif" if target_34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Avif)),
         _ => None,
     };
     // For .kepub, a non-"keep" format opts into emitting it (needs the Kobo WebP
@@ -639,6 +663,7 @@ async fn convert(
         .acquire()
         .await
         .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "server busy".into()))?;
+    let image_workers = state.image_workers();
 
     // Everything below happens in a throwaway temp dir that is deleted when this
     // task ends — on success or error. No upload is ever persisted or logged.
@@ -658,6 +683,8 @@ async fn convert(
                     ImageStrategy::WebP
                 },
                 image_policy,
+                image_deadline: Some(image_deadline),
+                image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,
                 // The hosted service only ever emits conformant EPUBs; the
@@ -691,6 +718,7 @@ async fn convert(
                 final_size: report.final_size,
                 saved_pct: report.percent_saved(),
                 images,
+                avif_fallbacks: report.avif_fallbacks,
                 report_text,
                 download_token: String::new(), // filled in below
             };
@@ -1270,6 +1298,7 @@ async fn restore(
         .acquire()
         .await
         .map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "server busy".into()))?;
+    let image_workers = state.image_workers();
 
     let result =
         tokio::task::spawn_blocking(move || -> anyhow::Result<(RestoreResponse, Vec<u8>)> {
@@ -1306,6 +1335,8 @@ async fn restore(
                     ImageStrategy::WebP
                 },
                 image_policy: None,
+                image_deadline: None,
+                image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,
                 packaging: epublift::Packaging::Deflate,

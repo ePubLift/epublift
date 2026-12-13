@@ -131,13 +131,24 @@ compound" insight into a 3.4-native pipeline.
 
 ## Implementation status
 
-**Since cli-v6.0.0: images go through imagoverto, and AVIF output is
-paused.** imagoverto (the family's image converter) does the encoding; its
-0.1 writes no AVIF, because the AVIF encoder (zenravif 0.1.3) wrote 9 of 120
-shelf images visibly corrupt. Until AVIF returns through imagoverto, the
-`--target 3.4` default is **JPEG → JPEG XL, PNG → WebP**, `--image-format best`
-picks the smaller of WebP and JPEG XL, and `--image-format avif` is refused
-with a message. The history below describes the AVIF path as it was.
+**Now: images go through imagoverto, and AVIF is back.** imagoverto (the
+family's image converter) does the encoding. Its AVIF output was paused from
+cli-v6.0.0 (its first encoder, zenravif 0.1.3, wrote 9 of 120 shelf images
+visibly corrupt) and returns with imagoverto 0.1.8 (ravif 0.13 on rav1e,
+lossy, 8-bit 4:4:4; a profile other than sRGB is converted to sRGB first).
+The `--target 3.4` default is **JPEG → AVIF, PNG → WebP**, `--image-format
+avif|jxl` forces one format, and `--image-format best` keeps the smallest of
+WebP, JPEG XL and AVIF per image.
+
+Measured on 548 shelf books (12,415 JPEG/PNG images, q80, 2026-12-14):
+no AVIF came out broken (each decoded by libavif's avifdec; PSNR p1 32.1 dB
+against WebP's 27.3, medians 38.5 and 38.9). Image bytes, as a share of the
+original: 3.3 WebP 43.7%; JPEG → JPEG XL, PNG → WebP 44.0%; **JPEG → AVIF,
+PNG → WebP 41.4%**; `best` 39.8%. On JPEG sources AVIF is 7.3% smaller than
+JPEG XL. The price is time: an AVIF takes about 15× a WebP; per book the
+default needs a median 1.1 s and at most 337 s (a 450-image Gutenberg book,
+against 46 s with JPEG XL). The web service therefore encodes an image as
+WebP when its AVIF would end past its time limit.
 
 **CLI experiment working (2026-06-20), behind the opt-in `epub34` feature.**
 

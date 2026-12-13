@@ -15,12 +15,14 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Cursor;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use walkdir::WalkDir;
 
 /// Output image format the optimizer re-encodes raster images to. WebP is the
-/// EPUB 3.3 target; JPEG XL (and AVIF, once imagoverto writes it) become core
-/// media types in EPUB 3.4 and are emitted under `--target 3.4` (experimental,
-/// behind the `epub34` feature). JPEG and PNG, core in every EPUB version, are
+/// EPUB 3.3 target; AVIF and JPEG XL become core media types in EPUB 3.4 and
+/// are emitted under `--target 3.4` (experimental, behind the `epub34`
+/// feature). JPEG and PNG, core in every EPUB version, are
 /// the way back for readers that show none of the newer formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ImageFormat {
@@ -32,11 +34,19 @@ pub enum ImageFormat {
     Png,
 }
 
-/// Why AVIF output is refused: imagoverto 0.1 writes no AVIF (its encoder,
-/// zenravif 0.1.3, wrote 9 of 120 shelf images visibly corrupt). It returns
-/// with zenravif 0.2.
-pub const AVIF_PAUSED: &str = "AVIF output is paused until its encoder is fixed: it corrupted some \
-     images. Use JPEG XL (`jxl`) or WebP instead";
+/// AVIF encode time per megapixel the deadline plans with: above the p99 of
+/// 2,756 shelf images of 0.25 MP or more (imagoverto 0.1.8, 2026-12-14;
+/// median 1.4 s, p99 2.5 s). An AVIF encode cannot be cancelled once begun.
+const AVIF_SECS_PER_MEGAPIXEL: f64 = 2.5;
+
+/// Whether an AVIF encode of `image` would end after `deadline`.
+fn avif_would_overrun(image: &[u8], deadline: std::time::Instant) -> bool {
+    let megapixels = imagoverto::inspect(image)
+        .map(|i| f64::from(i.width) * f64::from(i.height) / 1e6)
+        .unwrap_or(0.0);
+    let predicted = std::time::Duration::from_secs_f64(megapixels * AVIF_SECS_PER_MEGAPIXEL);
+    std::time::Instant::now() + predicted > deadline
+}
 
 impl ImageFormat {
     /// File extension (no dot) for this format's output files.
@@ -91,8 +101,7 @@ pub enum FormatPolicy {
     Fixed(ImageFormat),
     /// Content-adaptive (the EPUB 3.4 default): pick per image from its *source*
     /// format, a free content-type signal — publishers use JPEG for photographs
-    /// and PNG for line-art/screenshots. **JPEG → JPEG XL, PNG → WebP** while
-    /// AVIF output is paused (it was JPEG → AVIF; see
+    /// and PNG for line-art/screenshots. **JPEG → AVIF, PNG → WebP** (see
     /// docs/design/epub-3.4-image-codec-choice.md).
     Auto,
     /// Thorough: encode every candidate format per image and keep the smallest
@@ -108,7 +117,7 @@ impl FormatPolicy {
         match self {
             FormatPolicy::Fixed(f) => f,
             FormatPolicy::Auto => match media_type {
-                "image/jpeg" | "image/jpg" => ImageFormat::Jxl,
+                "image/jpeg" | "image/jpg" => ImageFormat::Avif,
                 _ => ImageFormat::WebP,
             },
             FormatPolicy::Best => ImageFormat::WebP,
@@ -119,7 +128,7 @@ impl FormatPolicy {
     pub fn label(self) -> &'static str {
         match self {
             FormatPolicy::Fixed(f) => f.label(),
-            FormatPolicy::Auto => "JPEG XL for photos, WebP for line-art",
+            FormatPolicy::Auto => "AVIF for photos, WebP for line-art",
             FormatPolicy::Best => "smallest per image",
         }
     }
@@ -129,7 +138,7 @@ impl FormatPolicy {
         match self {
             FormatPolicy::Fixed(f) => vec![f],
             FormatPolicy::Auto => vec![self.format_for(media_type)],
-            FormatPolicy::Best => vec![ImageFormat::WebP, ImageFormat::Jxl],
+            FormatPolicy::Best => vec![ImageFormat::WebP, ImageFormat::Jxl, ImageFormat::Avif],
         }
     }
 }
@@ -154,6 +163,9 @@ pub struct OptimizeResult {
     pub manifest_changes: HashMap<String, ImageChange>,
     /// (old_reference, new_reference) pairs for updating document/style files.
     pub ref_pairs: Vec<(String, String)>,
+    /// Images encoded as WebP instead of AVIF because their AVIF would have
+    /// ended past the deadline.
+    pub avif_fallbacks: usize,
 }
 
 /// Raster media types we convert.
@@ -161,74 +173,167 @@ fn is_target_media_type(mt: &str) -> bool {
     matches!(mt, "image/jpeg" | "image/jpg" | "image/png")
 }
 
-/// Convert all eligible manifest images by `policy` at the given quality,
+/// One image read and encoded, before the book is touched.
+enum Encoded {
+    Missing {
+        decoded_href: String,
+    },
+    Unreadable {
+        decoded_href: String,
+        err: std::io::Error,
+    },
+    Done {
+        decoded_href: String,
+        img_path: std::path::PathBuf,
+        orig_size: u64,
+        /// The smallest candidate's format and bytes; `None` when none encoded.
+        best: Option<(ImageFormat, Vec<u8>)>,
+        last_err: Option<anyhow::Error>,
+        /// Encoded as WebP instead of AVIF to keep the deadline.
+        fell_back: bool,
+    },
+}
+
+/// Read one manifest image and encode it to memory by `policy`. Only reads:
+/// the book is changed by the caller, in manifest order.
+fn encode_one(
+    package_dir: &Path,
+    item: &ManifestItem,
+    quality: u8,
+    policy: FormatPolicy,
+    deadline: Option<std::time::Instant>,
+) -> Encoded {
+    // Hrefs are URL-encoded; decode to obtain the real on-disk path.
+    let decoded_href = unquote(&item.href);
+    let img_path = package_dir.join(&decoded_href);
+    if !img_path.exists() {
+        return Encoded::Missing { decoded_href };
+    }
+    let orig_bytes = match fs::read(&img_path) {
+        Ok(b) => b,
+        Err(err) => return Encoded::Unreadable { decoded_href, err },
+    };
+    // `Best` tries every candidate and keeps the smallest — valid because the
+    // quality scale is one across formats, so smallest bytes = smallest at
+    // matched quality.
+    let mut candidates = policy.candidates(&item.media_type);
+    let fell_back = candidates.contains(&ImageFormat::Avif)
+        && deadline.is_some_and(|d| avif_would_overrun(&orig_bytes, d));
+    if fell_back {
+        candidates.retain(|&f| f != ImageFormat::Avif);
+        if !candidates.contains(&ImageFormat::WebP) {
+            candidates.push(ImageFormat::WebP);
+        }
+    }
+    let mut best: Option<(ImageFormat, Vec<u8>)> = None;
+    let mut last_err = None;
+    for cand in candidates {
+        match reencode(&orig_bytes, quality, cand) {
+            Ok(bytes) if best.as_ref().is_none_or(|(_, b)| bytes.len() < b.len()) => {
+                best = Some((cand, bytes));
+            }
+            Ok(_) => {}
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Encoded::Done {
+        decoded_href,
+        img_path,
+        orig_size: orig_bytes.len() as u64,
+        best,
+        last_err,
+        fell_back,
+    }
+}
+
+/// All cores but two, at least one (family rule R1): the image pass's default.
+pub fn default_image_workers() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get().saturating_sub(2).max(1))
+        .unwrap_or(1)
+}
+
+/// How [`optimize_images`] encodes.
+#[derive(Debug, Clone, Copy)]
+pub struct ImagePass {
+    /// 1–100, on imagoverto's (WebP-anchored) scale.
+    pub quality: u8,
+    pub policy: FormatPolicy,
+    /// An image whose AVIF encode is predicted to end later is encoded as
+    /// WebP instead.
+    pub deadline: Option<std::time::Instant>,
+    /// Images encoded at once, one per thread.
+    pub workers: usize,
+}
+
+/// Convert all eligible manifest images by `pass.policy` at `pass.quality`,
 /// deleting originals and recording the manifest/reference changes.
+///
+/// With a `pass.deadline`, an image whose AVIF encode is predicted to end after it
+/// is encoded as WebP instead (an AVIF encode cannot be stopped once begun).
+/// Images are encoded on up to `pass.workers` threads, one image per thread.
 pub fn optimize_images(
     package_dir: &Path,
     items: &[ManifestItem],
     cover_id: Option<&str>,
-    quality: u8,
-    policy: FormatPolicy,
+    pass: &ImagePass,
     progress: &dyn Fn(&str),
 ) -> Result<OptimizeResult> {
-    if policy == FormatPolicy::Fixed(ImageFormat::Avif) {
-        anyhow::bail!("{AVIF_PAUSED}.");
-    }
+    let ImagePass {
+        quality,
+        policy,
+        deadline,
+        workers,
+    } = *pass;
     let mut result = OptimizeResult {
         metrics: Vec::new(),
         manifest_changes: HashMap::new(),
         ref_pairs: Vec::new(),
+        avif_fallbacks: 0,
     };
 
-    for item in items {
-        if !is_target_media_type(&item.media_type) {
-            continue;
-        }
-
-        // Hrefs are URL-encoded; decode to obtain the real on-disk path.
-        let decoded_href = unquote(&item.href);
-        let img_path = package_dir.join(&decoded_href);
-
-        if !img_path.exists() {
-            progress(&format!(
-                "  [!] Warning: Image file not found: {}",
-                basename(&decoded_href)
-            ));
-            continue;
-        }
-
-        let old_name = basename(&decoded_href).to_string();
-
-        let orig_bytes = match fs::read(&img_path) {
-            Ok(b) => b,
-            Err(e) => {
-                progress(&format!("  [!] Failed to read image {old_name}: {e}"));
-                continue;
+    // Images to convert, in manifest order. Each is read and encoded on one
+    // of `workers` threads; the results are applied here, in manifest order,
+    // so the book and the progress lines come out as a sequential run's.
+    let jobs: Vec<&ManifestItem> = items
+        .iter()
+        .filter(|i| is_target_media_type(&i.media_type))
+        .collect();
+    let mut apply = |item: &ManifestItem, enc: Encoded| {
+        let (decoded_href, img_path, orig_size, best, last_err) = match enc {
+            Encoded::Missing { decoded_href } => {
+                progress(&format!(
+                    "  [!] Warning: Image file not found: {}",
+                    basename(&decoded_href)
+                ));
+                return;
+            }
+            Encoded::Unreadable { decoded_href, err } => {
+                progress(&format!(
+                    "  [!] Failed to read image {}: {err}",
+                    basename(&decoded_href)
+                ));
+                return;
+            }
+            Encoded::Done {
+                decoded_href,
+                img_path,
+                orig_size,
+                best,
+                last_err,
+                fell_back,
+            } => {
+                result.avif_fallbacks += usize::from(fell_back);
+                (decoded_href, img_path, orig_size, best, last_err)
             }
         };
-        let orig_size = orig_bytes.len() as u64;
-
-        // Encode to memory first so we can compare sizes against the original.
-        // `Best` tries every candidate and keeps the smallest — valid because
-        // the quality scale is one across formats, so smallest bytes = smallest
-        // at matched quality.
-        let mut best: Option<(ImageFormat, Vec<u8>)> = None;
-        let mut last_err = None;
-        for cand in policy.candidates(&item.media_type) {
-            match reencode(&orig_bytes, quality, cand) {
-                Ok(bytes) if best.as_ref().is_none_or(|(_, b)| bytes.len() < b.len()) => {
-                    best = Some((cand, bytes));
-                }
-                Ok(_) => {}
-                Err(e) => last_err = Some(e),
-            }
-        }
+        let old_name = basename(&decoded_href).to_string();
         let (format, encoded) = match best {
             Some(x) => x,
             None => {
                 let why = last_err.map(|e| format!(": {e}")).unwrap_or_default();
                 progress(&format!("  [!] Failed to convert image {old_name}{why}"));
-                continue;
+                return;
             }
         };
         let new_size = encoded.len() as u64;
@@ -252,7 +357,7 @@ pub fn optimize_images(
                 kept: true,
                 format: None,
             });
-            continue;
+            return;
         }
 
         // The output extension/path follow the chosen format (known only now for
@@ -264,7 +369,7 @@ pub fn optimize_images(
                 "  [!] Failed to write {}: {e}",
                 basename(&new_href)
             ));
-            continue;
+            return;
         }
         let _ = fs::remove_file(&img_path);
 
@@ -312,8 +417,44 @@ pub fn optimize_images(
             decoded_href.clone(),
             new_href.clone(),
         );
-    }
+    };
 
+    let workers = workers.clamp(1, jobs.len().max(1));
+    let next = AtomicUsize::new(0);
+    let (tx, rx) = mpsc::channel::<(usize, Encoded)>();
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            let (tx, next, jobs) = (tx.clone(), &next, &jobs);
+            s.spawn(move || {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(item) = jobs.get(i) else { break };
+                    let enc = encode_one(package_dir, item, quality, policy, deadline);
+                    if tx.send((i, enc)).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        drop(tx);
+        // Apply in manifest order as results arrive (they finish out of order).
+        let mut waiting: HashMap<usize, Encoded> = HashMap::new();
+        let mut due = 0;
+        for (i, enc) in rx {
+            waiting.insert(i, enc);
+            while let Some(enc) = waiting.remove(&due) {
+                apply(jobs[due], enc);
+                due += 1;
+            }
+        }
+    });
+
+    if result.avif_fallbacks > 0 {
+        progress(&format!(
+            "  [!] Time limit: {} image(s) encoded as WebP instead of AVIF",
+            result.avif_fallbacks
+        ));
+    }
     Ok(result)
 }
 
@@ -325,7 +466,7 @@ pub(crate) fn source_jpeg_quality(data: &[u8]) -> Option<u8> {
 }
 
 /// The libjpeg quality imagoverto writes for a JPEG target at `quality` on its
-/// own (WebP) scale. A copy of imagoverto 0.1.6's `src/encode.rs` curve, which
+/// own (WebP) scale. A copy of imagoverto 0.1.8's `src/encode.rs` curve, which
 /// is not public API: imagoverto announces a refit in its release notes.
 fn imagoverto_jpeg_quality(quality: u8) -> u8 {
     let q = f32::from(quality).clamp(45.0, 95.0);
@@ -364,9 +505,6 @@ fn target_quality(original: &[u8], quality: u8, format: ImageFormat) -> Result<O
 /// without the keep-if-not-smaller decision: the bytes [`optimize_images`]
 /// would weigh against the original. The building block of size estimates.
 pub fn reencode(original: &[u8], quality: u8, format: ImageFormat) -> Result<Vec<u8>> {
-    if format == ImageFormat::Avif {
-        anyhow::bail!("{AVIF_PAUSED}.");
-    }
     let mut options = imagoverto::Options::new(format.to_imagoverto());
     if let Some(q) = target_quality(original, quality, format)? {
         options = options.with_quality(q);
@@ -759,32 +897,126 @@ mod tests {
     }
 
     #[test]
-    fn avif_output_is_paused() {
-        assert!(reencode(&jpeg_at(90), 85, ImageFormat::Avif).is_err());
-        let dir = tempfile::tempdir().unwrap();
-        let err = optimize_images(
-            dir.path(),
-            &[],
-            None,
-            80,
-            FormatPolicy::Fixed(ImageFormat::Avif),
-            &|_| {},
+    fn avif_comes_back_at_its_size() {
+        let avif = reencode(&jpeg_at(90), 85, ImageFormat::Avif).unwrap();
+        assert_eq!(
+            imagoverto::Format::sniff(&avif),
+            Some(imagoverto::Format::Avif)
         );
-        assert!(err.is_err());
-        // The 3.4 default sends photos to JPEG XL now, and `best` never tries AVIF.
+        let info = imagoverto::inspect(&avif).unwrap();
+        assert_eq!((info.width, info.height), (64, 64));
+    }
+
+    #[test]
+    fn photos_go_to_avif_and_best_tries_it() {
         assert_eq!(
             FormatPolicy::Auto.format_for("image/jpeg"),
-            ImageFormat::Jxl
+            ImageFormat::Avif
         );
         assert_eq!(
             FormatPolicy::Auto.format_for("image/png"),
             ImageFormat::WebP
         );
         assert!(
-            !FormatPolicy::Best
+            FormatPolicy::Best
                 .candidates("image/jpeg")
                 .contains(&ImageFormat::Avif)
         );
+    }
+
+    #[test]
+    fn avif_past_the_deadline_becomes_webp() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.jpg"), jpeg_at(95)).unwrap();
+        let items = [ManifestItem {
+            id: "a".into(),
+            href: "a.jpg".into(),
+            media_type: "image/jpeg".into(),
+        }];
+        let lines = std::cell::RefCell::new(Vec::new());
+        let past = std::time::Instant::now();
+        let out = optimize_images(
+            dir.path(),
+            &items,
+            None,
+            &ImagePass {
+                quality: 80,
+                policy: FormatPolicy::Fixed(ImageFormat::Avif),
+                deadline: Some(past),
+                workers: 2,
+            },
+            &|l| lines.borrow_mut().push(l.to_string()),
+        )
+        .unwrap();
+        assert_eq!(out.metrics[0].format, Some(ImageFormat::WebP));
+        assert_eq!(out.avif_fallbacks, 1);
+        assert!(lines.borrow().iter().any(|l| l.contains("instead of AVIF")));
+        // Without a deadline the same image is AVIF.
+        fs::write(dir.path().join("a.jpg"), jpeg_at(95)).unwrap();
+        let out = optimize_images(
+            dir.path(),
+            &items,
+            None,
+            &ImagePass {
+                quality: 80,
+                policy: FormatPolicy::Fixed(ImageFormat::Avif),
+                deadline: None,
+                workers: 2,
+            },
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(out.metrics[0].format, Some(ImageFormat::Avif));
+    }
+
+    #[test]
+    fn parallel_images_come_out_as_sequential_ones() {
+        let raw = estimate_inputs();
+        let items: Vec<ManifestItem> = (0..raw.len())
+            .map(|k| ManifestItem {
+                id: format!("i{k}"),
+                href: format!("img%20{k}.jpg"),
+                media_type: "image/jpeg".into(),
+            })
+            .collect();
+        let run = |workers: usize| {
+            let dir = tempfile::tempdir().unwrap();
+            for (k, b) in raw.iter().enumerate() {
+                fs::write(dir.path().join(format!("img {k}.jpg")), b).unwrap();
+            }
+            let lines = std::cell::RefCell::new(Vec::new());
+            let out = optimize_images(
+                dir.path(),
+                &items,
+                None,
+                &ImagePass {
+                    quality: 80,
+                    policy: FormatPolicy::Best,
+                    deadline: None,
+                    workers,
+                },
+                &|l| lines.borrow_mut().push(l.to_string()),
+            )
+            .unwrap();
+            let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(dir.path())
+                .unwrap()
+                .map(|e| {
+                    let e = e.unwrap();
+                    (
+                        e.file_name().to_string_lossy().into(),
+                        fs::read(e.path()).unwrap(),
+                    )
+                })
+                .collect();
+            files.sort();
+            let metrics: Vec<_> = out
+                .metrics
+                .iter()
+                .map(|m| (m.name.clone(), m.new_size, m.format))
+                .collect();
+            (metrics, out.ref_pairs, lines.into_inner(), files)
+        };
+        assert_eq!(run(1), run(4));
     }
 
     fn estimate_inputs() -> Vec<Vec<u8>> {

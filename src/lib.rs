@@ -64,7 +64,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use opf::RewriteParams;
 
 pub use images::{
-    AVIF_PAUSED, EstimateInput, FormatEstimate, FormatPolicy, ImageFormat, ImageMetric,
+    EstimateInput, FormatEstimate, FormatPolicy, ImageFormat, ImageMetric, default_image_workers,
     estimate_format, reencode,
 };
 
@@ -86,7 +86,7 @@ pub enum EpubVersion {
     #[default]
     V3_3,
     /// EPUB 3.4 — experimental: AVIF / JPEG XL images become core media types.
-    /// Requires the `epub34` build feature; emits JPEG XL (AVIF output is paused). See docs/epub-3.4.md.
+    /// Requires the `epub34` build feature; emits AVIF for photos and WebP for line-art. See docs/epub-3.4.md.
     V3_4,
 }
 
@@ -193,8 +193,14 @@ pub struct Options {
     /// version's default ([`FormatPolicy::Fixed`]`(WebP)` for 3.3, the
     /// content-adaptive [`FormatPolicy::Auto`] for 3.4). `Some(..)` overrides:
     /// `Fixed(f)` forces one format, `Best` keeps the smallest per image.
-    /// `Fixed(Avif)` is refused while AVIF output is paused ([`AVIF_PAUSED`]).
     pub image_policy: Option<FormatPolicy>,
+    /// When the image pass must be done. An image whose AVIF encode is
+    /// predicted to end later is encoded as WebP instead, since an AVIF encode
+    /// cannot be stopped once begun. `None` (the default): no limit.
+    pub image_deadline: Option<std::time::Instant>,
+    /// How many images are encoded at once, one per thread. `None` (the
+    /// default): every core but two, at least one.
+    pub image_workers: Option<usize>,
     /// Container packaging. Defaults to conformant [`Packaging::Deflate`];
     /// [`Packaging::Zstd`] is the experimental measurement mode and requires the
     /// `zstd-experimental` build feature.
@@ -211,6 +217,8 @@ impl Default for Options {
             target_version: EpubVersion::LATEST,
             image_strategy: ImageStrategy::default(),
             image_policy: None,
+            image_deadline: None,
+            image_workers: None,
             kepub: false,
             kepub_webp: false,
             packaging: Packaging::default(),
@@ -233,6 +241,9 @@ pub struct Report {
     pub final_size: u64,
     /// Per-image conversion metrics.
     pub image_metrics: Vec<ImageMetric>,
+    /// Images encoded as WebP instead of AVIF because their AVIF would have
+    /// ended past [`Options::image_deadline`].
+    pub avif_fallbacks: usize,
     /// The EPUB version that was targeted.
     pub target_version: EpubVersion,
     /// EPUB 3.4 "outdated"/deprecated features found in the source (informational;
@@ -637,7 +648,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
         ImageStrategy::WebP => {
             // Format selection: an explicit policy wins; otherwise the version
             // default — 3.3 → WebP, 3.4 → content-adaptive (per image, from the
-            // source type: JPEG → JPEG XL, PNG → WebP).
+            // source type: JPEG → AVIF, PNG → WebP).
             let policy = options
                 .image_policy
                 .unwrap_or(match options.target_version {
@@ -652,8 +663,14 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
                 &package_dir,
                 &info.items,
                 info.cover_id.as_deref(),
-                quality,
-                policy,
+                &images::ImagePass {
+                    quality,
+                    policy,
+                    deadline: options.image_deadline,
+                    workers: options
+                        .image_workers
+                        .unwrap_or_else(images::default_image_workers),
+                },
                 &progress,
             )?;
             images::update_document_references(temp_path, &opt.ref_pairs, &progress);
@@ -665,6 +682,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
                 metrics: Vec::new(),
                 manifest_changes: HashMap::new(),
                 ref_pairs: Vec::new(),
+                avif_fallbacks: 0,
             }
         }
     };
@@ -803,6 +821,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
         original_size,
         final_size,
         image_metrics: opt.metrics,
+        avif_fallbacks: opt.avif_fallbacks,
         target_version: options.target_version,
         outdated_features: outdated,
         presentational,

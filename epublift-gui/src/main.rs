@@ -5751,10 +5751,12 @@ impl App {
             return;
         };
         // Optimize as Settings › Optimize says; eReader as its target needs.
-        let opts = match self.lane {
+        // The images are encoded on as many cores as Settings gives the app.
+        let mut opts = match self.lane {
             Lane::Optimize => self.opt_choice().options(),
             Lane::EReader => optimize::kobo_options(self.s.kobo_images == 1),
         };
+        opts.image_workers = Some(self.s.cores.max(1));
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let o = opts.clone();
@@ -6650,6 +6652,7 @@ impl App {
                 let images = match (c0.images, c0.v34) {
                     (0, _) => cx.t("img-keep"),
                     (2, true) => format!("JPEG XL · {} %", c0.quality),
+                    (3, true) => format!("AVIF · {} %", c0.quality),
                     _ => format!("WebP · {} %", c0.quality),
                 };
                 heading(
@@ -8858,15 +8861,17 @@ impl App {
         let mut img_opts = vec![cx.t("img-keep"), "WebP".to_string()];
         if v34 {
             img_opts.push("JPEG XL".to_string());
-        } else if self.s.images == 2 {
-            self.s.images = 1; // JPEG XL is EPUB 3.4's
+            img_opts.push("AVIF".to_string());
+        } else if self.s.images >= 2 {
+            self.s.images = 1; // JPEG XL and AVIF are EPUB 3.4's
         }
+        let idy = (seg_lines(ui, cx, ix, rseg, &img_opts) - 1) as f32 * SEG_LINE;
         let converting = self.s.images != 0;
         let qualities = [70u8, 80, 90, 100];
         let q_opts = qualities.map(|q| q.to_string());
         let note_34 = v34.then(|| note(cx.t("opt-34-note"), rx + colw - 16.0 - ix));
         let opt_rows = if converting { 4 } else { 3 };
-        let opt_extra = mdy + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0);
+        let opt_extra = mdy + idy + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0);
         let opt = section(
             ui,
             rx,
@@ -8916,7 +8921,7 @@ impl App {
             &img_opts,
             &mut self.s.images,
         );
-        oy += row + 12.0;
+        oy += row + 12.0 + idy;
         if converting {
             caps(
                 ui,

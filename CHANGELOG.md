@@ -10,6 +10,32 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Changed (CLI)
+- **AVIF output is back**, through imagoverto 0.1.8: `--image-format avif`
+  writes AVIF instead of being refused, `--image-format best` tries AVIF
+  besides WebP and JPEG XL, and the `--target 3.4` default sends photos
+  (JPEG sources) to **AVIF** instead of JPEG XL; line-art (PNG) stays WebP.
+  On 548 shelf books the default's images came to 41.4% of the original
+  against 44.0% with JPEG XL, and no AVIF came out broken. AVIF is slower:
+  about 15× a WebP per image. AVIF is lossy only and written in sRGB (a
+  source with another profile is converted).
+- A book's images are converted **on all cores but two** at once, one image
+  per core, instead of one after another; the book comes out the same.
+
+### Added (web service)
+- An **AVIF** choice under EPUB 3.4 in Optimize. An image whose AVIF would
+  not be done within 90 seconds of the upload is encoded as WebP instead,
+  so the request stays within its 120-second limit; the result then says
+  how many images became WebP, in all 13 languages.
+- A book's images are converted on several cores at once: all cores but
+  two, shared among the conversions running at the time.
+
+### Changed (desktop app)
+- **Optimize** and **eReader** convert a book's images on as many cores as
+  Settings › cores gives the app (all but two by default), instead of one.
+- **AVIF** joins JPEG XL as an image format for EPUB 3.4 in Settings ›
+  Optimize. It is slower than the others (about 15× WebP per image).
+
 ## [gui-v0.6.1] - 2026-12-11
 
 Tick boxes select books in the Library. On Windows and Linux, this is the

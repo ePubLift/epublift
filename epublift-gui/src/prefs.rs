@@ -35,7 +35,8 @@ pub struct Prefs {
     /// ASCII letters only in new books' names (Işık → Isik).
     pub name_ascii: bool,
     pub target: usize,
-    /// Optimize's images: 0 as they are, 1 WebP, 2 JPEG XL (3.4 only).
+    /// Optimize's images: 0 as they are, 1 WebP, 2 JPEG XL, 3 AVIF (the last
+    /// two 3.4 only).
     pub images: usize,
     /// Optimize's image quality, when images are converted.
     pub quality: u8,
@@ -133,7 +134,7 @@ impl Prefs {
         if self.kobo_images > 1 {
             self.kobo_images = d.kobo_images;
         }
-        if self.images > 2 {
+        if self.images > 3 {
             self.images = d.images;
         }
         if !(1..=100).contains(&self.quality) {

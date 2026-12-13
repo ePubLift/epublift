@@ -112,18 +112,18 @@ struct Args {
     kepub_webp: bool,
 
     /// [EXPERIMENTAL] Target EPUB version: "3.3" (default) or "3.4". 3.4 uses the
-    /// new core image types content-adaptively: photos (JPEG sources) → JPEG XL,
+    /// new core image types content-adaptively: photos (JPEG sources) → AVIF,
     /// line-art (PNG sources) → WebP. Needs the `epub34` feature. See docs/epub-3.4.md.
     #[cfg(feature = "epub34")]
     #[arg(long, default_value = "3.3", value_name = "3.3|3.4", value_parser = ["3.3", "3.4"])]
     target: String,
 
-    /// [EXPERIMENTAL] Image format for EPUB 3.4 (implies --target 3.4): "jxl"
-    /// forces JPEG XL; "best" encodes WebP and JPEG XL per image and keeps the
-    /// smaller. Default (no flag) is content-adaptive — JPEG XL for JPEG sources,
-    /// WebP for PNG. "avif" is refused while AVIF output is paused.
+    /// [EXPERIMENTAL] Image format for EPUB 3.4 (implies --target 3.4): "avif"
+    /// forces AVIF, "jxl" forces JPEG XL; "best" encodes WebP, JPEG XL and AVIF
+    /// per image and keeps the smallest. Default (no flag) is content-adaptive —
+    /// AVIF for JPEG sources, WebP for PNG.
     #[cfg(feature = "epub34")]
-    #[arg(long, value_name = "jxl|best", value_parser = image_format_values())]
+    #[arg(long, value_name = "avif|jxl|best", value_parser = ["avif", "jxl", "best"])]
     image_format: Option<String>,
 
     /// [EXPERIMENTAL] Package the container with Zstandard (ZIP method 93)
@@ -591,24 +591,12 @@ struct RestoreArgs {
     quality: u8,
 
     /// [EXPERIMENTAL] Image format for a 3.4 re-target (implies --target 3.4):
-    /// "jxl" forces JPEG XL, "best" keeps the smaller of WebP and JPEG XL per
-    /// image. Default (no flag) is content-adaptive — JPEG XL for JPEG sources,
-    /// WebP for PNG. "avif" is refused while AVIF output is paused.
+    /// "avif" forces AVIF, "jxl" forces JPEG XL, "best" keeps the smallest of
+    /// WebP, JPEG XL and AVIF per image. Default (no flag) is content-adaptive —
+    /// AVIF for JPEG sources, WebP for PNG.
     #[cfg(feature = "epub34")]
-    #[arg(long, value_name = "jxl|best", value_parser = image_format_values())]
+    #[arg(long, value_name = "avif|jxl|best", value_parser = ["avif", "jxl", "best"])]
     image_format: Option<String>,
-}
-
-/// `--image-format`'s values. `avif` is accepted by the parser only to be
-/// refused with the reason (AVIF output is paused); it is not listed.
-#[cfg(feature = "epub34")]
-fn image_format_values() -> clap::builder::PossibleValuesParser {
-    use clap::builder::PossibleValue;
-    clap::builder::PossibleValuesParser::new([
-        PossibleValue::new("jxl"),
-        PossibleValue::new("best"),
-        PossibleValue::new("avif").hide(true),
-    ])
 }
 
 /// `restore --target`'s values. `2` / `2.0` are accepted by the parser only to
@@ -1803,14 +1791,11 @@ fn run_convert(args: Args) -> Result<()> {
     #[cfg(feature = "epub34")]
     let image_policy = match args.image_format.as_deref() {
         None => None,
-        Some("avif") => anyhow::bail!(
-            "--image-format avif: {}. Supported: jxl, best; see --help.",
-            epublift::AVIF_PAUSED
-        ),
+        Some("avif") => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Avif)),
         Some("jxl") => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
         Some("best") => Some(epublift::FormatPolicy::Best),
         Some(other) => {
-            anyhow::bail!("unknown --image-format '{other}'. Supported: jxl, best.")
+            anyhow::bail!("unknown --image-format '{other}'. Supported: avif, jxl, best.")
         }
     };
     // avif/jxl/best are 3.4 formats, so an explicit `--image-format` implies 3.4.
@@ -1844,6 +1829,8 @@ fn run_convert(args: Args) -> Result<()> {
             ImageStrategy::KeepOriginal
         },
         image_policy,
+        image_deadline: None,
+        image_workers: None,
         kepub: args.kepub,
         kepub_webp: args.kepub_webp || (args.kepub && args.webp),
         packaging,
@@ -1986,14 +1973,11 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
     #[cfg(feature = "epub34")]
     let image_policy = match args.image_format.as_deref() {
         None => None,
-        Some("avif") => anyhow::bail!(
-            "--image-format avif: {}. Supported: jxl, best; see --help.",
-            epublift::AVIF_PAUSED
-        ),
+        Some("avif") => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Avif)),
         Some("jxl") => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
         Some("best") => Some(epublift::FormatPolicy::Best),
         Some(other) => {
-            anyhow::bail!("unknown --image-format '{other}'. Supported: jxl, best.")
+            anyhow::bail!("unknown --image-format '{other}'. Supported: avif, jxl, best.")
         }
     };
     #[cfg(not(feature = "epub34"))]
@@ -2059,6 +2043,8 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
                 ImageStrategy::KeepOriginal
             },
             image_policy,
+            image_deadline: None,
+            image_workers: None,
             kepub: args.kepub,
             kepub_webp: args.kepub_webp || (args.kepub && args.webp),
             packaging: epublift::Packaging::Deflate,

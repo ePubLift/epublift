@@ -78,7 +78,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # Image conversion, one image in, one image out: the family's imagoverto
 # (WebP, JPEG XL, JPEG, PNG out; all five read; the quality scale, limits and
 # codec defects are its own). epublift keeps the book's rules on top of it.
-imagoverto = { version = "0.1.6", default-features = false }
+imagoverto = { version = "0.1.8", default-features = false }
 quick-xml = "0.42"
 roxmltree = "0.21"
 regex = "1"

@@ -126,7 +126,10 @@ fn a_value_outside_its_set_is_refused() {
         #[cfg(feature = "epub34")]
         (&["-i", p, "-o", o, "--target", "9"], "3.3, 3.4"),
         #[cfg(feature = "epub34")]
-        (&["-i", p, "-o", o, "--image-format", "avif"], "jxl, best"),
+        (
+            &["-i", p, "-o", o, "--image-format", "x"],
+            "avif, jxl, best",
+        ),
     ] {
         let (code, stdout, stderr) = run(args);
         assert_eq!(code, Some(2), "{args:?}");
