@@ -393,6 +393,7 @@ ere-missing = Ontbrekende metadata: { $fields }. Die blijven leeg in de biblioth
 ere-worse = Niet opgeslagen: de Kobo-kopie zou { $n } fouten hebben gehad.
 ere-working = Kobo-kopie wordt voorbereid…
 kobo-webp-note = Kobo toont WebP-afbeeldingen alleen met de WebP-plug-in; zonder blijven ze leeg. Laat ze ongewijzigd als je Kobo die niet heeft.
+img-jpeg-note = WebP-, AVIF- en JPEG XL-afbeeldingen worden JPEG (PNG als ze verliesvrij of transparant zijn); JPEG- en PNG-afbeeldingen blijven zoals ze zijn. Het boek kan groter worden.
 ere-start-hint = Of kies in Bibliotheek een geldig boek en ga naar E-reader.
 go-ereader = Verder in E-reader
 opt-errors-stay = Dit boek heeft { $n } fouten die Repareren niet kan oplossen, alleen een mens. Optimaliseren lost ze niet op en ze blijven; het resultaat wordt alleen bewaard als geen soort fout toeneemt.

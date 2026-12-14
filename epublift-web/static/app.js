@@ -164,7 +164,7 @@ if (verpills) verpills.querySelectorAll('.pill').forEach(p => {
     updateOptionVisibility();
     // Snap the image format to the new version's default (3.3 → Keep original,
     // 3.4 → JPEG XL: asking for 3.4 is asking for its image formats); the JPEG
-    // XL and AVIF pills don't exist on 3.3.
+    // XL and AVIF pills don't exist on 3.3, nor the JPEG one on 3.4.
     setImgfmt(ver === '3.4' ? 'jxl' : 'keep', false);
     renderKepubDesc(); // filename in the .kepub note follows the version
   });
@@ -176,7 +176,7 @@ function renderKepubDesc() {
   if (kepubDesc) kepubDesc.innerHTML = fill('kepub_desc', { ver });
 }
 
-// Image-format pills (Keep original / WebP / JPEG XL / AVIF).
+// Image-format pills (Keep original / WebP / JPEG / JPEG XL / AVIF).
 function setImgfmt(fmt, locked) {
   imgfmt = fmt;
   if (!imgfmtpills) return;
@@ -219,7 +219,7 @@ go.addEventListener('click', async () => {
       fd.append('ascii', ascii.checked ? 'true' : 'false');
       fd.append('kepub', kepub.checked ? 'true' : 'false');
       fd.append('target', ver);
-      // The image-format pill drives everything (keep | webp | jxl | avif);
+      // The image-format pill drives everything (keep | webp | jpeg | jxl | avif);
       // the backend maps it for both versions.
       fd.append('image_format', imgfmt);
     } else if (mode === 'archive'){
@@ -671,8 +671,10 @@ if (valFixBtn) valFixBtn.addEventListener('click', goToRepair);
 
 // Human format name for the report header, from the current 3.3/3.4 selection.
 function reportFmtName(){
+  if (imgfmt === 'jpeg') return 'JPEG / PNG';
   if (ver === '3.3') return 'WebP';
   if (imgfmt === 'jxl') return 'JPEG XL';
+  if (imgfmt === 'avif') return 'AVIF';
   return 'WebP';
 }
 // Fill the two version/format-specific report headers (re-callable on lang change).

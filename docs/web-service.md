@@ -13,6 +13,10 @@ choose a mode from the switcher at the top of the panel:
   request stays within the 120-second limit. The result then says how many
   images became WebP. A book's images are converted on several cores at
   once: all cores but two, shared among the conversions running.
+  Under EPUB 3.3, *JPEG* turns a book's WebP, AVIF and JPEG XL images back
+  into JPEG (PNG when lossless or transparent) and leaves its JPEG and PNG
+  images alone, for readers that show neither new format; the book can grow.
+  With Kobo `.kepub` output it gives a copy a stock Kobo shows.
 - **Archive** — pack a book into a compact, **lossless** [`.eparc`](archiving.md)
   archive (solid Zstandard on text + fonts, media stored verbatim). Optional
   ASCII output name. An `.eparc` is an archive, not a readable e-book — keep it

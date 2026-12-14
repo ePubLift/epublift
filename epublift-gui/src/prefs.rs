@@ -35,14 +35,15 @@ pub struct Prefs {
     /// ASCII letters only in new books' names (Işık → Isik).
     pub name_ascii: bool,
     pub target: usize,
-    /// Optimize's images: 0 as they are, 1 WebP, 2 JPEG XL, 3 AVIF (the last
-    /// two 3.4 only).
+    /// Optimize's images: 0 as they are, 1 WebP, 2 JPEG XL, 3 AVIF (these two
+    /// 3.4 only), 4 back to JPEG (3.3 only).
     pub images: usize,
     /// Optimize's image quality, when images are converted.
     pub quality: u8,
     /// Optimize writes: 0 a copy (the original kept), 1 over the original.
     pub optimize_save: usize,
-    /// eReader › Kobo's images: 0 as they are, 1 WebP (needs the plugin).
+    /// eReader › Kobo's images: 0 as they are, 1 WebP (needs the plugin),
+    /// 2 back to JPEG.
     pub kobo_images: usize,
     pub open_library: bool,
     pub google_books: bool,
@@ -131,10 +132,10 @@ impl Prefs {
         if self.optimize_save > 1 {
             self.optimize_save = d.optimize_save;
         }
-        if self.kobo_images > 1 {
+        if self.kobo_images > 2 {
             self.kobo_images = d.kobo_images;
         }
-        if self.images > 3 {
+        if self.images > 4 {
             self.images = d.images;
         }
         if !(1..=100).contains(&self.quality) {

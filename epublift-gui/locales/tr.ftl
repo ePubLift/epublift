@@ -379,6 +379,7 @@ ere-missing = Eksik üst veri: { $fields }. Okuyucunun kitaplığında boş gör
 ere-worse = Kaydedilmedi: Kobo kopyasında { $n } hata olacaktı.
 ere-working = Kobo kopyası hazırlanıyor…
 kobo-webp-note = Kobo WebP görselleri yalnızca WebP eklentisi kuruluysa gösterir; eklenti yoksa görseller boş görünür. Kobo’nuzda yoksa "Olduğu gibi koru"yu seçin.
+img-jpeg-note = WebP, AVIF ve JPEG XL görseller JPEG olur (kayıpsız ya da saydamsa PNG); JPEG ve PNG görseller olduğu gibi kalır. Kitap büyüyebilir.
 ere-start-hint = Ya da Kitaplık'ta geçerli bir kitap seçip E-okuyucu'ya geçin.
 go-ereader = E-okuyucu'ya geç
 opt-errors-stay = Bu kitapta Onar’ın düzeltemediği { $n } hata var; bunları ancak bir insan düzeltebilir. İyileştir bunları düzeltmez, kitapta kalırlar; sonuç yalnızca hiçbir hata türü artmıyorsa kaydedilir.

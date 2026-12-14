@@ -399,6 +399,7 @@ ere-missing = Brakujące metadane: { $fields }. W bibliotece czytnika będą pus
 ere-worse = Nie zapisano: kopia dla Kobo miałaby { $n } błędów.
 ere-working = Przygotowywanie kopii dla Kobo…
 kobo-webp-note = Kobo wyświetla obrazy WebP tylko z zainstalowaną wtyczką WebP; bez niej są puste. Zostaw je bez zmian, jeśli Twój Kobo jej nie ma.
+img-jpeg-note = Obrazy WebP, AVIF i JPEG XL stają się JPEG (PNG, gdy są bezstratne lub przezroczyste); obrazy JPEG i PNG zostają bez zmian. Książka może się powiększyć.
 ere-start-hint = Albo w Biblioteka wybierz poprawną książkę i przejdź do Czytnik.
 go-ereader = Przejdź do Czytnik
 opt-errors-stay = Ta książka ma { $n } błędów, których Napraw nie usunie; może to zrobić tylko człowiek. Optymalizacja ich nie usuwa i zostają w książce; wynik zapisuje się tylko, jeśli żaden rodzaj błędu nie wzrośnie.

@@ -5754,7 +5754,7 @@ impl App {
         // The images are encoded on as many cores as Settings gives the app.
         let mut opts = match self.lane {
             Lane::Optimize => self.opt_choice().options(),
-            Lane::EReader => optimize::kobo_options(self.s.kobo_images == 1),
+            Lane::EReader => optimize::kobo_options(self.s.kobo_images),
         };
         opts.image_workers = Some(self.s.cores.max(1));
         let (tx, rx) = std::sync::mpsc::channel();
@@ -6653,6 +6653,7 @@ impl App {
                     (0, _) => cx.t("img-keep"),
                     (2, true) => format!("JPEG XL · {} %", c0.quality),
                     (3, true) => format!("AVIF · {} %", c0.quality),
+                    (4, _) => format!("JPEG · {} %", c0.quality),
                     _ => format!("WebP · {} %", c0.quality),
                 };
                 heading(
@@ -6660,10 +6661,10 @@ impl App {
                         format!(
                             "Kobo · {}: {}",
                             cx.t("s-image-format"),
-                            if self.s.kobo_images == 1 {
-                                "WebP".to_string()
-                            } else {
-                                cx.t("img-keep")
+                            match self.s.kobo_images {
+                                1 => "WebP".to_string(),
+                                2 => "JPEG".to_string(),
+                                _ => cx.t("img-keep"),
                             }
                         )
                     } else {
@@ -8858,20 +8859,33 @@ impl App {
         // Optimize: the target, the images, their quality (only when they are
         // converted) and how it writes.
         let v34 = self.s.target == 1;
+        // Under 3.3 the third key is JPEG (stored as 4); under 3.4 the third
+        // and fourth are JPEG XL and AVIF.
         let mut img_opts = vec![cx.t("img-keep"), "WebP".to_string()];
         if v34 {
             img_opts.push("JPEG XL".to_string());
             img_opts.push("AVIF".to_string());
-        } else if self.s.images >= 2 {
-            self.s.images = 1; // JPEG XL and AVIF are EPUB 3.4's
+            if self.s.images == 4 {
+                self.s.images = 1; // back to JPEG is offered under 3.3
+            }
+        } else {
+            img_opts.push("JPEG".to_string());
+            if matches!(self.s.images, 2 | 3) {
+                self.s.images = 1; // JPEG XL and AVIF are EPUB 3.4's
+            }
         }
         let idy = (seg_lines(ui, cx, ix, rseg, &img_opts) - 1) as f32 * SEG_LINE;
         let converting = self.s.images != 0;
         let qualities = [70u8, 80, 90, 100];
         let q_opts = qualities.map(|q| q.to_string());
         let note_34 = v34.then(|| note(cx.t("opt-34-note"), rx + colw - 16.0 - ix));
+        let note_jpeg =
+            (self.s.images == 4).then(|| note(cx.t("img-jpeg-note"), rx + colw - 16.0 - ix));
         let opt_rows = if converting { 4 } else { 3 };
-        let opt_extra = mdy + idy + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0);
+        let opt_extra = mdy
+            + idy
+            + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0)
+            + note_jpeg.as_ref().map_or(0.0, |g| g.size().y + 8.0);
         let opt = section(
             ui,
             rx,
@@ -8911,16 +8925,14 @@ impl App {
             &cx.t("s-image-format"),
             Align2::LEFT_CENTER,
         );
-        seg(
-            ui,
-            cx,
-            ix,
-            oy,
-            rseg,
-            "imgfmt",
-            &img_opts,
-            &mut self.s.images,
-        );
+        let mut ii = if self.s.images == 4 { 2 } else { self.s.images };
+        seg(ui, cx, ix, oy, rseg, "imgfmt", &img_opts, &mut ii);
+        self.s.images = if !v34 && ii == 2 { 4 } else { ii };
+        if let Some(g) = note_jpeg {
+            let h = g.size().y;
+            painter.galley(pos2(ix, oy + row + idy + 6.0), g, c(p.muted));
+            oy += h + 8.0;
+        }
         oy += row + 12.0 + idy;
         if converting {
             caps(
@@ -8957,9 +8969,12 @@ impl App {
         );
 
         // eReader: the target (Kobo for now) and its images.
-        let kobo_imgs = [cx.t("img-keep"), "WebP".to_string()];
-        let kobo_note =
-            (self.s.kobo_images == 1).then(|| note(cx.t("kobo-webp-note"), rx + colw - 16.0 - ix));
+        let kobo_imgs = [cx.t("img-keep"), "WebP".to_string(), "JPEG".to_string()];
+        let kobo_note = match self.s.kobo_images {
+            1 => Some(note(cx.t("kobo-webp-note"), rx + colw - 16.0 - ix)),
+            2 => Some(note(cx.t("img-jpeg-note"), rx + colw - 16.0 - ix)),
+            _ => None,
+        };
         let ere_extra = kobo_note.as_ref().map_or(0.0, |g| g.size().y + 8.0);
         let ers = section(ui, rx, opt.bottom() + 16.0, 2, ere_extra, "mode-ereader");
         caps(

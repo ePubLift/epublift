@@ -375,6 +375,7 @@ ere-missing = 缺少元数据：{ $fields }。在阅读器书库中会显示为�
 ere-worse = 未保存：Kobo 副本会有 { $n } 个错误。
 ere-working = 正在准备 Kobo 副本…
 kobo-webp-note = Kobo 仅在安装 WebP 插件后才显示 WebP 图片，否则显示为空白。若你的 Kobo 未安装，请保持原样。
+img-jpeg-note = WebP、AVIF 和 JPEG XL 图片会转为 JPEG（无损或透明的转为 PNG）；JPEG 和 PNG 图片保持不变。书可能会变大。
 ere-start-hint = 或在书库中选择一本有效的书，再切换到电子阅读器。
 go-ereader = 继续到电子阅读器
 opt-errors-stay = 这本书有 { $n } 个修复无法解决的错误，只能由人处理。优化不会修复它们，它们会留在书中；只有当任何一类错误都没有增加时才会保存结果。

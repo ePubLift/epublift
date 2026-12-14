@@ -375,6 +375,7 @@ ere-missing = 누락된 메타데이터: { $fields }. 리더의 서재에서 비
 ere-worse = 저장되지 않음: Kobo용 사본에 오류가 { $n }개 생기기 때문입니다.
 ere-working = Kobo용 사본을 준비하는 중…
 kobo-webp-note = Kobo는 WebP 플러그인이 설치된 경우에만 WebP 이미지를 표시합니다. 없으면 빈칸으로 보입니다. 플러그인이 없다면 그대로 두세요.
+img-jpeg-note = WebP, AVIF, JPEG XL 이미지는 JPEG가 됩니다(무손실이거나 투명하면 PNG). JPEG와 PNG 이미지는 그대로입니다. 책이 커질 수 있습니다.
 ere-start-hint = 또는 라이브러리에서 유효한 책을 선택하고 전자책 리더(으)로 전환하세요.
 go-ereader = 전자책 리더로 계속
 opt-errors-stay = 이 책에는 복구로 고칠 수 없는 오류가 { $n }개 있습니다. 사람만 고칠 수 있습니다. 최적화로도 고쳐지지 않고 책에 남습니다. 어떤 종류의 오류도 늘지 않을 때만 저장됩니다.

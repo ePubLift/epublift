@@ -20,7 +20,8 @@ pub struct Choice {
     /// EPUB 3.4 (experimental) instead of 3.3.
     pub v34: bool,
     /// 0 keep the images, 1 WebP, 2 JPEG XL, 3 AVIF (JPEG XL and AVIF 3.4
-    /// only; WebP under 3.3).
+    /// only; WebP under 3.3), 4 back to JPEG: WebP, AVIF and JPEG XL images
+    /// become JPEG, or PNG when lossless or transparent (offered under 3.3).
     pub images: usize,
     /// Image quality, 1–100, when images are converted.
     pub quality: u8,
@@ -42,6 +43,7 @@ impl Choice {
             2 if self.v34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
             3 if self.v34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Avif)),
             2 | 3 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP)),
+            4 => Some(epublift::FormatPolicy::Classic(epublift::ImageFormat::Jpeg)),
             _ => None,
         };
         epublift::Options {
@@ -255,17 +257,21 @@ pub fn destination_with(input: &Path, made: &Path, opts: &epublift::Options, out
 }
 
 /// The options for a Kobo `.kepub.epub` of `input` (eReader › Kobo): EPUB 3.3
-/// with Kobo's markup, images kept unless `webp` (a Kobo with the WebP plugin).
-pub fn kobo_options(webp: bool) -> epublift::Options {
+/// with Kobo's markup. `images`: 0 kept as they are, 1 WebP (a Kobo with the
+/// WebP plugin), 2 WebP, AVIF and JPEG XL back to JPEG (PNG when lossless or
+/// transparent), which a stock Kobo shows.
+pub fn kobo_options(images: usize) -> epublift::Options {
     epublift::Options {
         target_version: epublift::EpubVersion::V3_3,
         kepub: true,
-        kepub_webp: webp,
-        image_strategy: if webp {
-            epublift::ImageStrategy::WebP
-        } else {
+        kepub_webp: images == 1,
+        image_strategy: if images == 0 {
             epublift::ImageStrategy::KeepOriginal
+        } else {
+            epublift::ImageStrategy::WebP
         },
+        image_policy: (images == 2)
+            .then_some(epublift::FormatPolicy::Classic(epublift::ImageFormat::Jpeg)),
         ..Default::default()
     }
 }
@@ -456,7 +462,7 @@ mod tests {
     fn a_kobo_copy_is_valid_and_named_kepub() {
         let d = tmp("kobo");
         let book = epub2(&d);
-        let opts = kobo_options(false);
+        let opts = kobo_options(0);
         let (pv, tmp) = preview_with(&book, &opts, Gate::Valid).unwrap();
         assert!(pv.after > 0);
         let dest = destination_with(&book, &book, &opts, &Out::Copy(Naming::default(), None));
@@ -582,5 +588,35 @@ mod tests {
             o.image_strategy,
             epublift::ImageStrategy::KeepOriginal
         ));
+        let o = Choice {
+            v34: false,
+            images: 4,
+            quality: 80,
+        }
+        .options();
+        assert!(matches!(
+            o.image_policy,
+            Some(epublift::FormatPolicy::Classic(epublift::ImageFormat::Jpeg))
+        ));
+        assert!(matches!(o.image_strategy, epublift::ImageStrategy::WebP));
+    }
+
+    #[test]
+    fn kobo_images_kept_webp_or_back_to_jpeg() {
+        let o = kobo_options(0);
+        assert!(o.kepub && !o.kepub_webp && o.image_policy.is_none());
+        assert!(matches!(
+            o.image_strategy,
+            epublift::ImageStrategy::KeepOriginal
+        ));
+        let o = kobo_options(1);
+        assert!(o.kepub && o.kepub_webp && o.image_policy.is_none());
+        let o = kobo_options(2);
+        assert!(o.kepub && !o.kepub_webp);
+        assert!(matches!(
+            o.image_policy,
+            Some(epublift::FormatPolicy::Classic(epublift::ImageFormat::Jpeg))
+        ));
+        assert!(matches!(o.image_strategy, epublift::ImageStrategy::WebP));
     }
 }

@@ -392,6 +392,7 @@ ere-missing = Metadados em falta: { $fields }. Aparecem vazios na biblioteca do 
 ere-worse = Não guardado: a cópia Kobo teria { $n } erros.
 ere-working = A preparar a cópia Kobo…
 kobo-webp-note = O Kobo só mostra imagens WebP com o plugin WebP instalado; sem ele ficam em branco. Deixe-as como estão se o seu Kobo não o tiver.
+img-jpeg-note = As imagens WebP, AVIF e JPEG XL passam a JPEG (PNG se sem perdas ou transparentes); as JPEG e PNG ficam como estão. O livro pode aumentar.
 ere-start-hint = Ou, em Biblioteca, escolha um livro válido e passe para Leitor de e-books.
 go-ereader = Continuar em Leitor de e-books
 opt-errors-stay = Este livro tem { $n } erros que Reparar não consegue corrigir: só uma pessoa consegue. Otimizar não os corrige e ficam no livro; o resultado só é guardado se nenhum tipo de erro aumentar.

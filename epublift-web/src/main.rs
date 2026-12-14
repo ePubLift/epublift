@@ -639,9 +639,11 @@ async fn convert(
     } else {
         EpubVersion::LATEST
     };
-    // The image-format pill drives everything: keep | webp | jxl | avif (JXL
-    // and AVIF only on 3.4). `webp` is forced explicitly so 3.4 emits WebP
-    // rather than its content-adaptive default.
+    // The image-format pill drives everything: keep | webp | jpeg | jxl | avif
+    // (the JPEG pill on 3.3, JXL and AVIF only on 3.4). `webp` is forced
+    // explicitly so 3.4 emits WebP rather than its content-adaptive default;
+    // `jpeg` turns WebP, AVIF and JPEG XL images back (PNG when lossless or
+    // transparent) and leaves JPEG and PNG ones alone.
     let image_format = fields
         .get("image_format")
         .map(|s| s.trim())
@@ -649,13 +651,18 @@ async fn convert(
     let keep_images = image_format == "keep";
     let image_policy = match image_format {
         "webp" => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP)),
+        // Offered under 3.3, honoured under either: a `jpeg` must never come
+        // back as 3.4's AVIF default.
+        "jpeg" => Some(epublift::FormatPolicy::Classic(epublift::ImageFormat::Jpeg)),
         "jxl" if target_34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Jxl)),
         "avif" if target_34 => Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::Avif)),
         _ => None,
     };
-    // For .kepub, a non-"keep" format opts into emitting it (needs the Kobo WebP
-    // plugin); "keep" keeps originals (safe on stock Kobo).
-    let kepub_webp = kepub && !keep_images;
+    // For .kepub, WebP opts into emitting it (needs the Kobo WebP plugin);
+    // "keep" keeps originals and "jpeg" turns new formats back to JPEG/PNG,
+    // both safe on a stock Kobo.
+    let jpeg = matches!(image_policy, Some(epublift::FormatPolicy::Classic(_)));
+    let kepub_webp = kepub && !keep_images && !jpeg;
 
     // Bound concurrent conversions.
     let _permit = state

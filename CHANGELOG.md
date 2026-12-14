@@ -42,6 +42,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   not be done within 90 seconds of the upload is encoded as WebP instead,
   so the request stays within its 120-second limit; the result then says
   how many images became WebP, in all 13 languages.
+- A **JPEG** choice under EPUB 3.3 in Optimize, as `--image-format jpeg`:
+  WebP, AVIF and JPEG XL images become JPEG (PNG when lossless or
+  transparent), JPEG and PNG images stay; with Kobo `.kepub` output a WebP
+  book comes out as a copy a stock Kobo shows. In all 13 languages.
 - A book's images are converted on several cores at once: all cores but
   two, shared among the conversions running at the time.
 
@@ -50,6 +54,12 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   Settings › cores gives the app (all but two by default), instead of one.
 - **AVIF** joins JPEG XL as an image format for EPUB 3.4 in Settings ›
   Optimize. It is slower than the others (about 15× WebP per image).
+
+### Added (desktop app)
+- **JPEG** as an image format for EPUB 3.3 in Settings › Optimize, and in
+  Settings › eReader for a Kobo: WebP, AVIF and JPEG XL images become JPEG
+  (PNG when lossless or transparent), JPEG and PNG images stay, so a stock
+  Kobo shows a WebP book's pictures.
 
 ## [gui-v0.6.1] - 2026-12-11
 
