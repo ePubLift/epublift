@@ -10,6 +10,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [cli-v7.4.0] - 2026-12-14
+
+Embedded fonts cut to the characters the book uses, with `--subset-fonts`.
+
 ### Added (CLI)
 - `--subset-fonts` (default command and `restore`) cuts each embedded
   TrueType/OpenType font down to the characters the book uses, with skera
@@ -20,28 +24,18 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   is. Obfuscated fonts are cut and obfuscated again. A format 4 character
   map labelled as format 12's (Unicode encoding 4, Windows 10) is cut under
   its proper label, where the subsetter would otherwise drop it. Off by
-  default, as some licences forbid changing a font.
+  default, as some licences forbid changing a font. On 255 test books with
+  fonts: 541.1 → 427.2 MiB (−21.1%), 1,330 fonts cut, 18 kept by the check;
+  validation findings unchanged in every book.
 - `THIRD-PARTY-LICENSES.txt`: the crates the CLI links and their license
   texts, in every release archive and in the `.deb` and `.rpm`
   (`/usr/share/doc/epublift/`).
 
-### Added (web service)
-- Optimize and Restore › Modernize: **Smaller fonts** cuts each embedded
-  font to the characters the book uses, as `--subset-fonts`. Off by
-  default; in all 13 languages.
-- `/third-party-licenses.txt`: the crates the service links and their
-  license texts, linked from the page in all 13 languages.
-
-### Added (desktop)
-- Settings › Optimize › **Fonts**: *Cut to the book* cuts each embedded
-  font to the characters the book uses, as `--subset-fonts`. Off by
-  default; in all 13 languages.
-
-### Changed
+### Changed (CLI)
 - Timestamps (`dcterms:modified`, the report's time, an archive's
   creation time) come from jiff instead of chrono, which is unmaintained
-  (RUSTSEC-2026-0543). The desktop app no longer links chrono; the CLI's
-  PDF import and the web service still do, through lopdf.
+  (RUSTSEC-2026-0543). The released binary still links chrono through the
+  PDF import's lopdf.
 
 ### Fixed (CLI)
 - The Windows zip's `.sha256` is now `<hash>  <name>`, which `shasum -c` and
@@ -50,8 +44,17 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   of them to `--webp` or `--target 3.4`: both became `a.webp`, the second
   written over the first, and two manifest items named one file (OPF-074).
   The second is now `a-2.webp`. 17 shelf books (36 images) have such pairs.
-  The web service's and the desktop app's Optimize had the same fault and
-  take the fix with the engine.
+
+## [web-v1.46.0] - 2026-12-14
+
+Smaller fonts in Optimize; Metadata edits the description as plain text.
+
+### Added (web service)
+- Optimize and Restore › Modernize: **Smaller fonts** cuts each embedded
+  font to the characters the book uses, as the CLI's `--subset-fonts`
+  (cli-v7.4.0). Off by default; in all 13 languages.
+- `/third-party-licenses.txt`: the crates the service links and their
+  license texts, linked from the page in all 13 languages.
 
 ### Changed (web service)
 - **Metadata** shows the description as plain text, not as the HTML many
@@ -59,6 +62,28 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   it also has italic, bold or links, which an edit drops. An unedited
   description is left as it was; an edited one is written as HTML paragraphs
   when the book's was HTML, as plain text otherwise, as the desktop app does.
+- Optimize runs on cli-v7.4.0's engine.
+
+### Fixed (web service)
+- A book with a JPEG and a PNG of the same name lost one of them when
+  Optimize converted images (the engine's fix in cli-v7.4.0).
+
+## [gui-v0.7.0] - 2026-12-14
+
+Smaller fonts in Optimize.
+
+### Added (desktop app)
+- Settings › Optimize › **Fonts**: *Cut to the book* cuts each embedded
+  font to the characters the book uses, as the CLI's `--subset-fonts`
+  (cli-v7.4.0). Off by default; in all 13 languages.
+
+### Changed (desktop app)
+- Optimize runs on cli-v7.4.0's engine. The app no longer links chrono
+  (RUSTSEC-2026-0543, unmaintained); timestamps come from jiff.
+
+### Fixed (desktop app)
+- A book with a JPEG and a PNG of the same name lost one of them when
+  Optimize converted images (the engine's fix in cli-v7.4.0).
 
 ## [gui-v0.6.1] - 2026-12-11
 
