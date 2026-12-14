@@ -59,12 +59,8 @@
     padding: 26px 0 0;
   }
   .brand { display: flex; align-items: center; gap: 12px; }
-  .mark {
-    width: 38px; height: 38px; border: 1.5px solid var(--ink);
-    border-radius: 9px; display: grid; place-items: center;
-    background: var(--card); box-shadow: 3px 3px 0 var(--ink);
-  }
-  .mark svg { display: block; }
+  .mark { width: 44px; height: 44px; display: block; }
+  .mark img { display: block; width: 100%; height: 100%; }
   .brand b {
     font-family: "Fraunces", serif; font-weight: 600; font-size: 22px;
     letter-spacing: -0.01em;
@@ -381,14 +377,7 @@
 
   <header class="reveal d1">
     <div class="brand">
-      <span class="mark" aria-hidden="true">
-        <svg width="18" height="20" viewBox="0 0 18 20" fill="none">
-          <rect x="1" y="1" width="16" height="18" rx="2.5" fill="#F4EEE1" stroke="#1B1712" stroke-width="1.4"/>
-          <line x1="5" y1="7"  x2="13" y2="7"  stroke="#DC4326" stroke-width="1.8" stroke-linecap="round"/>
-          <line x1="5" y1="10" x2="13" y2="10" stroke="#DC4326" stroke-width="1.8" stroke-linecap="round"/>
-          <line x1="5" y1="13" x2="13" y2="13" stroke="#DC4326" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
-      </span>
+      <span class="mark" aria-hidden="true"><img src="/favicon.svg" alt="" width="44" height="44" /></span>
       <b>ePub<i>Lift</i></b>
     </div>
     <nav>

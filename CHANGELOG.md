@@ -10,6 +10,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Changed (web service)
+- The page's header shows the ePubLift icon (the grey and orange ribbons over
+  the page) instead of the old document mark, as the favicon already did.
+
 ## [cli-v7.5.0] - 2026-12-14
 
 AVIF back for EPUB 3.4; `--image-format jpeg|png`; Kobo books keep their own styles.
