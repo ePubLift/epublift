@@ -3,7 +3,6 @@
 use crate::Report;
 use crate::images::ImageMetric;
 use anyhow::Result;
-use chrono::Local;
 use std::fs;
 use std::path::Path;
 
@@ -83,7 +82,7 @@ pub fn write_report(report_path: &Path, report: &Report) -> Result<()> {
     r.push(sep.clone());
     r.push(format!(
         "Timestamp: {}",
-        Local::now().format("%Y-%m-%d %H:%M:%S")
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S")
     ));
     r.push(format!("Original File: {}", input_name));
     r.push(format!("Optimized File: {}", output_name));

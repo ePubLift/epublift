@@ -53,7 +53,6 @@ mod util;
 pub mod zstd_ocf;
 
 use anyhow::{Context, Result, bail};
-use chrono::Utc;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -412,7 +411,7 @@ pub fn write_metadata_and_cover(
     let new_opf = if refresh_only && !epub3 {
         opf_xml
     } else {
-        let modified_ts = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let modified_ts = utc_now();
         meta::apply_update(&opf_xml, update, &modified_ts)?
     };
     let new_opf = match &update.unique_identifier {
@@ -557,6 +556,13 @@ fn zip_entries(entries: &cover::Entries) -> Result<Vec<u8>> {
         io::Write::write_all(&mut writer, data)?;
     }
     Ok(writer.finish()?.into_inner())
+}
+
+/// The current time in UTC as `dcterms:modified` wants it: `2026-12-14T09:30:00Z`.
+pub(crate) fn utc_now() -> String {
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
 }
 
 /// Modernize `input` and write an optimized EPUB.
@@ -748,7 +754,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
 
     // Rewrite the OPF with all upgrades and write it back.
     let params = RewriteParams {
-        modified_ts: Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        modified_ts: utc_now(),
         manifest_changes: opt.manifest_changes.into_iter().collect::<HashMap<_, _>>(),
         add_nav,
         remove_guide: info.has_guide,

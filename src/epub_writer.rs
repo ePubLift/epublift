@@ -288,7 +288,7 @@ pub(crate) fn package_epub(
             // A new book with no ISBN: a random UUID, made once (each import
             // is a book of its own, so two never share an identifier).
             uuid = uuid::Uuid::new_v4(),
-            modified = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ"),
+            modified = crate::utc_now(),
             title = esc(title),
             creator = author
                 .map(|a| format!("  <dc:creator>{}</dc:creator>\n", esc(a)))

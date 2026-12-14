@@ -19,18 +19,31 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   fails, is not smaller, or whose licence forbids subsetting is kept as it
   is. Obfuscated fonts are cut and obfuscated again. Off by default, as
   some licences forbid changing a font.
+- `THIRD-PARTY-LICENSES.txt`: the crates the CLI links and their license
+  texts, in every release archive and in the `.deb` and `.rpm`
+  (`/usr/share/doc/epublift/`).
 
 ### Added (web service)
 - Optimize and Restore › Modernize: **Smaller fonts** cuts each embedded
   font to the characters the book uses, as `--subset-fonts`. Off by
   default; in all 13 languages.
+- `/third-party-licenses.txt`: the crates the service links and their
+  license texts, linked from the page in all 13 languages.
 
 ### Added (desktop)
 - Settings › Optimize › **Fonts**: *Cut to the book* cuts each embedded
   font to the characters the book uses, as `--subset-fonts`. Off by
   default; in all 13 languages.
 
+### Changed
+- Timestamps (`dcterms:modified`, the report's time, an archive's
+  creation time) come from jiff instead of chrono, which is unmaintained
+  (RUSTSEC-2026-0543). The desktop app no longer links chrono; the CLI's
+  PDF import and the web service still do, through lopdf.
+
 ### Fixed (CLI)
+- The Windows zip's `.sha256` is now `<hash>  <name>`, which `shasum -c` and
+  `sha256sum -c` read (it was certutil's output).
 - A book with a JPEG and a PNG of the same name (`a.jpeg`, `a.png`) lost one
   of them to `--webp` or `--target 3.4`: both became `a.webp`, the second
   written over the first, and two manifest items named one file (OPF-074).

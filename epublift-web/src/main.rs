@@ -260,6 +260,7 @@ async fn main() {
         .route("/vendor/epubsana.js", get(epubsana_js))
         .route("/vendor/epubsana_wasm_bg.js", get(epubsana_bg_js))
         .route("/vendor/epubsana_wasm_bg.wasm", get(epubsana_wasm))
+        .route("/third-party-licenses.txt", get(third_party_licenses))
         .route("/healthz", get(|| async { "ok" }))
         .route("/version", get(version))
         .route("/config", get(config))
@@ -386,6 +387,18 @@ async fn version() -> impl IntoResponse {
 
 /// Serve the front-end script as a same-origin file (so the CSP can use
 /// `script-src 'self'` instead of allowing inline scripts).
+/// The crates this service is built with and their license texts
+/// (`epublift-gui/tools/third_party.py web`).
+async fn third_party_licenses() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            header::HeaderValue::from_static("text/plain; charset=utf-8"),
+        )],
+        include_str!("../static/THIRD-PARTY-LICENSES.txt"),
+    )
+}
+
 async fn app_js() -> impl IntoResponse {
     (
         [(

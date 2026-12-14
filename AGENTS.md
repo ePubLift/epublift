@@ -380,3 +380,9 @@ contains the exact tag.
 AGPL-3.0-or-later. The imazen `zen*` codecs are AGPL-or-commercial, so a permissive
 relicense is not possible while they are linked. The desktop app embeds the Inter
 typeface under the SIL Open Font License 1.1 (`epublift-gui/assets/fonts/`).
+Each component lists the crates it links and their license texts:
+`THIRD-PARTY-LICENSES.txt` (CLI; in the release archives, `.deb` and `.rpm`),
+`epublift-web/static/THIRD-PARTY-LICENSES.txt` (served at
+`/third-party-licenses.txt`) and `epublift-gui/assets/THIRD-PARTY-LICENSES.txt`
+(the desktop's About). `python3 -I epublift-gui/tools/third_party.py` writes all
+three; run it after a dependency change.

@@ -25,7 +25,7 @@ keywords = ["epub", "webp", "ebook", "epub3", "converter"]
 categories = ["command-line-utilities", "multimedia::images"]
 # What goes to crates.io: the code and the files a reader of the crate needs.
 # The Kobo plugin binaries, Docker and CI files stay in the repository.
-include = ["/src/**/*", "/build.rs", "/README.md", "/AGENTS.md", "/LICENSE", "/CHANGELOG.md"]
+include = ["/src/**/*", "/build.rs", "/README.md", "/AGENTS.md", "/LICENSE", "/CHANGELOG.md", "/THIRD-PARTY-LICENSES.txt"]
 
 # Debian/Ubuntu/Raspberry Pi OS package metadata (used by `cargo deb` in the
 # release workflow). Only the `epublift` binary ships; `target/release/epublift`
@@ -39,6 +39,7 @@ assets = [
     ["target/release/epublift", "usr/bin/", "755"],
     ["README.md", "usr/share/doc/epublift/README.md", "644"],
     ["CHANGELOG.md", "usr/share/doc/epublift/CHANGELOG.md", "644"],
+    ["THIRD-PARTY-LICENSES.txt", "usr/share/doc/epublift/THIRD-PARTY-LICENSES.txt", "644"],
 ]
 
 # Fedora/RHEL/openSUSE package metadata (used by `cargo generate-rpm` in the
@@ -50,6 +51,7 @@ assets = [
     { source = "target/release/epublift", dest = "/usr/bin/epublift", mode = "755" },
     { source = "README.md", dest = "/usr/share/doc/epublift/README.md", mode = "644" },
     { source = "CHANGELOG.md", dest = "/usr/share/doc/epublift/CHANGELOG.md", mode = "644" },
+    { source = "THIRD-PARTY-LICENSES.txt", dest = "/usr/share/doc/epublift/THIRD-PARTY-LICENSES.txt", mode = "644" },
 ]
 
 [[bin]]
@@ -126,7 +128,10 @@ styloria = "0.25.0"
 # `--format json` on `check` and `repair`: the shared veripublica envelope.
 # epubsana already links it, so it costs the default build nothing.
 serde_json = "1"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Timestamps (dcterms:modified, the report's local time). Replaces chrono
+# (RUSTSEC-2026-0543, unmaintained); the time zone comes from the system,
+# with jiff's bundled database only on Windows.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 tempfile = "3"
 walkdir = "2"
 anyhow = "1"

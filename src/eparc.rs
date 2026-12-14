@@ -190,7 +190,7 @@ pub fn archive_epub(input: &Path, output: &Path) -> Result<ArchiveStats> {
         format: "eparc".to_string(),
         format_version: FORMAT_VERSION,
         tool: format!("epublift {}", env!("CARGO_PKG_VERSION")),
-        created: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        created: crate::utc_now(),
         source,
         epub_version,
         codec: Codec {
