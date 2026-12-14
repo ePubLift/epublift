@@ -61,7 +61,7 @@ choose a mode from the switcher at the top of the panel:
 
 It's powered by the same pure-Rust core, and every upload is processed **in memory
 and deleted immediately** — nothing is ever stored or logged, in any mode. The
-interface is available in **13 languages**, auto-detecting your browser language
+interface is available in **20 languages**, auto-detecting your browser language
 with a switcher in the top-right.
 
 > 💡 A hosted instance runs at **<https://epublift.veripublica.org>**.

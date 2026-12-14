@@ -131,8 +131,8 @@ uploaded. The others are synchronous server endpoints.
   Smart Import's state and providers, never a key, `GET /healthz` gives `ok`.
 - Static files are `include_str!`/`include_bytes!`: rebuild after any change in
   `static/`.
-- The UI ships in 13 languages (`static/i18n.js`: en es tr de fr pt it nl pl ru ja
-  ko zh). A new key goes in every block; there is no English fallback.
+- The UI ships in 20 languages (`static/i18n.js`: en es tr de fr pt it nl pl cs
+  sv ro hu id vi ru uk ja ko zh). A new key goes in every block; there is no English fallback.
 - Port 8080 is fixed. Environment variables and the hardening profile are in
   `docs/web-service.md`.
 - Import PDF reads a scan by OCR up to 50 pages (`OCR_MAX_PAGES` in
@@ -162,7 +162,7 @@ the system.
   `optimize.rs` (Optimize and eReader), `archive.rs` (the only file that
   touches `.eparc`), `update.rs` (with `update_ui.rs` for its screens);
   `temp.rs` holds results waiting for Save, `naming.rs` the names new books get.
-- The UI speaks the web app's 13 languages: one Fluent file per language in
+- The UI speaks the web app's 20 languages: one Fluent file per language in
   `locales/` (`en.ftl` is the source; a test holds every file to its ids, so
   there is no English fallback). It follows the system language unless
   Settings picks one. Upper case follows the language (Turkish `i` → `İ`).
@@ -280,7 +280,8 @@ the system.
   run and quits, `SPIKE_SAVE_TITLE` saves a title change, `SPIKE_REPORT=<i>` (with
   `SPIKE_OPEN_ALL=1`) opens a book's report, `SPIKE_SHOW`, `SPIKE_SORT`
   (`<col>` or `<col>r`) and `SPIKE_QUERY` set the table, `SPIKE_FIT=1` reports rows of keys that
-  wrap. `SPIKE_UPDATE_JSON=<file>` reads a release list from a file
+  wrap and keys whose label does not fit, `SPIKE_PROBLEM=1|crash` opens Report a
+  problem, `SPIKE_LANG_OPEN=1` the language menu. `SPIKE_UPDATE_JSON=<file>` reads a release list from a file
   (`SPIKE_UPDATE_NOTES=1`, `SPIKE_UPDATE_DOWNLOAD=1`; a debug build takes
   `SPIKE_UPDATE_KEY` and `file://` URLs). Any `SPIKE_` variable keeps
   settings and the library from being written.

@@ -12,8 +12,8 @@ pub struct Lang {
     src: &'static str,
 }
 
-/// The same 13 languages as the web app, in its order.
-pub const LANGS: [Lang; 13] = [
+/// The same 20 languages as the web app, in its order.
+pub const LANGS: [Lang; 20] = [
     Lang {
         code: "en",
         name: "English",
@@ -60,9 +60,44 @@ pub const LANGS: [Lang; 13] = [
         src: include_str!("../locales/pl.ftl"),
     },
     Lang {
+        code: "cs",
+        name: "Čeština",
+        src: include_str!("../locales/cs.ftl"),
+    },
+    Lang {
+        code: "sv",
+        name: "Svenska",
+        src: include_str!("../locales/sv.ftl"),
+    },
+    Lang {
+        code: "ro",
+        name: "Română",
+        src: include_str!("../locales/ro.ftl"),
+    },
+    Lang {
+        code: "hu",
+        name: "Magyar",
+        src: include_str!("../locales/hu.ftl"),
+    },
+    Lang {
+        code: "id",
+        name: "Bahasa Indonesia",
+        src: include_str!("../locales/id.ftl"),
+    },
+    Lang {
+        code: "vi",
+        name: "Tiếng Việt",
+        src: include_str!("../locales/vi.ftl"),
+    },
+    Lang {
         code: "ru",
         name: "Русский",
         src: include_str!("../locales/ru.ftl"),
+    },
+    Lang {
+        code: "uk",
+        name: "Українська",
+        src: include_str!("../locales/uk.ftl"),
     },
     Lang {
         code: "ja",
@@ -172,7 +207,21 @@ pub fn upper(code: &str, s: &str) -> String {
 fn uses_comma(code: &str) -> bool {
     matches!(
         code,
-        "es" | "tr" | "de" | "fr" | "pt" | "it" | "nl" | "pl" | "ru"
+        "es" | "tr"
+            | "de"
+            | "fr"
+            | "pt"
+            | "it"
+            | "nl"
+            | "pl"
+            | "cs"
+            | "sv"
+            | "ro"
+            | "hu"
+            | "id"
+            | "vi"
+            | "ru"
+            | "uk"
     )
 }
 

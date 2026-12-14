@@ -81,7 +81,7 @@ ending, so there is one file; in Metadata, **Save** does that even when no field
 changed. Archives keep the book's name.
 
 **Settings** holds the theme (light, dark, rose gold, gold, or the system's),
-text size, language (13 languages), updates, cores (how many books the
+text size, language (20 languages), updates, cores (how many books the
 Library checks at once, and how many images Optimize and eReader convert at
 once; all but two by default), where output goes, how new
 books are named, and each mode's choices. **About** shows the version, the

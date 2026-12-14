@@ -582,7 +582,8 @@ impl App {
             s,
             api_key: String::new(),
             i18n,
-            lang_open: false,
+            // SPIKE_LANG_OPEN=1: the language list open (measurement).
+            lang_open: std::env::var_os("SPIKE_LANG_OPEN").is_some(),
             uid_open: None,
             blang_open: None,
             enrich_rx: None,
@@ -732,8 +733,8 @@ impl App {
             eprintln!("previews left by earlier runs, deleted: {swept}");
         }
         // The last run ended in a crash: offer to report it, once.
-        // SPIKE_REPORT=1|crash: Settings opens on the report (measurement).
-        let crash = match std::env::var("SPIKE_REPORT").as_deref() {
+        // SPIKE_PROBLEM=1|crash: Settings opens on the report (measurement).
+        let crash = match std::env::var("SPIKE_PROBLEM").as_deref() {
             Ok("crash") => Some(
                 "ePubLift 0.8.0 panicked in thread main: example\nat src/main.rs:1\nmode: Optimize\n"
                     .to_string(),
@@ -741,7 +742,7 @@ impl App {
             Ok(_) => None,
             Err(_) => diag::take_crash(),
         };
-        if crash.is_some() || std::env::var_os("SPIKE_REPORT").is_some() {
+        if crash.is_some() || std::env::var_os("SPIKE_PROBLEM").is_some() {
             app.report = Some(ReportState {
                 crash,
                 ..Default::default()
@@ -2003,6 +2004,7 @@ impl eframe::App for App {
                 && self.v.shared.lock().unwrap().rechecking.is_empty()
                 && self.batch_hook.is_none()
                 && self.pending_trash.is_none()
+                && self.pending_report.is_none()
                 && self.bulk_auto.is_none()
                 && !self.lib_busy()
                 && (!matches!(self.bat, Some(Bat::Done { .. }))
@@ -8540,13 +8542,21 @@ impl App {
         {
             self.s = Prefs::default();
         }
-        painter.text(
-            pos2(rr.left() - 12.0, rr.center().y),
-            Align2::RIGHT_CENTER,
-            cx.t("apply-at-once"),
-            cx.f(11.0, Weight::Regular),
-            c(p.muted),
-        );
+        // The hint only where it fits between the keys (a narrow window or a
+        // long language leaves it out).
+        let hint = cx.t("apply-at-once");
+        let report_right = title.right() + 20.0 + aw + 10.0 + pw;
+        if draw::text_width(ui, &hint, cx.f(11.0, Weight::Regular)) + 24.0
+            <= rr.left() - report_right
+        {
+            painter.text(
+                pos2(rr.left() - 12.0, rr.center().y),
+                Align2::RIGHT_CENTER,
+                hint,
+                cx.f(11.0, Weight::Regular),
+                c(p.muted),
+            );
+        }
 
         let top = main.top() + 30.0 + 16.0;
         let colw = (main.width() - 16.0) / 2.0;
@@ -9393,7 +9403,7 @@ impl App {
         o.bottom().max(ers.bottom()) + 8.0
     }
 
-    /// The language list under the Language key: System first, then the 13.
+    /// The language list under the Language key: System first, then the 20.
     fn lang_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
         let p = cx.p;
         let mut items: Vec<(String, String)> = vec![(String::new(), system_lang_label(cx))];
@@ -9403,11 +9413,27 @@ impl App {
                 .map(|l| (l.code.to_string(), l.name.to_string())),
         );
         let row_h = 26.0;
-        let size = vec2(anchor.width(), items.len() as f32 * row_h + 12.0);
+        // As many columns as the window's height needs, each as wide as the
+        // longest name; kept inside the window.
+        let screen = ui.ctx().content_rect();
+        let room = (screen.bottom() - anchor.bottom() - 8.0 - 12.0 - 12.0).max(row_h * 4.0);
+        let per_col = ((room / row_h).floor() as usize).max(1);
+        let cols = items.len().div_ceil(per_col);
+        let rows = items.len().div_ceil(cols);
+        let name_w = items
+            .iter()
+            .map(|(_, n)| draw::text_width(ui, n, cx.f(12.0, Weight::Semibold)))
+            .fold(0.0, f32::max);
+        let col_w = anchor.width().max(name_w + 26.0 + 16.0);
+        let size = vec2(col_w * cols as f32 + 12.0, rows as f32 * row_h + 12.0);
+        let left = anchor
+            .left()
+            .min(screen.right() - 12.0 - size.x)
+            .max(screen.left() + 12.0);
         let mut picked = None;
         let area = egui::Area::new(ui.scope_id().with("lang-menu"))
             .order(egui::Order::Foreground)
-            .fixed_pos(pos2(anchor.left(), anchor.bottom() + 8.0))
+            .fixed_pos(pos2(left, anchor.bottom() + 8.0))
             .show(ui.ctx(), |ui| {
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                 let painter = ui.painter();
@@ -9423,9 +9449,13 @@ impl App {
                 draw::gradient_rect(painter, rect, 8.0, c(p.body_top), c(p.body_bottom));
                 painter.rect_stroke(rect, 8, Stroke::new(1.0, c(p.line)), StrokeKind::Inside);
                 for (k, (code, name)) in items.iter().enumerate() {
+                    let (col, row) = (k / rows, k % rows);
                     let rr = Rect::from_min_size(
-                        pos2(rect.left() + 6.0, rect.top() + 6.0 + k as f32 * row_h),
-                        vec2(rect.width() - 12.0, row_h),
+                        pos2(
+                            rect.left() + 6.0 + col as f32 * col_w,
+                            rect.top() + 6.0 + row as f32 * row_h,
+                        ),
+                        vec2(col_w, row_h),
                     );
                     let resp = ui.interact(rr, ui.scope_id().with(("lang", k)), Sense::click());
                     let on = &self.s.language == code;

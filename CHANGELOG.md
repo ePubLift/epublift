@@ -32,14 +32,17 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   image left, no error added.
 
 ### Added (web service)
+- **Seven more languages**: Czech, Swedish, Romanian, Hungarian,
+  Indonesian, Vietnamese and Ukrainian, for 20 in all. The date field
+  takes year-first dates in Swedish and Hungarian.
 - An **AVIF** choice under EPUB 3.4 in Optimize. An image whose AVIF would
   not be done within 90 seconds of the upload is encoded as WebP instead,
   so the request stays within its 120-second limit; the result then says
-  how many images became WebP, in all 13 languages.
+  how many images became WebP, in every language.
 - A **JPEG** choice under EPUB 3.3 in Optimize, as `--image-format jpeg`:
   WebP, AVIF and JPEG XL images become JPEG (PNG when lossless or
   transparent), JPEG and PNG images stay; with Kobo `.kepub` output a WebP
-  book comes out as a copy a stock Kobo shows. In all 13 languages.
+  book comes out as a copy a stock Kobo shows. In every language.
 - A book's images are converted on several cores at once: all cores but
   two, shared among the conversions running at the time.
 - **Report a problem** in the footer: a box for your note, and below it
@@ -47,7 +50,7 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   and options, the picked book's size, Validate's finding codes, the errors
   shown since the page opened; the book's name only if you tick the box).
   The page sends nothing: **Open on GitHub** opens a filled-in issue,
-  **Copy** copies the text. In all 13 languages.
+  **Copy** copies the text. In every language.
 
 ### Changed (desktop app)
 - **Optimize** and **eReader** convert a book's images on as many cores as
@@ -56,6 +59,9 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   Optimize. It is slower than the others (about 15× WebP per image).
 
 ### Added (desktop app)
+- **Seven more languages**, as on the web: Czech, Swedish, Romanian,
+  Hungarian, Indonesian, Vietnamese and Ukrainian, for 20 in all. The
+  language menu lays them out in columns when the window is short.
 - **JPEG** as an image format for EPUB 3.3 in Settings › Optimize, and in
   Settings › eReader for a Kobo: WebP, AVIF and JPEG XL images become JPEG
   (PNG when lossless or transparent), JPEG and PNG images stay, so a stock
@@ -67,7 +73,7 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   out; the book's file name only if you tick the box). Nothing is sent by
   the app: **Open on GitHub** opens a filled-in issue in your browser,
   **Copy** copies the text. After a crash, the next launch opens it with
-  the crash details. In all 13 languages.
+  the crash details. In every language.
 
 ## [cli-v7.4.0] - 2026-12-14
 

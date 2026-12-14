@@ -126,7 +126,7 @@ fixes.
 
 When Validate finds problems, its result view shows a **"Fix these issues →"**
 button that switches to the Repair tab with the file carried over. The page's
-own text is in all 13 UI languages; the titles and reasons of the fixes are
+own text is in every UI language; the titles and reasons of the fixes are
 epubsana's, in English.
 
 ## Notes

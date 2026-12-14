@@ -200,6 +200,7 @@ pub fn key(
     lead: Lead,
     align_left: bool,
 ) -> Response {
+    let name = format!("{id:?}");
     let resp = ui.interact(rect, ui.scope_id().with(id), Sense::click());
     let p = cx.p;
     let down = latched || resp.is_pointer_button_down_on();
@@ -269,6 +270,14 @@ pub fn key(
         Lead::Icon(_) => 20.0,
     };
     let tw = text_width(ui, label, f.clone());
+    // SPIKE_FIT=1: name a key whose label does not fit inside it (measurement).
+    if std::env::var_os("SPIKE_FIT").is_some() && tw + lead_w + 12.0 > face.width() {
+        eprintln!(
+            "fit: key {name} overflows by {:.0} ({}): {label}",
+            tw + lead_w + 12.0 - face.width(),
+            cx.i.code
+        );
+    }
     let x0 = if align_left {
         face.left() + 12.0
     } else {

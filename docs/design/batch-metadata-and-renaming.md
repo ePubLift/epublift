@@ -113,7 +113,7 @@ reverses both.
 - Undo stays offered until the next job or until the app quits. ⌘Z works
   as it does for Move to Trash. The backups stay in `.epublift-backup/`
   until the user removes them, as Repair all's do.
-- Every new string goes into all 13 languages. `docs/desktop.md` gets a
+- Every new string goes into all 20 languages. `docs/desktop.md` gets a
   "Many books at once" section in the same commit.
 
 ## Order of work
@@ -121,7 +121,7 @@ reverses both.
 1. Multiple selection in the Library (needed by both jobs).
 2. Rename files: small, and it reuses Organize's moves and undo.
 3. Edit metadata of N books, then its "Rename files too" option.
-4. Docs, all 13 languages, screenshots with the `SPIKE_*` hooks, then
+4. Docs, all 20 languages, screenshots with the `SPIKE_*` hooks, then
    gui-v0.6.0.
 
 ## Not in this round

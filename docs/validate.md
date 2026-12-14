@@ -202,7 +202,7 @@ Two CSP notes make this work under the site's strict `default-src 'none'` policy
 WebAssembly compilation only, not arbitrary `eval`), and the glue/wasm are
 same-origin so `'self'` covers them. The UI is honest about maturity: a **beta**
 badge, a "never uploaded" privacy line, and a link to epubcheck for an
-authoritative result. Available in all 13 UI languages.
+authoritative result. Available in every UI language.
 
 The WASM binding returns the **same `inputs[i]` object** the CLI's `--format json`
 emits per input (minus `path`/`error`, which a browser caller has neither of), so
