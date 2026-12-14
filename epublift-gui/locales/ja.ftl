@@ -356,6 +356,17 @@ preview-ready = まだ保存していません。保存するか破棄してく�
 ## About
 about = このアプリについて
 about-back = 戻る
+rp-title = 問題を報告
+rp-intro = 何をしていて、何がうまくいかなかったかを書いてください。その下に、メモと一緒に送られる内容をすべて表示します。アプリのバージョン、システム、結果に関わる設定、開いている本の構成（本文は含みません）、アプリ起動後に表示されたエラーです。GitHub で開くかコピーするまで、何もコンピューターの外に出ません。
+rp-crash = 前回 ePubLift が予期せず終了しました。報告していただくと修正に役立ちます。クラッシュの詳細は下にあります。
+rp-note = メモ
+rp-note-hint = 何をして、何が起きましたか？
+rp-with-name = 本のファイル名を含める
+rp-sent = 送られる内容
+rp-github = GitHub で開く
+rp-copy = コピー
+rp-copied = コピーしました。MobileRead やメールに貼り付けてください。
+rp-public = GitHub の報告は公開されます。
 about-desktop = デスクトップ
 about-what = 読者と出版者のための、Rust で書かれた EPUB ツールボックス。本の検証、メタデータの補完、修復、最適化ができます。
 about-license = ePubLift はフリーソフトウェアです。GNU Affero General Public License バージョン 3、または（任意で）それ以降のバージョンの条件で再配布や改変ができます。一切の保証はありません。

@@ -356,6 +356,17 @@ preview-ready = 아직 저장되지 않음: 저장하거나 취소하세요
 ## About
 about = 정보
 about-back = 뒤로
+rp-title = 문제 신고
+rp-intro = 무엇을 하고 있었고 무엇이 잘못되었는지 적어 주세요. 아래에는 메모와 함께 보내지는 모든 내용이 있습니다. 앱 버전, 시스템, 결과에 영향을 주는 설정, 열린 책의 구조(본문은 포함하지 않음), 앱을 연 뒤 표시된 오류입니다. GitHub에서 열거나 복사하기 전에는 아무것도 컴퓨터 밖으로 나가지 않습니다.
+rp-crash = 지난번에 ePubLift가 예기치 않게 종료되었습니다. 신고하면 수정에 도움이 됩니다. 충돌 정보는 아래에 있습니다.
+rp-note = 메모
+rp-note-hint = 무엇을 했고, 무슨 일이 있었나요?
+rp-with-name = 책 파일 이름 포함
+rp-sent = 보내지는 내용
+rp-github = GitHub에서 열기
+rp-copy = 복사
+rp-copied = 복사했습니다. MobileRead나 이메일에 붙여 넣으세요.
+rp-public = GitHub의 신고는 공개됩니다.
 about-desktop = 데스크톱
 about-what = 독자와 출판사를 위한 Rust로 작성된 EPUB 도구 모음: 책을 검사하고, 메타데이터를 채우고, 복구하고, 최적화합니다.
 about-license = ePubLift는 자유 소프트웨어입니다. GNU Affero General Public License 버전 3 또는 (원하는 경우) 그 이후 버전의 조건에 따라 재배포하거나 수정할 수 있습니다. 어떠한 보증도 제공하지 않습니다.

@@ -373,6 +373,17 @@ preview-ready = Pas encore enregistré : enregistrez ou annulez
 ## About
 about = À propos
 about-back = Retour
+rp-title = Signaler un problème
+rp-intro = Dites-nous ce que vous faisiez et ce qui n’a pas marché. En dessous figure tout ce qui accompagne votre note : la version de l’app, votre système, les réglages qui influent sur le résultat, la structure du livre ouvert (jamais son texte) et les erreurs affichées depuis l’ouverture de l’app. Rien ne quitte votre ordinateur avant que vous l’ouvriez sur GitHub ou le copiiez.
+rp-crash = ePubLift s’est fermé de façon inattendue la dernière fois. Le signaler nous aide à le corriger ; les détails du plantage sont ci-dessous.
+rp-note = Votre note
+rp-note-hint = Qu’avez-vous fait, et que s’est-il passé ?
+rp-with-name = Inclure le nom du fichier du livre
+rp-sent = Ce qui est envoyé
+rp-github = Ouvrir sur GitHub
+rp-copy = Copier
+rp-copied = Copié. Collez-le sur MobileRead ou dans un e-mail.
+rp-public = Un signalement sur GitHub est public.
 about-desktop = Bureau
 about-what = Une boîte à outils EPUB pour lecteurs et éditeurs, écrite en Rust : validez, complétez les métadonnées, réparez et optimisez vos livres.
 about-license = ePubLift est un logiciel libre : vous pouvez le redistribuer et/ou le modifier selon les termes de la GNU Affero General Public License, version 3 ou (à votre choix) toute version ultérieure. Il est fourni SANS AUCUNE GARANTIE.

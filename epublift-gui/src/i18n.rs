@@ -115,6 +115,10 @@ impl I18n {
     }
 
     pub fn ta(&self, id: &str, args: &[(&str, Arg)]) -> String {
+        // An error the app shows, kept for Settings › Report a problem.
+        if let Some((_, Arg::S(reason))) = args.iter().find(|(k, _)| *k == "reason") {
+            crate::diag::error(id, reason);
+        }
         let Some(msg) = self.bundle.get_message(id) else {
             return id.to_string();
         };

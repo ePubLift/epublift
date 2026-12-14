@@ -360,6 +360,17 @@ preview-ready = Henüz kaydedilmedi: kaydedin ya da vazgeçin
 ## About
 about = Hakkında
 about-back = Geri
+rp-title = Sorun bildir
+rp-intro = Ne yapmaya çalıştığını ve neyin ters gittiğini yaz. Altında notunla birlikte gidecek her şey var: uygulama sürümü, sistemin, sonucu etkileyen ayarlar, açık kitabın yapısı (metni asla) ve uygulama açıldığından beri gösterilen hatalar. GitHub’da açana ya da kopyalayana kadar hiçbir şey bilgisayarından çıkmaz.
+rp-crash = ePubLift geçen sefer beklenmedik biçimde kapandı. Bildirmen düzeltmemize yardım eder; çökme ayrıntıları aşağıda.
+rp-note = Notun
+rp-note-hint = Ne yaptın, ne oldu?
+rp-with-name = Kitabın dosya adını ekle
+rp-sent = Gönderilecekler
+rp-github = GitHub’da aç
+rp-copy = Kopyala
+rp-copied = Kopyalandı. MobileRead’e ya da bir e-postaya yapıştırabilirsin.
+rp-public = GitHub’daki bir bildirim herkese açıktır.
 about-desktop = Masaüstü
 about-what = Okurlar ve yayıncılar için Rust ile yazılmış bir EPUB araç kutusu: kitaplarınızı doğrulayın, üst verisini tamamlayın, onarın ve iyileştirin.
 about-license = ePubLift özgür yazılımdır: GNU Affero Genel Kamu Lisansı'nın 3. sürümü ya da (dilediğiniz takdirde) daha sonraki bir sürümü koşullarıyla yeniden dağıtabilir ve/veya değiştirebilirsiniz. HİÇBİR GARANTİ olmadan sunulur.

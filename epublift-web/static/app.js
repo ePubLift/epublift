@@ -85,7 +85,7 @@ function pickFile(f){
   const accept = MODE_CFG[mode].accept.split(',');
   const name = f.name.toLowerCase();
   if (!accept.some(ext => name.endsWith(ext))){
-    alert(fill('err_wrong_type', { types: accept.join(' ') }));
+    alertErr(fill('err_wrong_type', { types: accept.join(' ') }));
     return;
   }
   selectedFile = f; chipname.textContent = f.name; chip.classList.add('show');
@@ -246,7 +246,7 @@ go.addEventListener('click', async () => {
     const data = await res.json();
     renderResult(mode, data);
   } catch (err) {
-    alert(err.message || T('err_generic'));
+    alertErr(err.message || T('err_generic'));
   } finally {
     go.disabled = false; go.style.opacity = 1; ctaLabel.textContent = prev;
   }
@@ -418,6 +418,8 @@ function renderValidate(report, filename){
   // report "0 error(s), 0 warning(s)" — a failure that names nothing. (The
   // summary keys are singular — `fatal`, `error`, `warning` — and always present.)
   const fatals = report.summary.fatal;
+  rpState.findings = {};
+  for (const m of report.items) rpState.findings[m.code] = (rpState.findings[m.code] || 0) + 1;
   const counts = { e: report.summary.error, w: report.summary.warning, n: report.items.length };
   document.getElementById('valCounts').textContent = fatals > 0
     ? fill('val_counts_fatal', { f: fatals, ...counts })
@@ -646,7 +648,7 @@ repApply.addEventListener('click', () => {
       rep.plan = rep.session.plan();
       renderRepair();
     } catch (err) {
-      alert(err.message || T('err_generic'));
+      alertErr(err.message || T('err_generic'));
       updateApplyLabel();
     }
   }, 30);
@@ -741,6 +743,7 @@ document.addEventListener('i18n:change', () => {
 // so this is the CLI version matching this page), and the commit, each linked
 // to its GitHub page. The separators are real text so a copied footer reads right.
 fetch('/version').then(r => r.json()).then(d => {
+  rpState.version = d;
   const repo = 'https://github.com/ePubLift/epublift';
   const box = document.getElementById('buildinfo');
   if (!d || !box) return;
@@ -777,7 +780,10 @@ fetch('/config').then(r => r.json()).then(cfg => {
 async function errMsg(res){
   let m = T('err_failed') + ' (HTTP ' + res.status + ').';
   try {
-    const e = await res.json();
+    const e = await res.clone().json();
+    // The server's own words, in English, for Report a problem.
+    noteError('HTTP ' + res.status + ' ' + (res.url ? new URL(res.url).pathname : '') +
+      (e && e.code ? ' ' + e.code : '') + (e && e.error ? ': ' + e.error : ''));
     if (e) {
       // Localize the common, expected failures by their code; fall back to the
       // server's English detail for anything unexpected.
@@ -785,7 +791,7 @@ async function errMsg(res){
       if (e.code && errs && errs[e.code]) m = errs[e.code].replace(/\{n\}/g, String(ocrMaxPages));
       else if (e.error) m = e.error;
     }
-  } catch (_) {}
+  } catch (_) { noteError('HTTP ' + res.status + ' ' + (res.url ? new URL(res.url).pathname : '')); }
   return m;
 }
 function setv(id, val){ document.getElementById(id).value = (val == null) ? '' : val; }
@@ -1057,7 +1063,7 @@ async function loadMetadata(f){
     metaForm.classList.remove('hide');
     mStatus.textContent = '';
   } catch (e) {
-    mStatus.textContent = e.message || T('meta_read_err');
+    mStatus.textContent = e.message || T('meta_read_err'); noteError(mStatus.textContent);
     mStatus.classList.add('warn');
   }
 }
@@ -1082,7 +1088,7 @@ async function doEnrich(){
     if (!res.ok) throw new Error(await errMsg(res));
     applyEnrich(await res.json());
   } catch (e) {
-    mStatus.textContent = e.message || T('meta_lookup_err'); mStatus.classList.add('warn');
+    mStatus.textContent = e.message || T('meta_lookup_err'); mStatus.classList.add('warn'); noteError(mStatus.textContent);
   } finally {
     mFetch.disabled = false; mFetch.textContent = prev;
   }
@@ -1154,7 +1160,7 @@ async function doSave(){
     mDone.classList.remove('hide');
     mDone.scrollIntoView({ behavior:'smooth', block:'center' });
   } catch (e) {
-    alert(e.message || T('err_generic'));
+    alertErr(e.message || T('err_generic'));
   } finally {
     mSave.disabled = false; mSave.style.opacity = 1; label.textContent = prev;
   }
@@ -1167,3 +1173,99 @@ mSave.addEventListener('click', doSave);
 // sets the per-mode option visibility).
 applyMode('validate');
 renderKepubDesc(); // initial render of the .kepub note with the current version
+
+// ---- Report a problem --------------------------------------------------------
+// A note plus what the page noticed, shown in full before it leaves: on GitHub
+// (public) or copied. The page sends nothing itself.
+var rpState = { errors: [], findings: null, version: null, start: Date.now() };
+function noteError(msg){
+  msg = String(msg || '').slice(0, 500);
+  if (!msg || rpState.errors.some(e => e.msg === msg)) return;
+  const s = Math.round((Date.now() - rpState.start) / 1000);
+  rpState.errors.push({ at: Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), mode, msg });
+  if (rpState.errors.length > 10) rpState.errors.shift();
+}
+function alertErr(msg){ noteError(msg); alert(msg); }
+window.addEventListener('error', e => {
+  const src = (e.filename || '').split('/').pop();
+  noteError('script: ' + e.message + (src ? ' (' + src + ':' + e.lineno + ')' : ''));
+});
+window.addEventListener('unhandledrejection', e => {
+  const r = e.reason;
+  noteError('script: ' + ((r && r.message) || String(r)));
+});
+
+function rpSize(n){ return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB'; }
+function rpText(){
+  const note = document.getElementById('rpNote').value.trim();
+  const withName = document.getElementById('rpName').checked;
+  const v = rpState.version || {};
+  const L = [];
+  L.push('### What happened', '', note || '(no note)', '', '### Details (added by ePubLift)', '');
+  L.push('- App: ePubLift web ' + (v.version || '?') + ' (engine ' + (v.engine || '?') +
+    ', epubveri ' + (v.epubveri || '?') + ', commit ' + (v.commit || '?') + ')');
+  L.push('- Browser: ' + navigator.userAgent);
+  L.push('- Language: page ' + curLang() + ', browser ' + (navigator.language || '?'));
+  L.push('- Window: ' + innerWidth + '×' + innerHeight + ' at ' + Math.round((window.devicePixelRatio || 1) * 100) / 100 + '×');
+  L.push('- Mode: ' + mode);
+  const opts = ['target ' + ver, 'images ' + imgfmt, 'quality ' + q.value, 'kepub ' + (kepub.checked ? 'on' : 'off'),
+    'smaller fonts ' + (subset.checked ? 'on' : 'off'), 'ASCII names ' + (ascii.checked ? 'on' : 'off')];
+  if (mode === 'restore') opts.push('modernize ' + (modernize.checked ? 'on' : 'off'));
+  L.push('- Options: ' + opts.join(', '));
+  if (selectedFile) {
+    L.push('- Book: ' + (withName ? selectedFile.name + ', ' : '') + rpSize(selectedFile.size) +
+      (selectedFile.type ? ', ' + selectedFile.type : ''));
+  } else {
+    L.push('- Book: none picked');
+  }
+  if (rpState.findings && Object.keys(rpState.findings).length) {
+    const f = Object.entries(rpState.findings).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+      .map(([k, n]) => n > 1 ? k + ' ×' + n : k);
+    L.push('- Findings: ' + f.join(', '));
+  }
+  if (!rpState.errors.length) L.push('- Errors this visit: none');
+  else {
+    L.push('- Errors this visit:');
+    for (const e of rpState.errors) L.push('  - ' + e.at + ' ' + e.mode + ': ' + e.msg);
+  }
+  let text = L.join('\n') + '\n';
+  if (!withName && selectedFile && selectedFile.name) text = text.split(selectedFile.name).join('[book]');
+  return text;
+}
+// A new-issue address with the report filled in; a report too long for an
+// address is cut and says so (Copy has all of it).
+function rpIssueUrl(text){
+  const v = rpState.version || {};
+  const title = 'Problem report: ' + mode + ' (ePubLift web ' + (v.version || '?') + ')';
+  const head = 'https://github.com/ePubLift/epublift/issues/new?template=problem_report.md&title=' +
+    encodeURIComponent(title) + '&body=';
+  const cut = '\n\n_Shortened to fit; the page\'s Copy has the whole report._\n';
+  if (head.length + encodeURIComponent(text).length <= 7500) return head + encodeURIComponent(text);
+  let body = text;
+  while (body && head.length + encodeURIComponent(body + cut).length > 7500) body = body.slice(0, -200);
+  return head + encodeURIComponent(body + cut);
+}
+(function(){
+  const dlg = document.getElementById('rpDlg');
+  const open = document.getElementById('rpOpen');
+  if (!dlg || !open) return;
+  const pre = document.getElementById('rpText');
+  const line = document.getElementById('rpNoteLine');
+  const refresh = () => { pre.textContent = rpText(); };
+  open.addEventListener('click', () => {
+    refresh();
+    line.textContent = T('rp_public');
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  });
+  document.getElementById('rpNote').addEventListener('input', refresh);
+  document.getElementById('rpName').addEventListener('change', refresh);
+  document.getElementById('rpClose').addEventListener('click', () => dlg.close());
+  document.getElementById('rpCopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(rpText()); line.textContent = T('rp_copied'); }
+    catch (_) { line.textContent = T('rp_copy_failed'); }
+  });
+  document.getElementById('rpGithub').addEventListener('click', () => {
+    window.open(rpIssueUrl(rpText()), '_blank', 'noopener');
+  });
+  document.addEventListener('i18n:change', () => { if (dlg.open) refresh(); });
+})();

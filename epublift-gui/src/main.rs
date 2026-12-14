@@ -13,6 +13,7 @@ mod batch;
 mod bulk;
 mod bulk_ui;
 mod dates;
+mod diag;
 mod draw;
 mod engine;
 mod i18n;
@@ -119,6 +120,35 @@ struct OneState {
     /// Several files or a folder were dropped: Validate takes one book, so it
     /// asks which way to go.
     many: Option<Vec<PathBuf>>,
+}
+
+/// Settings › Report a problem.
+#[derive(Default)]
+struct ReportState {
+    note: String,
+    /// The book's file name goes in the report too.
+    with_name: bool,
+    /// The last run's crash, when the screen was opened for it.
+    crash: Option<String>,
+    /// Gathered once, when the screen opens.
+    facts: Option<diag::Facts>,
+    book: Option<PathBuf>,
+    copied: Option<Instant>,
+}
+
+/// A mode's name in a report (English, whatever the UI language); None for
+/// Settings, where reports are made.
+fn mode_name(m: Mode) -> Option<&'static str> {
+    Some(match m {
+        Mode::Library => "Library",
+        Mode::Validate => "Validate",
+        Mode::Repair => "Repair",
+        Mode::Metadata => "Metadata",
+        Mode::Optimize => "Optimize",
+        Mode::EReader => "eReader",
+        Mode::Archive => "Archive",
+        Mode::Settings => return None,
+    })
 }
 
 /// Optimize's state for the open book.
@@ -412,6 +442,8 @@ struct App {
     /// Settings shows About instead: 0 the page, 1 the license, 2 the
     /// third-party licenses.
     about: Option<u8>,
+    /// Settings › Report a problem, while it is open.
+    report: Option<ReportState>,
     /// Started with a SPIKE_ switch: settings are never saved.
     measuring: bool,
     /// Optimize: the open book, its check and the outcome.
@@ -584,6 +616,7 @@ impl App {
             bulk_msg: None,
             bulk_all: false,
             about: None,
+            report: None,
             rep_pick: None,
             opt: OptState::default(),
             optimize_input: None,
@@ -698,6 +731,22 @@ impl App {
         if swept > 0 {
             eprintln!("previews left by earlier runs, deleted: {swept}");
         }
+        // The last run ended in a crash: offer to report it, once.
+        // SPIKE_REPORT=1|crash: Settings opens on the report (measurement).
+        let crash = match std::env::var("SPIKE_REPORT").as_deref() {
+            Ok("crash") => Some(
+                "ePubLift 0.8.0 panicked in thread main: example\nat src/main.rs:1\nmode: Optimize\n"
+                    .to_string(),
+            ),
+            Ok(_) => None,
+            Err(_) => diag::take_crash(),
+        };
+        if crash.is_some() || std::env::var_os("SPIKE_REPORT").is_some() {
+            app.report = Some(ReportState {
+                crash,
+                ..Default::default()
+            });
+        }
         // SPIKE_ABOUT=0|1|2: Settings opens on About, its license or its
         // third-party licenses (measurement).
         app.about = std::env::var("SPIKE_ABOUT")
@@ -750,6 +799,7 @@ impl App {
             Ok("ereader") => Mode::EReader,
             Ok("archive") => Mode::Archive,
             Ok("validate") => Mode::Validate,
+            _ if app.report.is_some() => Mode::Settings,
             _ => Mode::Library,
         };
         app
@@ -1648,6 +1698,7 @@ impl eframe::App for App {
 
     /// Unsaved previews (Repair, Optimize) are deleted when the app closes.
     fn on_exit(&mut self) {
+        diag::clean_exit();
         self.rep.temp = None;
         self.opt.temp = None;
         self.ere.temp = None;
@@ -1804,6 +1855,9 @@ impl eframe::App for App {
         self.nav(ui, &cx, nav);
 
         let main = Rect::from_min_max(pos2(nav.right(), tb.bottom()), full.max).shrink(24.0);
+        if let Some(m) = mode_name(self.mode) {
+            diag::set_mode(m);
+        }
         match self.mode {
             Mode::Library => self.library_screen(ui, &cx, main),
             Mode::Validate => self.one_screen(ui, &cx, main),
@@ -1812,6 +1866,7 @@ impl eframe::App for App {
             Mode::Optimize => self.optimize_screen(ui, &cx, main),
             Mode::EReader => self.ereader_screen(ui, &cx, main),
             Mode::Archive => self.archive_screen(ui, &cx, main),
+            Mode::Settings if self.report.is_some() => self.report_screen(ui, &cx, main),
             Mode::Settings if self.about.is_some() => self.about_screen(ui, &cx, main),
             Mode::Settings => self.settings_screen(ui, &cx, main),
         }
@@ -5475,6 +5530,280 @@ impl App {
         }
     }
 
+    /// What a report holds besides the note, gathered when it opens: the
+    /// mode last worked in, its book, the settings that shape the result.
+    fn report_facts(&self) -> (diag::Facts, Option<PathBuf>) {
+        let mode = diag::mode();
+        let (book, checked): (Option<PathBuf>, Option<&BookResult>) = match mode {
+            "Validate" => (self.one.path.clone(), self.one.result.as_ref()),
+            "Repair" => (self.rep.path.clone(), None),
+            "Metadata" => (self.meta_path.clone(), None),
+            "Optimize" => (self.opt.path.clone(), self.opt.check.as_ref()),
+            "eReader" => (self.ere.path.clone(), self.ere.check.as_ref()),
+            "Archive" => (self.arc.path.clone(), None),
+            _ => (None, None),
+        };
+        // Errors some screens show without a reason argument.
+        for (k, e) in [
+            ("repair-error", &self.rep.err),
+            ("metadata-error", &self.meta_err),
+        ] {
+            if let Some(e) = e {
+                diag::error(k, e);
+            }
+        }
+        let s = &self.s;
+        let images = ["keep", "WebP", "JPEG XL", "AVIF", "JPEG"]
+            .get(s.images)
+            .copied()
+            .unwrap_or("?");
+        let kobo = ["keep", "WebP", "JPEG"]
+            .get(s.kobo_images)
+            .copied()
+            .unwrap_or("?");
+        let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
+        let settings = format!(
+            "target {}, images {images}, quality {}, fonts {}, save {}, Kobo images {kobo}, \
+             cores {} of {cores}, profile {}, update channel {}",
+            if s.target == 1 { "3.4" } else { "3.3" },
+            s.quality,
+            if s.fonts == 1 { "cut" } else { "keep" },
+            if s.optimize_save == 1 {
+                "over the original"
+            } else {
+                "copy"
+            },
+            s.cores,
+            engine::PROFILES
+                .get(s.profile)
+                .map_or("?", |p| p.unwrap_or("default")),
+            ["by version", "Stable", "Beta"]
+                .get(s.channel)
+                .copied()
+                .unwrap_or("?"),
+        );
+        let facts = diag::Facts {
+            app: format!("ePubLift {} (desktop)", env!("CARGO_PKG_VERSION")),
+            system: diag::system(),
+            language: self.i18n.code.to_string(),
+            mode,
+            settings,
+            book: book.as_deref().and_then(|b| diag::book(b, checked)),
+            errors: diag::errors(),
+            crash: self.report.as_ref().and_then(|r| r.crash.clone()),
+        };
+        (facts, book)
+    }
+
+    /// Settings › Report a problem: the person's note, and everything that
+    /// goes with it shown in full before it leaves (on GitHub, or copied).
+    fn report_screen(&mut self, ui: &mut egui::Ui, cx: &Ctx, main: Rect) {
+        let p = cx.p;
+        let painter = ui.painter().clone();
+        if self.report.as_ref().is_some_and(|r| r.facts.is_none()) {
+            let (facts, book) = self.report_facts();
+            let r = self.report.as_mut().expect("open");
+            r.facts = Some(facts);
+            r.book = book;
+        }
+        let back = cx.t("about-back");
+        let bw = key_w(ui, cx, &back, 14.0, false);
+        if key(
+            ui,
+            cx,
+            Rect::from_min_size(main.min, vec2(bw, 30.0)),
+            "rp-back",
+            &back,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            self.report = None;
+            return;
+        }
+        painter.text(
+            pos2(main.left() + bw + 20.0, main.top() + 15.0),
+            Align2::LEFT_CENTER,
+            cx.t("rp-title"),
+            cx.f(15.0, Weight::Semibold),
+            c(p.ink),
+        );
+        let library = (!self.s.last_folder.is_empty()).then(|| PathBuf::from(&self.s.last_folder));
+        let r = self.report.as_mut().expect("open");
+        let body = Rect::from_min_max(pos2(main.left(), main.top() + 46.0), main.max);
+        panel(&painter, p, body);
+        let x = body.left() + 28.0;
+        let w = (body.width() - 56.0).min(820.0);
+        let mut y = body.top() + 24.0;
+        let para = |t: String, y: f32, col: Color32| -> f32 {
+            let g = painter.layout_job(egui::text::LayoutJob::simple(
+                t,
+                cx.f(12.0, Weight::Regular),
+                col,
+                w,
+            ));
+            let h = g.size().y;
+            painter.galley(pos2(x, y), g, col);
+            h
+        };
+        if r.crash.is_some() {
+            y += para(cx.t("rp-crash"), y, c(p.warn_text)) + 10.0;
+        }
+        y += para(cx.t("rp-intro"), y, c(p.muted)) + 14.0;
+        caps(
+            ui,
+            cx,
+            pos2(x, y + 6.0),
+            &cx.t("rp-note"),
+            Align2::LEFT_CENTER,
+        );
+        y += 16.0;
+        let nr = Rect::from_min_size(pos2(x, y), vec2(w, 96.0));
+        well(&painter, p, nr, 6.0, c(p.field));
+        painter.rect_stroke(nr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
+        ui.scope_builder(
+            egui::UiBuilder::new().max_rect(nr.shrink2(vec2(10.0, 8.0))),
+            |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("rp-note-scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::multiline(&mut r.note)
+                                .id_salt("rp-note")
+                                .frame(egui::Frame::NONE)
+                                .font(cx.f(12.0, Weight::Regular))
+                                .text_color(c(p.ink))
+                                .hint_text(cx.t("rp-note-hint"))
+                                .desired_width(nr.width() - 20.0)
+                                .desired_rows(4),
+                        );
+                    });
+            },
+        );
+        y += 96.0 + 12.0;
+        let tl = cx.t("rp-with-name");
+        if tick(
+            ui,
+            cx,
+            pos2(x + 11.0, y + 11.0),
+            "rp-with-name",
+            r.with_name,
+            false,
+            &tl,
+        ) {
+            r.with_name = !r.with_name;
+        }
+        painter.text(
+            pos2(x + 30.0, y + 11.0),
+            Align2::LEFT_CENTER,
+            &tl,
+            cx.f(12.0, Weight::Regular),
+            c(p.ink),
+        );
+        y += 34.0;
+        let facts = r.facts.as_ref().expect("gathered");
+        let text = diag::redact(
+            &diag::report(&r.note, facts, r.with_name),
+            r.book.as_deref(),
+            library.as_deref(),
+            r.with_name,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(x, y + 6.0),
+            &cx.t("rp-sent"),
+            Align2::LEFT_CENTER,
+        );
+        y += 16.0;
+        let keys_h = 32.0;
+        let pr = Rect::from_min_max(
+            pos2(x, y),
+            pos2(x + w, body.bottom() - 24.0 - keys_h - 14.0),
+        );
+        well(&painter, p, pr, 6.0, c(p.well));
+        let font = egui::FontId::monospace(11.0 * cx.scale);
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(pr.shrink(10.0))
+                .id_salt("rp-sent"),
+            |ui| {
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new(&text).font(font).color(c(p.ink)));
+                    });
+            },
+        );
+        let ky = pr.bottom() + 14.0;
+        let gh = cx.t("rp-github");
+        let gw = key_w(ui, cx, &gh, 14.0, true);
+        if key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(x, ky), vec2(gw, keys_h)),
+            "rp-github",
+            &gh,
+            KeyKind::Primary,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            let title = format!(
+                "Problem report: {} (ePubLift {})",
+                facts.mode,
+                env!("CARGO_PKG_VERSION")
+            );
+            open_url(&diag::issue_url(
+                &title,
+                &text,
+                "Shortened to fit; the app's Copy has the whole report.",
+            ));
+        }
+        let cl = cx.t("rp-copy");
+        let cw = key_w(ui, cx, &cl, 14.0, false);
+        if key(
+            ui,
+            cx,
+            Rect::from_min_size(pos2(x + gw + 10.0, ky), vec2(cw, keys_h)),
+            "rp-copy",
+            &cl,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            ui.ctx().copy_text(text.clone());
+            r.copied = Some(Instant::now());
+        }
+        let note = if r
+            .copied
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(4))
+        {
+            cx.t("rp-copied")
+        } else {
+            cx.t("rp-public")
+        };
+        painter.text(
+            pos2(x + gw + 10.0 + cw + 16.0, ky + keys_h / 2.0),
+            Align2::LEFT_CENTER,
+            note,
+            cx.f(11.0, Weight::Regular),
+            c(p.muted),
+        );
+        if r.copied.is_some() {
+            ui.ctx().request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
     /// About: what ePubLift is, its license (AGPL-3.0-or-later, the notices
     /// GPLv3 §5(d) asks an interactive program to show), the third-party
     /// licenses, the source, privacy, and support.
@@ -8172,6 +8501,27 @@ impl App {
         {
             self.about = Some(0);
         }
+        // Report a problem: a note and what the app noticed, for GitHub.
+        let lp = cx.t("rp-title");
+        let pw = key_w(ui, cx, &lp, 14.0, false);
+        if key(
+            ui,
+            cx,
+            Rect::from_min_size(
+                pos2(title.right() + 20.0 + aw + 10.0, main.top()),
+                vec2(pw, 30.0),
+            ),
+            "report",
+            &lp,
+            KeyKind::Plain,
+            false,
+            Lead::None,
+            false,
+        )
+        .clicked()
+        {
+            self.report = Some(ReportState::default());
+        }
         let lrd = cx.t("restore-defaults");
         let rw = key_w(ui, cx, &lrd, 14.0, false);
         let rr = Rect::from_min_size(pos2(main.right() - rw, main.top()), vec2(rw, 30.0));
@@ -9942,6 +10292,7 @@ fn tilde(p: &std::path::Path) -> String {
 const GOOGLE_BOOKS: bool = false;
 
 fn main() -> eframe::Result {
+    diag::install_crash_hook();
     // Started by an update (Windows): wait for the old app to end first.
     #[cfg(windows)]
     install::after_update();

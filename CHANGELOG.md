@@ -42,6 +42,12 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   book comes out as a copy a stock Kobo shows. In all 13 languages.
 - A book's images are converted on several cores at once: all cores but
   two, shared among the conversions running at the time.
+- **Report a problem** in the footer: a box for your note, and below it
+  the whole text that goes with it (page version, browser, language, mode
+  and options, the picked book's size, Validate's finding codes, the errors
+  shown since the page opened; the book's name only if you tick the box).
+  The page sends nothing: **Open on GitHub** opens a filled-in issue,
+  **Copy** copies the text. In all 13 languages.
 
 ### Changed (desktop app)
 - **Optimize** and **eReader** convert a book's images on as many cores as
@@ -54,6 +60,14 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   Settings › eReader for a Kobo: WebP, AVIF and JPEG XL images become JPEG
   (PNG when lossless or transparent), JPEG and PNG images stay, so a stock
   Kobo shows a WebP book's pictures.
+- **Settings › Report a problem**: a box for your note, and below it the
+  whole text that goes with it (app version, system, language, mode and
+  settings, the open book's shape: size, EPUB version, files by type,
+  finding codes; the errors shown since the app started, folder names taken
+  out; the book's file name only if you tick the box). Nothing is sent by
+  the app: **Open on GitHub** opens a filled-in issue in your browser,
+  **Copy** copies the text. After a crash, the next launch opens it with
+  the crash details. In all 13 languages.
 
 ## [cli-v7.4.0] - 2026-12-14
 

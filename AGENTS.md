@@ -147,7 +147,10 @@ uploaded. The others are synchronous server endpoints.
 `epublift-gui` is an egui app over the same library, offline: books never leave
 the machine. Its menu follows the workflow, Library (a remembered folder) and
 Validate (one book, kept nowhere) → Metadata → Repair → Optimize, then the
-tools eReader (Kobo) and Archive; Settings holds About.
+tools eReader (Kobo) and Archive; Settings holds About and Report a problem
+(`src/diag.rs`: a note plus the facts it shows in full, opened as a GitHub
+issue or copied, never sent by the app; a panic leaves `crash.txt` beside the
+settings, offered at the next launch). The web page has the same in its footer.
 Create EPUB (`import`) is hidden until PDF import is good enough. The user
 guide is `docs/desktop.md`. The look is fixed by a reference design: physical
 keys, bead-blasted aluminium, LCD counters, light and dark themes following

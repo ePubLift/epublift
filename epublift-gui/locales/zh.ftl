@@ -356,6 +356,17 @@ preview-ready = 尚未保存：请保存或放弃
 ## About
 about = 关于
 about-back = 返回
+rp-title = 报告问题
+rp-intro = 请写下你在做什么、出了什么问题。下方是随你的说明一起发送的全部内容：应用版本、你的系统、影响结果的设置、当前打开的书的结构（绝不包含正文），以及应用启动以来显示过的错误。在你于 GitHub 打开或复制之前，任何内容都不会离开你的电脑。
+rp-crash = ePubLift 上次意外关闭。报告此问题有助于我们修复；崩溃详情见下方。
+rp-note = 你的说明
+rp-note-hint = 你做了什么，发生了什么？
+rp-with-name = 包含书的文件名
+rp-sent = 将发送的内容
+rp-github = 在 GitHub 上打开
+rp-copy = 复制
+rp-copied = 已复制。可粘贴到 MobileRead 或电子邮件中。
+rp-public = GitHub 上的报告是公开的。
 about-desktop = 桌面版
 about-what = 为读者和出版者打造、以 Rust 编写的 EPUB 工具箱：校验、补全元数据、修复并优化你的书。
 about-license = ePubLift 是自由软件：你可以依照 GNU Affero 通用公共许可证第 3 版或（由你选择）任何更新版本的条款再分发和/或修改它。本软件不提供任何担保。

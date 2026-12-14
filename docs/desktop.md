@@ -85,7 +85,8 @@ text size, language (13 languages), updates, cores (how many books the
 Library checks at once, and how many images Optimize and eReader convert at
 once; all but two by default), where output goes, how new
 books are named, and each mode's choices. **About** shows the version, the
-engines it runs on and the licenses.
+engines it runs on and the licenses. **Report a problem** writes a report for us
+([Reporting a problem](#reporting-a-problem)).
 
 ## Updates
 
@@ -124,10 +125,15 @@ ePubLift works on this computer. Only two things go online:
 - Metadata's **Fill gaps** sends a book's ISBN to Open Library when you
   press it.
 
+**Report a problem** sends nothing by itself: it opens a GitHub page in your
+browser, or copies the text, when you press its keys.
+
 ## Where its files are
 
 Settings are kept in `settings.toml`, and the Library's remembered folders
-(results and what was done to each book) in `library/` beside it:
+(results and what was done to each book) in `library/` beside it; after a
+crash, `crash.txt` waits there until the next launch offers it to Report a
+problem (it is deleted either way):
 
 | System | Folder |
 |---|---|
@@ -147,12 +153,38 @@ system's temporary folder and are deleted when the app quits.
 
 ## Reporting a problem
 
-Open an issue at
-[github.com/ePubLift/epublift/issues](https://github.com/ePubLift/epublift/issues)
-with:
+**Settings › Report a problem** opens a page with a box for your note and,
+below it, the whole text that will go with it. You see every word before it
+leaves, and nothing leaves until you press a key:
 
-- the version (Settings › About) and your system (for example macOS 15.2,
-  Windows 11, Ubuntu 24.04);
-- what you did, what you expected and what happened;
-- for a book's findings, its report (Library › double-click, or Validate ›
-  Save report as JSON). Attach the book itself only if it is yours to share.
+- **Open on GitHub** opens a new issue on
+  [github.com/ePubLift/epublift](https://github.com/ePubLift/epublift/issues)
+  in your browser, filled in; you send it there (a GitHub account is needed,
+  and the issue is public). A very long report is shortened to fit; **Copy**
+  always has all of it.
+- **Copy** puts the text on the clipboard, for the
+  [MobileRead thread](https://www.mobileread.com/forums/showthread.php?t=376607)
+  or an email.
+
+What the text holds:
+
+- the app's version, your system (for example macOS 15.2, Windows 11, Ubuntu
+  24.04) and processor type, and the app's language;
+- the mode you were in, and the settings that shape a result (EPUB version,
+  image format and quality, fonts, where results are saved, Kobo images,
+  cores, profile, update channel);
+- the book open in that mode, by its shape only: its size, EPUB version, how
+  many files of each type it holds, and its findings by code (`OPF-014 ×3`).
+  Never its text, title or author; its file name only if you tick **Include
+  the book's file name**;
+- the errors the app showed since it started (the last ten, kept in memory
+  only), with folder names taken out: the book becomes `[book]`, your
+  library `[library]`, your home folder `~`, and any other path its last
+  part.
+
+If the app closes unexpectedly, the crash details are written to `crash.txt`
+(see [Where its files are](#where-its-files-are)); at the next launch the app
+opens Report a problem with them, and deletes the file whether you send it
+or not.
+
+Attach the book itself only if it is yours to share.

@@ -326,6 +326,19 @@
 
   footer.legal { padding: 0 0 50px; color: var(--muted); font-size:13px; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
   footer.legal b { color: var(--ink-soft); }
+  footer.legal .rp-link { background:none; border:0; padding:0; font:inherit; color:var(--ink-soft); text-decoration:underline; cursor:pointer; }
+  #rpDlg { border:1.5px solid var(--ink); border-radius:14px; background:var(--card); color:var(--ink); padding:24px 26px; width:min(760px, 92vw); max-height:90vh; overflow:auto; }
+  #rpDlg::backdrop { background:rgba(27,23,18,.35); }
+  #rpDlg h3 { margin:0 0 10px; font-size:20px; }
+  #rpDlg p { margin:0 0 14px; color:var(--ink-soft); font-size:14px; line-height:1.5; }
+  #rpDlg label.cap { display:block; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:12px 0 6px; }
+  #rpDlg textarea { width:100%; box-sizing:border-box; min-height:96px; font:inherit; font-size:14px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  #rpDlg .rp-tick { display:flex; gap:8px; align-items:center; font-size:14px; margin:10px 0 0; }
+  #rpDlg pre { white-space:pre-wrap; word-break:break-word; font-size:12px; background:rgba(27,23,18,.05); border:1px solid var(--line-2); border-radius:8px; padding:10px 12px; max-height:260px; overflow:auto; margin:0; }
+  #rpDlg .rp-keys { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:16px; }
+  #rpDlg .rp-keys button { font:inherit; font-size:14px; font-weight:600; padding:9px 16px; border-radius:9px; border:1.5px solid var(--ink); background:transparent; color:var(--ink); cursor:pointer; }
+  #rpDlg .rp-keys button.primary { background:var(--accent); border-color:var(--accent-d); color:#fff; }
+  #rpDlg .rp-keys small { color:var(--muted); font-size:13px; }
   .ver { font-family:"JetBrains Mono",monospace; font-size:12px; color: var(--muted); }
   .ver a { color: var(--muted); text-decoration:none; }
   .ver a:hover { color: var(--ink-soft); text-decoration:underline; }
@@ -864,8 +877,24 @@
     <span>
       <span data-i18n-html="footer_1">© 2026 <b>ePubLift</b> · A pure-Rust EPUB modernizer</span><span class="ver" id="buildinfo"></span>
     </span>
-    <span data-i18n-html="footer_2">Converts on <b>epublift.veripublica.org</b> · no files stored</span>
+    <span><span data-i18n-html="footer_2">Converts on <b>epublift.veripublica.org</b> · no files stored</span> · <button type="button" class="rp-link" id="rpOpen" data-i18n="rp_link">Report a problem</button></span>
   </footer>
+
+  <dialog id="rpDlg" aria-labelledby="rpTitle">
+    <h3 id="rpTitle" data-i18n="rp_title">Report a problem</h3>
+    <p data-i18n="rp_intro">Tell us what you were doing and what went wrong. Below it is everything that goes with your note: the page version, your browser, the options you chose, the size of the book you picked (never its text, nor its name unless you tick the box), the findings and the errors shown since the page opened. Nothing is sent until you open it on GitHub or copy it.</p>
+    <label class="cap" for="rpNote" data-i18n="rp_note">Your note</label>
+    <textarea id="rpNote" data-i18n-placeholder="rp_note_hint" placeholder="What did you do, and what happened?"></textarea>
+    <label class="rp-tick"><input type="checkbox" id="rpName" /> <span data-i18n="rp_with_name">Include the book's file name</span></label>
+    <label class="cap" data-i18n="rp_sent">What is sent</label>
+    <pre id="rpText"></pre>
+    <div class="rp-keys">
+      <button type="button" class="primary" id="rpGithub" data-i18n="rp_github">Open on GitHub</button>
+      <button type="button" id="rpCopy" data-i18n="rp_copy">Copy</button>
+      <button type="button" id="rpClose" data-i18n="rp_close">Close</button>
+      <small id="rpNoteLine" data-i18n="rp_public">A report on GitHub is public.</small>
+    </div>
+  </dialog>
 
 </div>
 
