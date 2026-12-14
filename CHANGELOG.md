@@ -17,8 +17,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   each character the book uses still draws with the same outline and
   advance, and kerning, ligatures and the licence names stay; a font that
   fails, is not smaller, or whose licence forbids subsetting is kept as it
-  is. Obfuscated fonts are cut and obfuscated again. Off by default, as
-  some licences forbid changing a font.
+  is. Obfuscated fonts are cut and obfuscated again. A format 4 character
+  map labelled as format 12's (Unicode encoding 4, Windows 10) is cut under
+  its proper label, where the subsetter would otherwise drop it. Off by
+  default, as some licences forbid changing a font.
 - `THIRD-PARTY-LICENSES.txt`: the crates the CLI links and their license
   texts, in every release archive and in the `.deb` and `.rpm`
   (`/usr/share/doc/epublift/`).

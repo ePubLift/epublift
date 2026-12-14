@@ -356,6 +356,68 @@ fn skera_cut(data: &[u8], chars: &[u32], keep_gids: bool) -> Option<Vec<u8>> {
     skera::subset_font(&font, &plan).ok()
 }
 
+/// A copy of the font whose format 4 cmap subtables sit under the label the
+/// OpenType specification gives format 4: Unicode encoding 3 (BMP) instead of
+/// 4, Windows encoding 1 instead of 10 (both reserved for format 12). Some
+/// fonts mislabel them, and the subsetter, like HarfBuzz's, then writes no
+/// cmap at all. Only the record's encoding id changes, and only where the
+/// right label is not already taken and the records stay sorted; `None` when
+/// nothing needs it.
+fn relabel_format4_cmap(data: &[u8]) -> Option<Vec<u8>> {
+    let be16 = |b: &[u8], at: usize| -> Option<u16> {
+        Some(u16::from_be_bytes(b.get(at..at + 2)?.try_into().ok()?))
+    };
+    let be32 = |b: &[u8], at: usize| -> Option<u32> {
+        Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?))
+    };
+    let tables = be16(data, 4)? as usize;
+    let cmap = (0..tables).find_map(|i| {
+        let rec = 12 + 16 * i;
+        (data.get(rec..rec + 4)? == b"cmap").then(|| be32(data, rec + 8))?
+    })? as usize;
+    let count = be16(data, cmap + 2)? as usize;
+    let mut records: Vec<(u16, u16, usize)> = (0..count)
+        .map(|i| {
+            let at = cmap + 4 + 8 * i;
+            Some((
+                be16(data, at)?,
+                be16(data, at + 2)?,
+                be32(data, at + 4)? as usize,
+            ))
+        })
+        .collect::<Option<_>>()?;
+    let mut changed = false;
+    for i in 0..records.len() {
+        let (platform, encoding, offset) = records[i];
+        let to = match (platform, encoding) {
+            (0, 4) => 3,
+            (3, 10) => 1,
+            _ => continue,
+        };
+        if be16(data, cmap + offset)? != 4 || records.iter().any(|r| (r.0, r.1) == (platform, to)) {
+            continue;
+        }
+        let mut trial = records.clone();
+        trial[i].1 = to;
+        if trial
+            .windows(2)
+            .all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1))
+        {
+            records = trial;
+            changed = true;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    let mut out = data.to_vec();
+    for (i, (_, encoding, _)) in records.iter().enumerate() {
+        let at = cmap + 4 + 8 * i + 2;
+        out[at..at + 2].copy_from_slice(&encoding.to_be_bytes());
+    }
+    Some(out)
+}
+
 /// One font's bytes cut to `chars`, or why it stays.
 fn cut(data: &[u8], chars: &[u32]) -> Result<Vec<u8>, &'static str> {
     let font = FontRef::new(data).map_err(|_| "not a font epublift can read")?;
@@ -365,8 +427,10 @@ fn cut(data: &[u8], chars: &[u32]) -> Result<Vec<u8>, &'static str> {
     {
         return Err("its licence forbids subsetting");
     }
+    let relabelled = relabel_format4_cmap(data);
+    let source = relabelled.as_deref().unwrap_or(data);
     for keep_gids in [false, true] {
-        let attempt = std::panic::catch_unwind(|| skera_cut(data, chars, keep_gids))
+        let attempt = std::panic::catch_unwind(|| skera_cut(source, chars, keep_gids))
             .ok()
             .flatten();
         if let Some(new) = attempt
@@ -496,6 +560,42 @@ mod tests {
         // Layout (kerning in GPOS, ligatures in GSUB) stays.
         let f = FontRef::new(&new).unwrap();
         assert!(f.gpos().is_ok() && f.gsub().is_ok());
+    }
+
+    /// Inter with one cmap record left: its format 4 subtable under
+    /// `(platform, encoding)`.
+    fn inter_with_format4_under(platform: u16, encoding: u16) -> Vec<u8> {
+        let mut data = INTER.to_vec();
+        let cmap = FontRef::new(INTER)
+            .unwrap()
+            .table_data(skrifa::Tag::new(b"cmap"))
+            .unwrap();
+        let base = cmap.as_bytes().as_ptr() as usize - INTER.as_ptr() as usize;
+        let rec = |i: usize| base + 4 + 8 * i;
+        let n = u16::from_be_bytes([data[base + 2], data[base + 3]]) as usize;
+        let f4 = (0..n)
+            .map(|i| u32::from_be_bytes(data[rec(i) + 4..rec(i) + 8].try_into().unwrap()))
+            .find(|&o| data[base + o as usize..base + o as usize + 2] == [0, 4])
+            .unwrap();
+        data[base + 2..base + 4].copy_from_slice(&1u16.to_be_bytes());
+        data[rec(0)..rec(0) + 2].copy_from_slice(&platform.to_be_bytes());
+        data[rec(0) + 2..rec(0) + 4].copy_from_slice(&encoding.to_be_bytes());
+        data[rec(0) + 4..rec(0) + 8].copy_from_slice(&f4.to_be_bytes());
+        data
+    }
+
+    #[test]
+    fn a_format4_cmap_under_the_format12_label_is_cut_too() {
+        let text: Vec<u32> = "Hello, Işık".chars().map(|c| c as u32).collect();
+        for (platform, encoding) in [(0, 4), (3, 10)] {
+            let data = inter_with_format4_under(platform, encoding);
+            let new = cut(&data, &text).unwrap();
+            assert!(same_for(&data, &new, &text), "({platform}, {encoding})");
+            assert!(new.len() * 4 < data.len());
+        }
+        // A correct label is left alone.
+        assert!(relabel_format4_cmap(INTER).is_none());
+        assert!(relabel_format4_cmap(&inter_with_format4_under(0, 3)).is_none());
     }
 
     #[test]

@@ -229,7 +229,10 @@ the layout tables must stay. A font that fails is kept as it is. So is a font
 that is not smaller, one whose licence forbids subsetting (its OS/2 `fsType`
 says so), WOFF and WOFF2 fonts, and every font of a book whose content cannot be
 read. Obfuscated fonts (IDPF or Adobe) are cut and obfuscated again with the
-same key. The report lists each font with its result.
+same key. A font whose BMP character map carries the label of a full-Unicode
+one (an encoding the OpenType specification keeps for format 12) is cut under
+its proper label, and the cut font's map carries it too. The report lists each
+font with its result.
 
 It is off by default: some font licences forbid changing the font even when the
 font does not say so. `restore` takes it too, and it asks for a re-target.
