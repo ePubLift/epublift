@@ -660,6 +660,8 @@ async fn convert(
                 image_policy,
                 kepub,
                 kepub_webp,
+                // Not offered on the web yet.
+                subset_fonts: false,
                 // The hosted service only ever emits conformant EPUBs; the
                 // experimental Zstd packaging is CLI/research-only.
                 packaging: epublift::Packaging::Deflate,
@@ -1308,6 +1310,7 @@ async fn restore(
                 image_policy: None,
                 kepub,
                 kepub_webp,
+                subset_fonts: false,
                 packaging: epublift::Packaging::Deflate,
                 output: None,
             };

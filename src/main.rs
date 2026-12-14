@@ -111,6 +111,13 @@ struct Args {
     #[arg(long)]
     kepub_webp: bool,
 
+    /// Cut each embedded font down to the characters the book uses. A font is
+    /// kept as it is when the cut one would draw the book differently, is not
+    /// smaller, or its licence forbids subsetting. Off by default: some font
+    /// licences forbid changing the font.
+    #[arg(long)]
+    subset_fonts: bool,
+
     /// [EXPERIMENTAL] Target EPUB version: "3.3" (default) or "3.4". 3.4 uses the
     /// new core image types content-adaptively: photos (JPEG sources) → JPEG XL,
     /// line-art (PNG sources) → WebP. Needs the `epub34` feature. See docs/epub-3.4.md.
@@ -584,6 +591,11 @@ struct RestoreArgs {
     /// devices with the WebP image plugin installed (see kobo-webp-plugin/).
     #[arg(long)]
     kepub_webp: bool,
+
+    /// Cut each embedded font down to the characters the book uses when
+    /// re-targeting (asks for a re-target), as on the default command.
+    #[arg(long)]
+    subset_fonts: bool,
 
     /// Image quality (1-100) when re-targeting re-encodes images (`--webp`,
     /// `--target 3.4`).
@@ -1846,6 +1858,7 @@ fn run_convert(args: Args) -> Result<()> {
         image_policy,
         kepub: args.kepub,
         kepub_webp: args.kepub_webp || (args.kepub && args.webp),
+        subset_fonts: args.subset_fonts,
         packaging,
         output: args.output.clone(),
     };
@@ -1968,7 +1981,7 @@ fn run_archive(args: &ArchiveArgs) -> Result<()> {
 }
 
 /// `epublift restore` — `.eparc` back to a `.epub`. Content-exact by default; with
-/// `--target`/`--modernize`/`--keep-images`/`--kepub` it runs the optimizer on the
+/// `--target`/`--modernize`/`--keep-images`/`--kepub`/`--subset-fonts` it runs the optimizer on the
 /// restored book so the output matches the reader/device the user is targeting.
 #[cfg(feature = "archival")]
 fn run_restore(args: &RestoreArgs) -> Result<()> {
@@ -2006,6 +2019,7 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
         || args.keep_images
         || args.webp
         || args.kepub
+        || args.subset_fonts
         || image_policy.is_some();
     let target_version = if image_policy.is_some() {
         EpubVersion::V3_4
@@ -2061,6 +2075,7 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
             image_policy,
             kepub: args.kepub,
             kepub_webp: args.kepub_webp || (args.kepub && args.webp),
+            subset_fonts: args.subset_fonts,
             packaging: epublift::Packaging::Deflate,
             output: None,
         };

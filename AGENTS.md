@@ -96,6 +96,9 @@ output or flags is a CLI major.
    `dtb:uid`, else a new UUID.
 3. With `--webp` or `--target 3.4`, re-encode images and rewrite references in
    XHTML, CSS, SVG and the manifest.
+   With `--subset-fonts`, after step 7, cut each embedded TrueType/OpenType
+   font to the book's characters with skera, checked against the original
+   (`src/fonts.rs`, `docs/usage.md`).
 4. Raise the package to 3.0, translate EPUB 2 metadata to `<meta refines>`, add
    `dcterms:modified`.
 5. Build `nav.xhtml` from `toc.ncx`, which stays for old readers; turn `<guide>`
@@ -321,6 +324,7 @@ src/main.rs            the CLI
 src/opf.rs nav.rs      package document, navigation
 src/toc_targets.rs     which links of a table of contents lead somewhere
 src/images.rs          image conversion and its size and quality rules
+src/fonts.rs           --subset-fonts: cut, check, (de)obfuscate
 src/presentational.rs  attributes to CSS, guarded by the cascade
 src/upgrade_fixes.rs   the upgrade's epubsana pass
 src/kepub.rs           kepubverto wrapper

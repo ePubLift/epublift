@@ -6,7 +6,7 @@ version 3 or later. It is built with the components below, each under its
 own license. This file lists them, then gives each license text once, with
 the components it applies to.
 
-Components (478):
+Components (483):
 
 accesskit 0.25.2  —  MIT OR Apache-2.0
 accesskit_atspi_common 0.21.1  —  MIT OR Apache-2.0
@@ -307,6 +307,7 @@ raw-cpuid 11.6.0  —  MIT
 raw-window-handle 0.6.2  —  MIT OR Apache-2.0 OR Zlib
 raw-window-metal 1.1.0  —  MIT OR Apache-2.0
 read-fonts 0.41.0  —  MIT OR Apache-2.0
+read-fonts 0.47.0  —  MIT OR Apache-2.0
 regex 1.13.2  —  MIT OR Apache-2.0
 regex-automata 0.4.19  —  MIT OR Apache-2.0
 regex-syntax 0.8.12  —  MIT OR Apache-2.0
@@ -337,13 +338,16 @@ serde 1.0.230  —  MIT OR Apache-2.0
 serde_core 1.0.230  —  MIT OR Apache-2.0
 serde_json 1.0.157  —  MIT OR Apache-2.0
 serde_spanned 1.1.3  —  MIT OR Apache-2.0
+sha1 0.11.0  —  MIT OR Apache-2.0
 sha1_smol 1.0.1  —  BSD-3-Clause
 sha2 0.11.3  —  MIT OR Apache-2.0
 signal-hook-registry 1.4.8  —  MIT OR Apache-2.0
 signature 3.0.0  —  Apache-2.0 OR MIT
 simd-adler32 0.3.10  —  MIT
 siphasher 1.0.4  —  MIT OR Apache-2.0
+skera 0.10.0  —  MIT OR Apache-2.0
 skrifa 0.44.0  —  MIT OR Apache-2.0
+skrifa 0.50.0  —  MIT OR Apache-2.0
 slab 0.4.12  —  MIT
 smallvec 1.16.6  —  MIT OR Apache-2.0
 smithay-client-toolkit 0.19.2  —  MIT
@@ -448,6 +452,7 @@ winit 0.30.13  —  Apache-2.0
 winnow 1.0.5  —  MIT
 wl-clipboard-rs 0.9.5  —  MIT OR Apache-2.0
 wnaf 0.14.1  —  Apache-2.0 OR MIT
+write-fonts 0.56.0  —  MIT OR Apache-2.0
 writeable 0.6.4  —  Unicode-3.0
 x11-dl 2.21.0  —  MIT
 x11rb 0.13.2  —  MIT OR Apache-2.0
@@ -971,7 +976,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: aead 0.6.1 (LICENSE-APACHE), aes 0.9.4 (LICENSE-APACHE), aes-gcm 0.11.1 (LICENSE-APACHE), base16ct 1.0.0 (LICENSE-APACHE), base64ct 1.8.3 (LICENSE-APACHE), block-buffer 0.12.2 (LICENSE-APACHE), chacha20 0.10.2 (LICENSE-APACHE), chacha20poly1305 0.11.0 (LICENSE-APACHE), cipher 0.5.2 (LICENSE-APACHE), const-oid 0.10.3 (LICENSE-APACHE), cpubits 0.1.1 (LICENSE-APACHE), cpufeatures 0.3.2 (LICENSE-APACHE), crypto-bigint 0.7.11 (LICENSE-APACHE), crypto-common 0.2.2 (LICENSE-APACHE), ctr 0.10.1 (LICENSE-APACHE), der 0.8.3 (LICENSE-APACHE), digest 0.11.3 (LICENSE-APACHE), elliptic-curve 0.14.3 (LICENSE-APACHE), ghash 0.6.0 (LICENSE-APACHE), hkdf 0.13.0 (LICENSE-APACHE), hmac 0.13.0 (LICENSE-APACHE), hybrid-array 0.4.16 (LICENSE-APACHE), inout 0.2.6 (LICENSE-APACHE), p256 0.14.0 (LICENSE-APACHE), p384 0.14.0 (LICENSE-APACHE), pem-rfc7468 1.0.0 (LICENSE-APACHE), pkcs1 0.8.0 (LICENSE-APACHE), pkcs8 0.11.0 (LICENSE-APACHE), poly1305 0.9.1 (LICENSE-APACHE), polyval 0.7.3 (LICENSE-APACHE), primefield 0.14.0 (LICENSE-APACHE), primeorder 0.14.0 (LICENSE-APACHE), rustls-rustcrypto 0.1.0-pre.0 (LICENSE-APACHE), sec1 0.8.1 (LICENSE-APACHE), sha2 0.11.3 (LICENSE-APACHE), signature 3.0.0 (LICENSE-APACHE), spki 0.8.1 (LICENSE-APACHE), universal-hash 0.6.1 (LICENSE-APACHE), wnaf 0.14.1 (LICENSE-APACHE)
+Applies to: aead 0.6.1 (LICENSE-APACHE), aes 0.9.4 (LICENSE-APACHE), aes-gcm 0.11.1 (LICENSE-APACHE), base16ct 1.0.0 (LICENSE-APACHE), base64ct 1.8.3 (LICENSE-APACHE), block-buffer 0.12.2 (LICENSE-APACHE), chacha20 0.10.2 (LICENSE-APACHE), chacha20poly1305 0.11.0 (LICENSE-APACHE), cipher 0.5.2 (LICENSE-APACHE), const-oid 0.10.3 (LICENSE-APACHE), cpubits 0.1.1 (LICENSE-APACHE), cpufeatures 0.3.2 (LICENSE-APACHE), crypto-bigint 0.7.11 (LICENSE-APACHE), crypto-common 0.2.2 (LICENSE-APACHE), ctr 0.10.1 (LICENSE-APACHE), der 0.8.3 (LICENSE-APACHE), digest 0.11.3 (LICENSE-APACHE), elliptic-curve 0.14.3 (LICENSE-APACHE), ghash 0.6.0 (LICENSE-APACHE), hkdf 0.13.0 (LICENSE-APACHE), hmac 0.13.0 (LICENSE-APACHE), hybrid-array 0.4.16 (LICENSE-APACHE), inout 0.2.6 (LICENSE-APACHE), p256 0.14.0 (LICENSE-APACHE), p384 0.14.0 (LICENSE-APACHE), pem-rfc7468 1.0.0 (LICENSE-APACHE), pkcs1 0.8.0 (LICENSE-APACHE), pkcs8 0.11.0 (LICENSE-APACHE), poly1305 0.9.1 (LICENSE-APACHE), polyval 0.7.3 (LICENSE-APACHE), primefield 0.14.0 (LICENSE-APACHE), primeorder 0.14.0 (LICENSE-APACHE), rustls-rustcrypto 0.1.0-pre.0 (LICENSE-APACHE), sec1 0.8.1 (LICENSE-APACHE), sha1 0.11.0 (LICENSE-APACHE), sha2 0.11.3 (LICENSE-APACHE), signature 3.0.0 (LICENSE-APACHE), spki 0.8.1 (LICENSE-APACHE), universal-hash 0.6.1 (LICENSE-APACHE), wnaf 0.14.1 (LICENSE-APACHE)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -9004,7 +9009,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ----------------------------------------------------------------------------
-Applies to: font-types 0.12.7 (LICENSE-APACHE), read-fonts 0.41.0 (LICENSE-APACHE), skrifa 0.44.0 (LICENSE-APACHE)
+Applies to: font-types 0.12.7 (LICENSE-APACHE), read-fonts 0.41.0 (LICENSE-APACHE), read-fonts 0.47.0 (LICENSE-APACHE), skera 0.10.0 (LICENSE-APACHE), skrifa 0.44.0 (LICENSE-APACHE), skrifa 0.50.0 (LICENSE-APACHE), write-fonts 0.56.0 (LICENSE-APACHE)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -9076,7 +9081,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ----------------------------------------------------------------------------
-Applies to: font-types 0.12.7 (LICENSE-MIT), read-fonts 0.41.0 (LICENSE-MIT), skrifa 0.44.0 (LICENSE-MIT)
+Applies to: font-types 0.12.7 (LICENSE-MIT), read-fonts 0.41.0 (LICENSE-MIT), read-fonts 0.47.0 (LICENSE-MIT), skera 0.10.0 (LICENSE-MIT), skrifa 0.44.0 (LICENSE-MIT), skrifa 0.50.0 (LICENSE-MIT), write-fonts 0.56.0 (LICENSE-MIT)
 ----------------------------------------------------------------------------
 
 Copyright (c) 2019 Fontations Developers
@@ -16367,6 +16372,39 @@ library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.
 
 ----------------------------------------------------------------------------
+Applies to: sha1 0.11.0 (LICENSE-MIT), sha2 0.11.3 (LICENSE-MIT)
+----------------------------------------------------------------------------
+
+Copyright (c) 2016-2026 The RustCrypto Project Developers
+Copyright (c) 2016 Artyom Pavlov
+Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2006-2009 Graydon Hoare
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------------
 Applies to: sha1_smol 1.0.1 (LICENSE)
 ----------------------------------------------------------------------------
 
@@ -16406,39 +16444,6 @@ src/simd.rs is licensed under the MIT license:
 
 Copyright (c) 2006-2009 Graydon Hoare
 Copyright (c) 2009-2013 Mozilla Foundation
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
-----------------------------------------------------------------------------
-Applies to: sha2 0.11.3 (LICENSE-MIT)
-----------------------------------------------------------------------------
-
-Copyright (c) 2016-2026 The RustCrypto Project Developers
-Copyright (c) 2016 Artyom Pavlov
-Copyright (c) 2009-2013 Mozilla Foundation
-Copyright (c) 2006-2009 Graydon Hoare
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

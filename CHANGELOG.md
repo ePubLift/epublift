@@ -10,6 +10,16 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (CLI)
+- `--subset-fonts` (default command and `restore`) cuts each embedded
+  TrueType/OpenType font down to the characters the book uses, with skera
+  (fontations, pure Rust). Every cut font is checked against the original:
+  each character the book uses still draws with the same outline and
+  advance, and kerning, ligatures and the licence names stay; a font that
+  fails, is not smaller, or whose licence forbids subsetting is kept as it
+  is. Obfuscated fonts are cut and obfuscated again. Off by default, as
+  some licences forbid changing a font.
+
 ### Fixed (CLI)
 - A book with a JPEG and a PNG of the same name (`a.jpeg`, `a.png`) lost one
   of them to `--webp` or `--target 3.4`: both became `a.webp`, the second

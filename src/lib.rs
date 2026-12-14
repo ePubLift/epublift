@@ -28,6 +28,7 @@ pub mod eparc;
 // Shared minimal EPUB writer used by the PDF and Markdown importers.
 #[cfg(any(feature = "pdf", feature = "markdown"))]
 mod epub_writer;
+mod fonts;
 #[cfg(any(feature = "metadata", feature = "pdf-ocr", feature = "smart-import"))]
 pub mod http;
 mod images;
@@ -63,6 +64,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use opf::RewriteParams;
 
+pub use fonts::{FontMetric, FontOutcome};
 pub use images::{
     AVIF_PAUSED, EstimateInput, FormatEstimate, FormatPolicy, ImageFormat, ImageMetric,
     estimate_format, reencode,
@@ -189,6 +191,11 @@ pub struct Options {
     /// WebP image plugin installed (see `kobo-webp-plugin/`). No effect unless
     /// [`Options::kepub`] is set.
     pub kepub_webp: bool,
+    /// Cut each embedded TrueType/OpenType font down to the characters the
+    /// book uses (`--subset-fonts`). A font that would draw the book
+    /// differently, is not smaller, or whose licence forbids subsetting is
+    /// kept as it is.
+    pub subset_fonts: bool,
     /// How the output raster image format is chosen. `None` uses the target
     /// version's default ([`FormatPolicy::Fixed`]`(WebP)` for 3.3, the
     /// content-adaptive [`FormatPolicy::Auto`] for 3.4). `Some(..)` overrides:
@@ -213,6 +220,7 @@ impl Default for Options {
             image_policy: None,
             kepub: false,
             kepub_webp: false,
+            subset_fonts: false,
             packaging: Packaging::default(),
             output: None,
         }
@@ -233,6 +241,8 @@ pub struct Report {
     pub final_size: u64,
     /// Per-image conversion metrics.
     pub image_metrics: Vec<ImageMetric>,
+    /// Per-font results of `--subset-fonts` (empty when it was not asked).
+    pub font_metrics: Vec<fonts::FontMetric>,
     /// The EPUB version that was targeted.
     pub target_version: EpubVersion,
     /// EPUB 3.4 "outdated"/deprecated features found in the source (informational;
@@ -754,6 +764,15 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
     fs::write(&opf_path, &new_opf)?;
     entry_names.add_manifest(temp_path, &opf_path, &new_opf)?;
 
+    // Step 4b: cut embedded fonts to the book's characters, once its text
+    // is final.
+    let font_metrics = if options.subset_fonts {
+        progress("[*] Cutting embedded fonts to the characters the book uses...");
+        fonts::subset_fonts(temp_path, &package_dir, &info.items, &new_opf, &progress)?
+    } else {
+        Vec::new()
+    };
+
     // Step 5: Repackage EPUB.
     match options.packaging {
         Packaging::Deflate => {
@@ -803,6 +822,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
         original_size,
         final_size,
         image_metrics: opt.metrics,
+        font_metrics,
         target_version: options.target_version,
         outdated_features: outdated,
         presentational,

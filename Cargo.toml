@@ -132,6 +132,14 @@ walkdir = "2"
 anyhow = "1"
 percent-encoding = "2"
 any_ascii = "0.3"
+# `--subset-fonts`: skera (fontations, Google's Rust port of HarfBuzz's
+# subsetter) cuts each embedded font to the book's characters; skrifa reads
+# the cut font back to check it draws them as the original did; sha1 is the
+# IDPF obfuscation key. Pure Rust. See src/fonts.rs.
+skera = "0.10.0"
+read-fonts = "0.47"
+skrifa = "0.50"
+sha1 = "0.11"
 
 # Experimental Zstandard-OCF packaging (research track) — see
 # docs/design/zstd-ocf-experimental.md. Pure Rust, no FFI. Opt-in at compile
