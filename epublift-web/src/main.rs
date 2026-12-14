@@ -603,6 +603,8 @@ fn classify_error(msg: &str, status: StatusCode) -> &'static str {
         "not_found"
     } else if m.contains("enter an isbn") {
         "no_isbn"
+    } else if m.contains("should end in") {
+        "isbn_check"
     } else if m.contains("encryption.xml") {
         "fonts_obfuscated"
     } else if m.contains("pages are read by ocr here") {
@@ -1589,6 +1591,10 @@ async fn meta_enrich(
     }
     let (file_bytes, name, fields) = read_upload(&mut multipart).await?;
     let isbn = nonempty(&fields, "isbn").ok_or_else(|| bad_request("please enter an ISBN"))?;
+    // Only the check digit off: say which one, instead of a lookup that finds nothing.
+    if epublift::unique_id::isbn_check_digit(&isbn).is_some() {
+        return Err(bad_request(epublift::unique_id::not_an_isbn(&isbn)));
+    }
     let provider = nonempty(&fields, "provider").unwrap_or_else(|| "openlibrary".to_string());
     let opts = epublift::enrich::EnrichOptions {
         lang_override: nonempty(&fields, "lang"),
@@ -1890,6 +1896,16 @@ fn sanitize_filename(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrong_isbn_check_digit_gets_its_own_code() {
+        let msg = epublift::unique_id::not_an_isbn("9780140328722");
+        assert_eq!(classify_error(&msg, StatusCode::BAD_REQUEST), "isbn_check");
+        assert_eq!(
+            classify_error("please enter an ISBN", StatusCode::BAD_REQUEST),
+            "no_isbn"
+        );
+    }
 
     #[test]
     fn a_description_is_written_only_when_edited_and_the_books_way() {

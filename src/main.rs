@@ -1337,7 +1337,7 @@ fn run_meta_set(s: &MetaSetArgs) -> Result<()> {
         && let Some(isbn) = &s.isbn
         && epublift::unique_id::isbn13(isbn).is_none()
     {
-        bail!("'{isbn}' is not a valid ISBN");
+        bail!("{}", epublift::unique_id::not_an_isbn(isbn));
     }
     let cover = s.cover.as_deref().map(load_cover).transpose()?;
 

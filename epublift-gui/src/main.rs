@@ -1523,7 +1523,11 @@ impl App {
                 i.ta("save-required", &[("field", Arg::S(&i.t(k)))]),
             ),
             Err(engine::SaveError::IsbnIsIdentifier) => (Lamp::Err, i.t("save-isbn-uid")),
-            Err(engine::SaveError::BadIsbn) => (Lamp::Err, i.t("save-bad-isbn")),
+            Err(engine::SaveError::BadIsbn(None)) => (Lamp::Err, i.t("save-bad-isbn")),
+            Err(engine::SaveError::BadIsbn(Some(d))) => (
+                Lamp::Err,
+                i.ta("save-isbn-digit", &[("digit", Arg::S(&d.to_string()))]),
+            ),
             Err(engine::SaveError::BadSeries) => (Lamp::Err, i.t("save-bad-series")),
             Err(engine::SaveError::BadCover(_)) => (Lamp::Err, i.t("save-bad-cover")),
             Err(engine::SaveError::Worse { .. }) => (Lamp::Err, i.t("save-worse")),
@@ -1558,7 +1562,13 @@ impl App {
             return;
         }
         let Some(isbn) = epublift::unique_id::isbn13(&form.isbn) else {
-            self.meta_msg = Some((Lamp::Warn, i.t("enrich-no-isbn")));
+            self.meta_msg = Some(match epublift::unique_id::isbn_check_digit(&form.isbn) {
+                Some(d) => (
+                    Lamp::Warn,
+                    i.ta("enrich-isbn-digit", &[("digit", Arg::S(&d.to_string()))]),
+                ),
+                None => (Lamp::Warn, i.t("enrich-no-isbn")),
+            });
             return;
         };
         let key = Some(self.api_key.trim().to_string()).filter(|k| !k.is_empty());

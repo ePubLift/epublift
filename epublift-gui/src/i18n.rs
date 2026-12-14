@@ -286,7 +286,7 @@ mod tests {
                 for k in [
                     "secs", "ms", "mb", "version", "name", "file", "reason", "kb", "fields", "tag",
                     "d", "dd", "m", "mm", "month", "y", "isbn", "provider", "s", "f", "field",
-                    "files", "kinds", "mode", "folder",
+                    "files", "kinds", "mode", "folder", "digit",
                 ] {
                     a.set(k, FluentValue::from("1"));
                 }
