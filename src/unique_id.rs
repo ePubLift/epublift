@@ -36,28 +36,76 @@ pub enum UniqueIdentifier {
     New,
 }
 
-/// `value` as ISBN-13 digits (ISBN-10 converted, hyphens and spaces dropped), or
-/// `None` when it is not an ISBN with a correct check digit.
-pub fn isbn13(value: &str) -> Option<String> {
+/// `value`'s characters with `urn:isbn:`, hyphens and spaces dropped, upper case.
+fn isbn_chars(value: &str) -> Vec<char> {
     let v = value.trim();
     let v = match v.get(..9) {
         Some(p) if p.eq_ignore_ascii_case("urn:isbn:") => &v[9..],
         _ => v,
     };
-    let c: Vec<char> = v
-        .chars()
+    v.chars()
         .filter(|c| !matches!(c, '-' | ' '))
         .map(|c| c.to_ascii_uppercase())
-        .collect();
-    let digit = |c: &char| c.to_digit(10);
-    let check13 = |d: &[u32]| {
-        let sum: u32 = d
-            .iter()
-            .enumerate()
-            .map(|(i, n)| if i % 2 == 0 { *n } else { n * 3 })
-            .sum();
-        (10 - sum % 10) % 10
+        .collect()
+}
+
+/// The ISBN-13 check digit of the first 12 digits.
+fn check13(d: &[u32]) -> u32 {
+    let sum: u32 = d
+        .iter()
+        .enumerate()
+        .map(|(i, n)| if i % 2 == 0 { *n } else { n * 3 })
+        .sum();
+    (10 - sum % 10) % 10
+}
+
+/// The check character `value` should end in, when it has the shape of an
+/// ISBN (13 digits, or 9 digits and a digit or `X`) but its last character
+/// does not match the others. `None` for a valid ISBN and for anything that is
+/// not shaped like one.
+pub fn isbn_check_digit(value: &str) -> Option<char> {
+    let c = isbn_chars(value);
+    let digits = |s: &[char]| -> Option<Vec<u32>> { s.iter().map(|c| c.to_digit(10)).collect() };
+    let want = match c.len() {
+        13 => {
+            let d = digits(&c[..12])?;
+            c[12].to_digit(10)?;
+            char::from_digit(check13(&d), 10)?
+        }
+        10 => {
+            let d = digits(&c[..9])?;
+            if !(c[9] == 'X' || c[9].is_ascii_digit()) {
+                return None;
+            }
+            let sum: u32 = d.iter().enumerate().map(|(i, n)| (10 - i as u32) * n).sum();
+            match (11 - sum % 11) % 11 {
+                10 => 'X',
+                n => char::from_digit(n, 10)?,
+            }
+        }
+        _ => return None,
     };
+    (c[c.len() - 1] != want).then_some(want)
+}
+
+/// "'value' is not a valid ISBN", with the check character it should end in
+/// when only that one is off.
+pub fn not_an_isbn(value: &str) -> String {
+    match isbn_check_digit(value) {
+        Some(d) => {
+            format!(
+                "'{value}' is not a valid ISBN: its last digit does not match the others (with these digits it should end in {d})"
+            )
+        }
+        None => format!("'{value}' is not a valid ISBN"),
+    }
+}
+
+/// `value` as ISBN-13 digits (ISBN-10 converted, hyphens and spaces dropped), or
+/// `None` when it is not an ISBN with a correct check digit.
+pub fn isbn13(value: &str) -> Option<String> {
+    let c = isbn_chars(value);
+    let digit = |c: &char| c.to_digit(10);
     match c.len() {
         13 => {
             let d: Vec<u32> = c.iter().filter_map(digit).collect();
@@ -150,7 +198,7 @@ pub(crate) fn resolve(
         }
         UniqueIdentifier::New => {
             let isbn = match isbn {
-                Some(s) => Some(isbn13(s).with_context(|| format!("'{s}' is not a valid ISBN"))?),
+                Some(s) => Some(isbn13(s).with_context(|| not_an_isbn(s))?),
                 None => book_isbn(md)?,
             };
             Ok(new_value(isbn.as_deref()))
@@ -478,6 +526,20 @@ mod tests {
         assert_eq!(isbn13("080442957X").as_deref(), Some("9780804429573"));
         assert_eq!(isbn13("9780140328722"), None);
         assert_eq!(isbn13("urn:uuid:12345"), None);
+    }
+
+    #[test]
+    fn a_wrong_check_digit_names_the_right_one() {
+        assert_eq!(isbn_check_digit("978-0-14-032872-2"), Some('1'));
+        assert_eq!(isbn_check_digit("978-0-14-032872-1"), None);
+        assert_eq!(isbn_check_digit("0-14-032872-X"), Some('6'));
+        assert_eq!(isbn_check_digit("0804429571"), Some('X'));
+        assert_eq!(isbn_check_digit("080442957X"), None);
+        // Not shaped like an ISBN: nothing to suggest.
+        assert_eq!(isbn_check_digit("12345"), None);
+        assert_eq!(isbn_check_digit("97801403287AB"), None);
+        assert!(not_an_isbn("9780140328722").ends_with("should end in 1)"));
+        assert_eq!(not_an_isbn("12345"), "'12345' is not a valid ISBN");
     }
 
     #[test]

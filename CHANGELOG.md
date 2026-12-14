@@ -21,6 +21,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   source with another profile is converted).
 - A book's images are converted **on all cores but two** at once, one image
   per core, instead of one after another; the book comes out the same.
+- An ISBN whose last digit does not match the others is refused with the
+  digit it should end in: "'9780140328722' is not a valid ISBN: its last
+  digit does not match the others (with these digits it should end in 1)".
+  Exit codes are unchanged.
 
 ### Added (CLI)
 - **`--image-format jpeg`** turns WebP, AVIF and JPEG XL images back into
@@ -51,12 +55,17 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   shown since the page opened; the book's name only if you tick the box).
   The page sends nothing: **Open on GitHub** opens a filled-in issue,
   **Copy** copies the text. In every language.
+- Metadata's ISBN lookup says when only the ISBN's last digit is off, and
+  which digit the others call for, instead of a lookup that finds nothing.
+  In every language.
 
 ### Changed (desktop app)
 - **Optimize** and **eReader** convert a book's images on as many cores as
   Settings › cores gives the app (all but two by default), instead of one.
 - **AVIF** joins JPEG XL as an image format for EPUB 3.4 in Settings ›
   Optimize. It is slower than the others (about 15× WebP per image).
+- **Library**: a plain click on a row shows that book below and leaves the
+  ticked books ticked; before, it cleared them. Escape still clears them.
 
 ### Added (desktop app)
 - **Seven more languages**, as on the web: Czech, Swedish, Romanian,
@@ -74,6 +83,8 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   the app: **Open on GitHub** opens a filled-in issue in your browser,
   **Copy** copies the text. After a crash, the next launch opens it with
   the crash details. In every language.
+- Metadata says when only the ISBN's last digit is off, and which digit
+  the others call for, on Save and on Fill gaps. In every language.
 
 ## [cli-v7.4.0] - 2026-12-14
 

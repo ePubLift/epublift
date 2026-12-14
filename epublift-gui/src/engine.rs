@@ -655,8 +655,9 @@ pub enum SaveError {
     Required(&'static str),
     /// The emptied ISBN is also the unique identifier.
     IsbnIsIdentifier,
-    /// The ISBN field holds something that is not an ISBN-10 or ISBN-13.
-    BadIsbn,
+    /// The ISBN field holds something that is not an ISBN-10 or ISBN-13; the
+    /// check character it should end in when only that one is off.
+    BadIsbn(Option<char>),
     /// A series number that is not a number (`4`, `2.5`, `1-6`), or a number
     /// with no series name.
     BadSeries,
@@ -746,7 +747,11 @@ pub fn update_from(
         });
     }
     let isbn = match changed(&orig.isbn, &now.isbn) {
-        Some(v) if epublift::unique_id::isbn13(&v).is_none() => return Err(SaveError::BadIsbn),
+        Some(v) if epublift::unique_id::isbn13(&v).is_none() => {
+            return Err(SaveError::BadIsbn(epublift::unique_id::isbn_check_digit(
+                &v,
+            )));
+        }
         other => other,
     };
     // A new ISBN takes the old one's place (the library leaves the unique
@@ -1588,7 +1593,20 @@ mod tests {
                 SaveTo::Copy(Naming::default(), None)
             )
             .unwrap_err(),
-            SaveError::BadIsbn
+            SaveError::BadIsbn(None)
+        );
+        // Only the check digit off: the error names the right one.
+        now.isbn = "978-0-14-032872-2".into();
+        assert_eq!(
+            save_form(
+                &book,
+                &orig,
+                &now,
+                None,
+                SaveTo::Copy(Naming::default(), None)
+            )
+            .unwrap_err(),
+            SaveError::BadIsbn(Some('1'))
         );
         assert!(!d.join("tiny_meta.epub").exists());
         std::fs::remove_dir_all(&d).unwrap();
@@ -1616,7 +1634,7 @@ mod tests {
         bad.isbn = "12345".into();
         assert_eq!(
             save_form(&book, &again, &bad, None, SaveTo::Replace).unwrap_err(),
-            SaveError::BadIsbn
+            SaveError::BadIsbn(None)
         );
         assert_eq!(read_form(&book).unwrap().language, "en-GB");
         std::fs::remove_dir_all(&d).unwrap();

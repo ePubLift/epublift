@@ -1119,8 +1119,10 @@ impl App {
 }
 
 impl App {
-    /// A click on the Library's row `i`: alone, with ⌘ (Ctrl) to add or take
-    /// it away, with Shift to choose every row shown from the last one.
+    /// A click on the Library's row `i`: alone it selects the row for the
+    /// detail below and leaves the ticks as they are (Escape clears them);
+    /// with ⌘ (Ctrl) it adds the row or takes it away, with Shift it adds
+    /// every row shown from the last one.
     pub(crate) fn click_row(&mut self, i: usize, order: &[usize], m: egui::Modifiers) {
         let path = self.v.paths[i].clone();
         let at = |x: usize| order.iter().position(|&o| o == x);
@@ -1128,9 +1130,6 @@ impl App {
             && let Some(a) = self.v.selected.and_then(at)
             && let Some(b) = at(i)
         {
-            if !m.command {
-                self.v.chosen.clear();
-            }
             let (lo, hi) = (a.min(b), a.max(b));
             for &k in &order[lo..=hi] {
                 self.v.chosen.insert(self.v.paths[k].clone());
@@ -1149,8 +1148,6 @@ impl App {
             if !self.v.chosen.remove(&path) {
                 self.v.chosen.insert(path);
             }
-        } else {
-            self.v.chosen.clear();
         }
         self.v.selected = Some(i);
     }
