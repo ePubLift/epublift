@@ -10,6 +10,14 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Fixed (CLI)
+- A book with a JPEG and a PNG of the same name (`a.jpeg`, `a.png`) lost one
+  of them to `--webp` or `--target 3.4`: both became `a.webp`, the second
+  written over the first, and two manifest items named one file (OPF-074).
+  The second is now `a-2.webp`. 17 shelf books (36 images) have such pairs.
+  The web service's and the desktop app's Optimize had the same fault and
+  take the fix with the engine.
+
 ## [gui-v0.6.1] - 2026-12-11
 
 Tick boxes select books in the Library. On Windows and Linux, this is the

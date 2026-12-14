@@ -163,6 +163,26 @@ fn is_target_media_type(mt: &str) -> bool {
 
 /// Convert all eligible manifest images by `policy` at the given quality,
 /// deleting originals and recording the manifest/reference changes.
+/// `decoded_href` with the extension `ext`, or with `-2`, `-3` … before it
+/// when that names another file already there (a book with `a.jpeg` and
+/// `a.png` both becoming WebP): a conversion never writes over another image.
+fn free_href(package_dir: &Path, decoded_href: &str, img_path: &Path, ext: &str) -> String {
+    let first = with_ext(decoded_href, ext);
+    let taken = |href: &str| {
+        let p = package_dir.join(href);
+        p.exists() && p != img_path
+    };
+    if !taken(&first) {
+        return first;
+    }
+    let stem = with_ext(decoded_href, "");
+    let stem = stem.strip_suffix('.').unwrap_or(&stem);
+    (2..)
+        .map(|n| format!("{stem}-{n}.{ext}"))
+        .find(|h| !taken(h))
+        .expect("a free name")
+}
+
 pub fn optimize_images(
     package_dir: &Path,
     items: &[ManifestItem],
@@ -257,7 +277,7 @@ pub fn optimize_images(
 
         // The output extension/path follow the chosen format (known only now for
         // the `Best` policy, which selects per image).
-        let new_href = with_ext(&decoded_href, format.extension());
+        let new_href = free_href(package_dir, &decoded_href, &img_path, format.extension());
         let new_img_path = package_dir.join(&new_href);
         if let Err(e) = fs::write(&new_img_path, &encoded) {
             progress(&format!(
@@ -784,6 +804,53 @@ mod tests {
             !FormatPolicy::Best
                 .candidates("image/jpeg")
                 .contains(&ImageFormat::Avif)
+        );
+    }
+
+    #[test]
+    fn a_jpeg_and_a_png_of_one_name_both_survive_webp() {
+        // 17 shelf books have such pairs; before, the second WebP wrote over
+        // the first and two manifest items named one file (OPF-074).
+        let pic = png(&DynamicImage::ImageRgb8(RgbImage::from_fn(
+            64,
+            64,
+            |x, y| Rgb([(x * 3) as u8, (y * 2) as u8, 200]),
+        )));
+        let dir = tempfile::tempdir().unwrap();
+        let files = [
+            ("a.jpeg", jpeg_at(95), "image/jpeg"),
+            ("a.png", pic, "image/png"),
+        ];
+        let items: Vec<ManifestItem> = files
+            .iter()
+            .enumerate()
+            .map(|(k, (name, bytes, mt))| {
+                fs::write(dir.path().join(name), bytes).unwrap();
+                ManifestItem {
+                    id: format!("i{k}"),
+                    href: name.to_string(),
+                    media_type: mt.to_string(),
+                }
+            })
+            .collect();
+        let out = optimize_images(
+            dir.path(),
+            &items,
+            None,
+            80,
+            FormatPolicy::Fixed(ImageFormat::WebP),
+            &|_| {},
+        )
+        .unwrap();
+        let mut names: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a-2.webp", "a.webp"]);
+        assert_ne!(
+            out.manifest_changes["a.jpeg"].new_href_encoded,
+            out.manifest_changes["a.png"].new_href_encoded
         );
     }
 
