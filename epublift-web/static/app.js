@@ -20,6 +20,7 @@ const chipname = document.getElementById('chipname');
 const result = document.getElementById('result');
 const outname = document.getElementById('outname');
 const ascii = document.getElementById('ascii');
+const subset = document.getElementById('subset');
 const kepub = document.getElementById('kepub');
 const kepubDesc = document.getElementById('kepubDesc');
 const modernize = document.getElementById('modernize');
@@ -218,6 +219,7 @@ go.addEventListener('click', async () => {
       fd.append('quality', q.value);
       fd.append('ascii', ascii.checked ? 'true' : 'false');
       fd.append('kepub', kepub.checked ? 'true' : 'false');
+      fd.append('subset_fonts', subset.checked ? 'true' : 'false');
       fd.append('target', ver);
       // The image-format pill drives everything (keep | webp | jpeg | jxl | avif);
       // the backend maps it for both versions.
@@ -229,6 +231,7 @@ go.addEventListener('click', async () => {
       if (modernize.checked){
         fd.append('quality', q.value);
         fd.append('kepub', kepub.checked ? 'true' : 'false');
+        fd.append('subset_fonts', subset.checked ? 'true' : 'false');
         fd.append('image_format', imgfmt);
       }
     } else if (mode === 'import'){
@@ -866,6 +869,12 @@ function fldL(){ return FLD[curLang()] || FLD.en; }
 function fldName(k){ return fldL().f[k] || k; }
 function reasonText(r){ const L = fldL(); return r === 'present' ? L.present : r === 'lang' ? L.lang : r === 'epub2' ? L.epub2 : r === 'pick' ? L.pick : L.omitted; }
 
+let descOrig = '';
+function markDescEdited(){
+  document.getElementById('m_desc_rich').classList.toggle('warn', document.getElementById('m_description').value.trim() !== descOrig);
+}
+document.getElementById('m_description').addEventListener('input', markDescEdited);
+
 function fillForm(md){
   setv('m_title', md.title); setv('m_subtitle', md.subtitle);
   // EPUB 2 has no subtitle field: the input is off, with a line saying why.
@@ -878,6 +887,11 @@ function fillForm(md){
   setv('m_series', seriesStr(md.series));
   setv('m_subjects', (md.subjects || []).join('\n'));
   setv('m_description', md.description);
+  // The book's description has italic, bold or links: the form shows it as
+  // plain text, and an edit writes it so. The note turns amber once edited.
+  descOrig = (md.description || '').trim();
+  document.getElementById('m_desc_rich').classList.toggle('hide', !md.description_rich);
+  markDescEdited();
   if (md.isbn) setv('m_isbn', md.isbn);
   updateDateHint();
 }
@@ -1081,7 +1095,7 @@ function applyEnrich(data){
   if (f.authors != null) setv('m_authors', f.authors.map(authorDisplay).join('\n'));
   if (f.publisher != null) setv('m_publisher', f.publisher);
   if (f.date != null) setv('m_date', isoToDisplay(f.date));
-  if (f.description != null) setv('m_description', f.description);
+  if (f.description != null) { setv('m_description', f.description); markDescEdited(); }
   if (f.subjects != null) setv('m_subjects', f.subjects.join('\n'));
   if (f.series != null) setv('m_series', seriesStr(f.series));
   if (f.isbn != null) setv('m_isbn', f.isbn);

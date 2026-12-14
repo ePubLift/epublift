@@ -1,30 +1,52 @@
 #!/usr/bin/env python3
-"""Write assets/THIRD-PARTY-LICENSES.txt: every crate the desktop app links on
-macOS, Linux and Windows (`cargo tree -p epublift-gui -e normal`, procedural
+"""Write the third-party license file of each component: every crate its
+binary links on the platforms it ships for (`cargo tree -e normal`, procedural
 macros left out: they run at build time and ship in no binary), with its
 license and the license files its package ships. A crate that ships none gets
 the standard text of the license it declares (for "A OR B", the first of MIT,
 Apache-2.0, Zlib, BSD-3-Clause, BSL-1.0, AGPL-3.0 it offers). Crates whose
 texts are identical share one copy. Run after a dependency change:
-    python3 -I epublift-gui/tools/third_party.py
+    python3 -I epublift-gui/tools/third_party.py            # all three
+    python3 -I epublift-gui/tools/third_party.py gui cli    # some
+Desktop: epublift-gui/assets/ (the About box); CLI: THIRD-PARTY-LICENSES.txt
+in the repository root (in the release archives, .deb and .rpm); web:
+epublift-web/static/ (served at /third-party-licenses.txt).
 """
 import json, pathlib, subprocess, sys, hashlib, collections
 
 HERE = pathlib.Path(__file__).resolve().parent.parent      # epublift-gui/
 ROOT = HERE.parent                                         # the workspace
-TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin",
-           "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+# component: (package, features, targets, output, title, note)
+COMPONENTS = {
+    "gui": ("epublift-gui", None,
+            ["aarch64-apple-darwin", "x86_64-apple-darwin",
+             "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"],
+            HERE / "assets" / "THIRD-PARTY-LICENSES.txt", "desktop", []),
+    # The feature set release.yml ships.
+    "cli": ("epublift", "epub34,metadata,pdf-ocr,markdown,validate",
+            ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl",
+             "x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"],
+            ROOT / "THIRD-PARTY-LICENSES.txt", "command line", []),
+    "web": ("epublift-web", None,
+            ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"],
+            ROOT / "epublift-web" / "static" / "THIRD-PARTY-LICENSES.txt", "web service",
+            ["Validate and Repair run in your browser as WebAssembly builds of",
+             "epubveri and epubsana (both AGPL-3.0-only, listed below); the crates",
+             "those builds link are listed in their repositories,",
+             "github.com/veripublica/epubveri and github.com/veripublica/epubsana.", ""]),
+}
 NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "COPYRIGHT", "OFL", "UFL", "UNLICENSE")
 
 def run(args):
     return subprocess.run(args, check=True, capture_output=True, text=True,
                           cwd=ROOT).stdout
 
-def linked():
-    """(name, version) of every crate the app links on the targets."""
+def linked(package, features, targets):
+    """(name, version) of every crate the package links on the targets."""
     out = set()
-    for t in TARGETS:
-        for line in run(["cargo", "tree", "-p", "epublift-gui", "-e", "normal",
+    feat = ["--features", features] if features else []
+    for t in targets:
+        for line in run(["cargo", "tree", "-p", package, "-e", "normal", *feat,
                          "--target", t, "--prefix", "none", "--format", "{p}",
                          "--locked"]).splitlines():
             if "proc-macro" in line or not line.strip():
@@ -163,11 +185,10 @@ def license_files(pkg):
             files.append(f)
     return files
 
-def main():
-    md = json.loads(run(["cargo", "metadata", "--format-version", "1", "--locked"]))
+def write(md, package, features, targets, dest, title, note):
     by_nv = {(p["name"], p["version"]): p for p in md["packages"]}
-    pkgs = {k: by_nv[k] for k in linked() if k in by_nv}
-    own = {"epublift-gui", "epublift"}
+    pkgs = {k: by_nv[k] for k in linked(package, features, targets) if k in by_nv}
+    own = {"epublift-gui", "epublift-web", "epublift"}
     groups = collections.OrderedDict()   # text hash -> (text, [crates])
     missing = []
     rows = []
@@ -194,14 +215,15 @@ def main():
             h = hashlib.sha256(text.encode()).hexdigest()
             groups.setdefault(h, [text, []])[1].append(f"{p['name']} {p['version']} ({fname})")
     out = [
-        "Third-party software in ePubLift (desktop)",
-        "==========================================",
+        f"Third-party software in ePubLift ({title})",
+        "=" * len(f"Third-party software in ePubLift ({title})"),
         "",
         "ePubLift is free software under the GNU Affero General Public License,",
         "version 3 or later. It is built with the components below, each under its",
         "own license. This file lists them, then gives each license text once, with",
         "the components it applies to.",
         "",
+        *note,
         f"Components ({len(rows)}):",
         "",
         *rows,
@@ -209,7 +231,6 @@ def main():
     ]
     for text, crates in groups.values():
         out += ["-" * 76, "Applies to: " + ", ".join(crates), "-" * 76, "", text, ""]
-    dest = HERE / "assets" / "THIRD-PARTY-LICENSES.txt"
     dest.write_text("\n".join(out) + "\n")
     print(f"{len(rows)} components, {len(groups)} distinct license texts, "
           f"{dest.stat().st_size // 1024} KB -> {dest.relative_to(ROOT)}")
@@ -217,6 +238,16 @@ def main():
         print(f"{len(missing)} without any license text:", file=sys.stderr)
         for m in missing:
             print("  " + m, file=sys.stderr)
-        sys.exit(1)
+        return False
+    return True
+
+def main():
+    names = sys.argv[1:] or list(COMPONENTS)
+    unknown = [n for n in names if n not in COMPONENTS]
+    if unknown:
+        sys.exit(f"unknown component {unknown[0]!r}: one of {', '.join(COMPONENTS)}")
+    md = json.loads(run(["cargo", "metadata", "--format-version", "1", "--locked"]))
+    ok = all([write(md, *COMPONENTS[n]) for n in names])
+    sys.exit(0 if ok else 1)
 
 main()

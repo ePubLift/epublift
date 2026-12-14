@@ -28,6 +28,7 @@ pub mod eparc;
 // Shared minimal EPUB writer used by the PDF and Markdown importers.
 #[cfg(any(feature = "pdf", feature = "markdown"))]
 mod epub_writer;
+mod fonts;
 #[cfg(any(feature = "metadata", feature = "pdf-ocr", feature = "smart-import"))]
 pub mod http;
 mod images;
@@ -52,7 +53,6 @@ mod util;
 pub mod zstd_ocf;
 
 use anyhow::{Context, Result, bail};
-use chrono::Utc;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -63,6 +63,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use opf::RewriteParams;
 
+pub use fonts::{FontMetric, FontOutcome};
 pub use images::{
     EstimateInput, FormatEstimate, FormatPolicy, ImageFormat, ImageMetric, default_image_workers,
     estimate_format, reencode,
@@ -189,6 +190,11 @@ pub struct Options {
     /// WebP image plugin installed (see `kobo-webp-plugin/`). No effect unless
     /// [`Options::kepub`] is set.
     pub kepub_webp: bool,
+    /// Cut each embedded TrueType/OpenType font down to the characters the
+    /// book uses (`--subset-fonts`). A font that would draw the book
+    /// differently, is not smaller, or whose licence forbids subsetting is
+    /// kept as it is.
+    pub subset_fonts: bool,
     /// How the output raster image format is chosen. `None` uses the target
     /// version's default ([`FormatPolicy::Fixed`]`(WebP)` for 3.3, the
     /// content-adaptive [`FormatPolicy::Auto`] for 3.4). `Some(..)` overrides:
@@ -221,6 +227,7 @@ impl Default for Options {
             image_workers: None,
             kepub: false,
             kepub_webp: false,
+            subset_fonts: false,
             packaging: Packaging::default(),
             output: None,
         }
@@ -244,6 +251,8 @@ pub struct Report {
     /// Images encoded as WebP instead of AVIF because their AVIF would have
     /// ended past [`Options::image_deadline`].
     pub avif_fallbacks: usize,
+    /// Per-font results of `--subset-fonts` (empty when it was not asked).
+    pub font_metrics: Vec<fonts::FontMetric>,
     /// The EPUB version that was targeted.
     pub target_version: EpubVersion,
     /// EPUB 3.4 "outdated"/deprecated features found in the source (informational;
@@ -413,7 +422,7 @@ pub fn write_metadata_and_cover(
     let new_opf = if refresh_only && !epub3 {
         opf_xml
     } else {
-        let modified_ts = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        let modified_ts = utc_now();
         meta::apply_update(&opf_xml, update, &modified_ts)?
     };
     let new_opf = match &update.unique_identifier {
@@ -558,6 +567,13 @@ fn zip_entries(entries: &cover::Entries) -> Result<Vec<u8>> {
         io::Write::write_all(&mut writer, data)?;
     }
     Ok(writer.finish()?.into_inner())
+}
+
+/// The current time in UTC as `dcterms:modified` wants it: `2026-12-14T09:30:00Z`.
+pub(crate) fn utc_now() -> String {
+    jiff::Timestamp::now()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
 }
 
 /// Modernize `input` and write an optimized EPUB.
@@ -759,7 +775,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
 
     // Rewrite the OPF with all upgrades and write it back.
     let params = RewriteParams {
-        modified_ts: Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        modified_ts: utc_now(),
         manifest_changes: opt.manifest_changes.into_iter().collect::<HashMap<_, _>>(),
         add_nav,
         remove_guide: info.has_guide,
@@ -774,6 +790,15 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
     let new_opf = opf::rewrite_opf(&opf_xml, &params)?;
     fs::write(&opf_path, &new_opf)?;
     entry_names.add_manifest(temp_path, &opf_path, &new_opf)?;
+
+    // Step 4b: cut embedded fonts to the book's characters, once its text
+    // is final.
+    let font_metrics = if options.subset_fonts {
+        progress("[*] Cutting embedded fonts to the characters the book uses...");
+        fonts::subset_fonts(temp_path, &package_dir, &info.items, &new_opf, &progress)?
+    } else {
+        Vec::new()
+    };
 
     // Step 5: Repackage EPUB.
     match options.packaging {
@@ -825,6 +850,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
         final_size,
         image_metrics: opt.metrics,
         avif_fallbacks: opt.avif_fallbacks,
+        font_metrics,
         target_version: options.target_version,
         outdated_features: outdated,
         presentational,

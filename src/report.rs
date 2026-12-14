@@ -3,7 +3,6 @@
 use crate::Report;
 use crate::images::ImageMetric;
 use anyhow::Result;
-use chrono::Local;
 use std::fs;
 use std::path::Path;
 
@@ -83,7 +82,7 @@ pub fn write_report(report_path: &Path, report: &Report) -> Result<()> {
     r.push(sep.clone());
     r.push(format!(
         "Timestamp: {}",
-        Local::now().format("%Y-%m-%d %H:%M:%S")
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S")
     ));
     r.push(format!("Original File: {}", input_name));
     r.push(format!("Optimized File: {}", output_name));
@@ -183,6 +182,45 @@ pub fn write_report(report_path: &Path, report: &Report) -> Result<()> {
                     comma_f1(m.new_size as f64 / 1024.0),
                     m.percentage
                 ));
+            }
+        }
+    }
+
+    if !report.font_metrics.is_empty() {
+        let fonts = &report.font_metrics;
+        let cut = fonts
+            .iter()
+            .filter(|f| f.outcome == crate::FontOutcome::Subset)
+            .count();
+        r.push(dash.clone());
+        r.push("FONT SUBSETTING".to_string());
+        r.push(dash.clone());
+        r.push(format!(
+            "{cut} font(s) cut to the characters the book uses, {} kept as-is.",
+            fonts.len() - cut
+        ));
+        r.push(dash.clone());
+        r.push(format!(
+            "{:<30} | {:<13} | {:<9} | {:<10}",
+            "Font Name", "Original (KB)", "Result (KB)", "Saved (%)"
+        ));
+        r.push(dash.clone());
+        for f in fonts {
+            let name: String = f.name.chars().take(29).collect();
+            match f.outcome {
+                crate::FontOutcome::Subset => r.push(format!(
+                    "{:<30} | {:>13} | {:>9} | {:>9.1}%",
+                    name,
+                    comma_f1(f.original_size as f64 / 1024.0),
+                    comma_f1(f.new_size as f64 / 1024.0),
+                    (1.0 - f.new_size as f64 / f.original_size.max(1) as f64) * 100.0
+                )),
+                crate::FontOutcome::Kept(why) => r.push(format!(
+                    "{:<30} | {:>13} | {:>9} | kept: {why}",
+                    name,
+                    comma_f1(f.original_size as f64 / 1024.0),
+                    "—"
+                )),
             }
         }
     }

@@ -101,7 +101,7 @@ jobs:
           name="epublift-${version}-${{ matrix.target }}"
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/epublift" "$name/"
-          cp README.md LICENSE CHANGELOG.md "$name/"
+          cp README.md LICENSE CHANGELOG.md THIRD-PARTY-LICENSES.txt "$name/"
           tar -czf "${name}.tar.gz" "$name"
           shasum -a 256 "${name}.tar.gz" > "${name}.tar.gz.sha256"
 
@@ -114,9 +114,11 @@ jobs:
           name="epublift-${version}-${{ matrix.target }}"
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/epublift.exe" "$name/"
-          cp README.md LICENSE CHANGELOG.md "$name/"
+          cp README.md LICENSE CHANGELOG.md THIRD-PARTY-LICENSES.txt "$name/"
           7z a "${name}.zip" "$name"
-          certutil -hashfile "${name}.zip" SHA256 > "${name}.zip.sha256"
+          # Git Bash's sha256sum: "<hash>  <name>", the format `shasum -c` and
+          # `sha256sum -c` read (certutil's output is neither).
+          sha256sum "${name}.zip" > "${name}.zip.sha256"
 
       # Linux distro packages: .deb (Debian/Ubuntu/Raspberry Pi OS) and .rpm
       # (Fedora/RHEL/openSUSE), amd64 + arm64. Each Linux target builds on its own

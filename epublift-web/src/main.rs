@@ -281,6 +281,7 @@ async fn main() {
         .route("/vendor/epubsana.js", get(epubsana_js))
         .route("/vendor/epubsana_wasm_bg.js", get(epubsana_bg_js))
         .route("/vendor/epubsana_wasm_bg.wasm", get(epubsana_wasm))
+        .route("/third-party-licenses.txt", get(third_party_licenses))
         .route("/healthz", get(|| async { "ok" }))
         .route("/version", get(version))
         .route("/config", get(config))
@@ -407,6 +408,18 @@ async fn version() -> impl IntoResponse {
 
 /// Serve the front-end script as a same-origin file (so the CSP can use
 /// `script-src 'self'` instead of allowing inline scripts).
+/// The crates this service is built with and their license texts
+/// (`epublift-gui/tools/third_party.py web`).
+async fn third_party_licenses() -> impl IntoResponse {
+    (
+        [(
+            header::CONTENT_TYPE,
+            header::HeaderValue::from_static("text/plain; charset=utf-8"),
+        )],
+        include_str!("../static/THIRD-PARTY-LICENSES.txt"),
+    )
+}
+
 async fn app_js() -> impl IntoResponse {
     (
         [(
@@ -631,6 +644,7 @@ async fn convert(
         .unwrap_or(80);
     let ascii = field_on(&fields, "ascii");
     let kepub = field_on(&fields, "kepub");
+    let subset_fonts = field_on(&fields, "subset_fonts");
 
     // Experimental EPUB 3.4: JPEG XL images. Defaults to 3.3 / WebP.
     let target_34 = fields.get("target").map(|s| s.trim()) == Some("3.4");
@@ -694,6 +708,7 @@ async fn convert(
                 image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,
+                subset_fonts,
                 // The hosted service only ever emits conformant EPUBs; the
                 // experimental Zstd packaging is CLI/research-only.
                 packaging: epublift::Packaging::Deflate,
@@ -1288,6 +1303,7 @@ async fn restore(
     let stem = file_stem_or(&file_name, "book");
     let modernize = field_on(&fields, "modernize");
     let kepub = field_on(&fields, "kepub");
+    let subset_fonts = field_on(&fields, "subset_fonts");
     // Restore re-targets to 3.3, so the image-format pill is keep | webp.
     let image_format = fields
         .get("image_format")
@@ -1346,6 +1362,7 @@ async fn restore(
                 image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,
+                subset_fonts,
                 packaging: epublift::Packaging::Deflate,
                 output: None,
             };
@@ -1455,7 +1472,10 @@ fn metadata_json(md: &epublift::meta::Metadata) -> serde_json::Value {
         "language": md.languages.first().cloned(),
         "publisher": md.publisher,
         "date": md.date,
-        "description": md.description,
+        // Plain text for the form (many books hold HTML); `description_rich`
+        // says an edit would drop italic, bold or links.
+        "description": md.description.as_deref().map(epublift::description::to_plain),
+        "description_rich": md.description.as_deref().is_some_and(epublift::description::has_formatting),
         "subjects": md.subjects,
         "series": md.series.as_ref().map(|s| serde_json::json!({"name": s.name, "position": s.position})),
         "isbn": isbn,
@@ -1653,7 +1673,7 @@ async fn meta_enrich(
             "authors": u.authors,
             "publisher": u.publisher,
             "date": u.date,
-            "description": u.description,
+            "description": u.description.as_deref().map(epublift::description::to_plain),
             "subjects": u.subjects,
             "series": u.series.as_ref().map(|s| serde_json::json!({"name": s.name, "position": s.position})),
             "isbn": u.isbn,
@@ -1697,7 +1717,7 @@ async fn meta_write(
         .transpose()
         .map_err(|e| bad_request(format!("{e:#}")))?;
 
-    let update = epublift::meta::MetadataUpdate {
+    let mut update = epublift::meta::MetadataUpdate {
         title: nonempty(&fields, "title"),
         subtitle: nonempty(&fields, "subtitle"),
         authors: parse_lines(&fields, "authors"),
@@ -1743,6 +1763,15 @@ async fn meta_write(
             let tmp = tempfile::Builder::new().prefix("epublift_web_").tempdir()?;
             let input = tmp.path().join(&file_name);
             std::fs::write(&input, &file_bytes)?;
+            // The form shows the description as plain text: an unedited one
+            // is left as the book has it (its formatting stays), an edited one
+            // is written the book's way, HTML paragraphs or plain text.
+            if let Some(edited) = update.description.take() {
+                let orig = epublift::read_metadata(&input)?
+                    .description
+                    .unwrap_or_default();
+                update.description = description_to_write(&orig, &edited);
+            }
             let output = tmp.path().join("output.epub");
             let written =
                 epublift::write_metadata_and_cover(&input, &update, cover.as_ref(), &output)?;
@@ -1766,6 +1795,14 @@ async fn meta_write(
         "application/epub+zip",
     );
     Ok(Json(resp))
+}
+
+/// What a save writes for the form's plain-text description `edited` in a
+/// book whose description is `orig`: nothing when unedited (the book's
+/// formatting stays), else HTML paragraphs or plain text, as the book had it.
+fn description_to_write(orig: &str, edited: &str) -> Option<String> {
+    (epublift::description::to_plain(orig).trim() != edited.trim())
+        .then(|| epublift::description::for_book(orig, edited))
 }
 
 /// The file stem of an (untrusted) upload name, or a fallback if it has none.
@@ -1841,6 +1878,25 @@ fn sanitize_filename(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_description_is_written_only_when_edited_and_the_books_way() {
+        let html = "<p>One <i>two</i>.</p><p>Three</p>";
+        // Unedited, as the form shows it: the book's own stays.
+        assert_eq!(description_to_write(html, "One two.\n\nThree"), None);
+        assert_eq!(description_to_write("Plain words", " Plain words "), None);
+        // Edited: HTML paragraphs for an HTML book, plain text otherwise.
+        assert_eq!(
+            description_to_write(html, "One two.\n\nFour").as_deref(),
+            Some("<p>One two.</p><p>Four</p>")
+        );
+        assert_eq!(
+            description_to_write("Plain words", "New words ").as_deref(),
+            Some("New words")
+        );
+        // A book without one gets the text as written.
+        assert_eq!(description_to_write("", "Fresh").as_deref(), Some("Fresh"));
+    }
 
     fn xff(values: &[&str]) -> HeaderMap {
         let mut h = HeaderMap::new();

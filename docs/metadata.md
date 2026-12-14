@@ -135,6 +135,12 @@ Two rules hold for both versions:
   (`Translator`, `Çeviren`, `Çevirmen`). A translator listed as a creator that a
   new author list leaves out is written back as a translator, not lost. Only
   the desktop app sets translators and the sort name so far.
+- **The description is edited as plain text** in the web form and the
+  desktop app. Many books (most from Calibre) hold it as HTML; the form shows
+  its paragraphs and line breaks, and a note when it also has italic, bold or
+  links, which an edit drops. An unedited description is left as the book
+  has it; an edited one is written as HTML paragraphs when the book's was
+  HTML, as plain text otherwise.
 - **An ISBN is written as ISBN-13 digits** (`9789751026569`), the form ONIX
   and retailers use: hyphens and spaces are dropped and an ISBN-10 is
   converted, so it can be typed or pasted either way. A value that is not an

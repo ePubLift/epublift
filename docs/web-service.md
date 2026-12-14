@@ -5,7 +5,9 @@ choose a mode from the switcher at the top of the panel:
 
 - **Optimize** — modernize to EPUB 3.3, keeping images as they are (pick
   *WebP* to re-encode them smaller), with an in-page audit report. Options:
-  image format, image quality, ASCII filenames, and Kobo `.kepub` output. A **Target
+  image format, image quality, ASCII filenames, Kobo `.kepub` output, and
+  **Smaller fonts** (as [`--subset-fonts`](usage.md#fonts-cut-with---subset-fonts),
+  off by default). A **Target
   version** selector also offers **EPUB 3.4** (experimental) — the draft spec's
   new **AVIF** and **JPEG XL** image formats; pick AVIF, JPEG XL, WebP, or
   keep original. AVIF is slow to encode: an image whose AVIF would not be
@@ -24,7 +26,7 @@ choose a mode from the switcher at the top of the panel:
 - **Restore** — turn an `.eparc` back into a working `.epub`. **Content-exact by
   default** (the original book, byte-for-byte per entry); flip on **Modernize**
   to re-run the optimizer on the way out (EPUB 3.3, images kept or WebP,
-  `.kepub`).
+  `.kepub`, smaller fonts).
 - **Metadata** — fix a book's [metadata](metadata.md): drop an `.epub` to load an
   editable form, optionally **Fetch** by ISBN from **Open Library** or **Google
   Books** to fill the gaps (**language-aware** — only the book's own language),
@@ -33,7 +35,8 @@ choose a mode from the switcher at the top of the panel:
   The ISBN is written as a `dc:identifier` so Calibre /
   Apple Books recognize it. The **Cover** section keeps the book's cover, takes
   the one the ISBN lookup found on Open Library, or uploads your own JPEG/PNG
-  ([Cover](metadata.md#cover)). The lookup runs server-side over a pure-Rust TLS
+  ([Cover](metadata.md#cover)). The description is edited as plain text
+  and written back the book's way ([rules](metadata.md)). The lookup runs server-side over a pure-Rust TLS
   client (no C). Google Books needs an API key for reliable use — see
   [Configuration](#configuration-env).
 - **Validate** — check a book with [epubveri](validate.md), epubcheck's message
@@ -75,15 +78,15 @@ docker run -d --name epublift-web \
 ```
 
 Then open <http://127.0.0.1:8080>. Pin a specific version with a tag instead of
-`latest`, e.g. `ghcr.io/epublift/epublift-web:1.45.1`. The image is a static musl
+`latest`, e.g. `ghcr.io/epublift/epublift-web:1.46.0`. The image is a static musl
 binary on Alpine, runs as a non-root user, and is about 23 MB.
 
 To see what a running instance is, ask it — the page footer shows the same
-(`web 1.45.1 · cli 7.3.0 · @…`):
+(`web 1.46.0 · cli 7.4.0 · @…`):
 
 ```bash
 curl -s http://127.0.0.1:8080/version
-# {"version":"1.45.1","engine":"7.3.0","epubveri":"0.58.0","commit":"…"}
+# {"version":"1.46.0","engine":"7.4.0","epubveri":"0.58.0","commit":"…"}
 ```
 
 `version` is the web release; `engine` is the epublift library it runs — the

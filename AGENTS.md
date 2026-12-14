@@ -98,6 +98,9 @@ output or flags is a CLI major.
    cores but two, one image each) and rewrite references in XHTML, CSS, SVG
    and the manifest; `--image-format jpeg|png` turns WebP, AVIF and JPEG XL
    images back into JPEG/PNG.
+   With `--subset-fonts`, after step 7, cut each embedded TrueType/OpenType
+   font to the book's characters with skera, checked against the original
+   (`src/fonts.rs`, `docs/usage.md`).
 4. Raise the package to 3.0, translate EPUB 2 metadata to `<meta refines>`, add
    `dcterms:modified`.
 5. Build `nav.xhtml` from `toc.ncx`, which stays for old readers; turn `<guide>`
@@ -323,6 +326,7 @@ src/main.rs            the CLI
 src/opf.rs nav.rs      package document, navigation
 src/toc_targets.rs     which links of a table of contents lead somewhere
 src/images.rs          image conversion and its size and quality rules
+src/fonts.rs           --subset-fonts: cut, check, (de)obfuscate
 src/presentational.rs  attributes to CSS, guarded by the cascade
 src/upgrade_fixes.rs   the upgrade's epubsana pass
 src/kepub.rs           kepubverto wrapper
@@ -378,3 +382,9 @@ contains the exact tag.
 AGPL-3.0-or-later. The imazen `zen*` codecs are AGPL-or-commercial, so a permissive
 relicense is not possible while they are linked. The desktop app embeds the Inter
 typeface under the SIL Open Font License 1.1 (`epublift-gui/assets/fonts/`).
+Each component lists the crates it links and their license texts:
+`THIRD-PARTY-LICENSES.txt` (CLI; in the release archives, `.deb` and `.rpm`),
+`epublift-web/static/THIRD-PARTY-LICENSES.txt` (served at
+`/third-party-licenses.txt`) and `epublift-gui/assets/THIRD-PARTY-LICENSES.txt`
+(the desktop's About). `python3 -I epublift-gui/tools/third_party.py` writes all
+three; run it after a dependency change.

@@ -594,6 +594,17 @@
           </label>
         </div>
 
+        <div class="toggle-row" data-modes="optimize restore" data-mz="1">
+          <div class="txt">
+            <span style="font-weight:600;font-size:15px;" data-i18n="subset_title">Smaller fonts</span>
+            <small data-i18n="subset_desc">Cut each embedded font to the characters the book uses. A font is kept as it is if it would draw the book differently or its licence forbids it. Off by default: some font licences forbid changing the font.</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="subset" />
+            <span class="slot"></span>
+          </label>
+        </div>
+
         <!-- metadata editor -->
         <style>
           .metaform { display:flex; flex-direction:column; gap:12px; }
@@ -614,6 +625,7 @@
           .m-status { font-size:12.5px; line-height:1.5; white-space:pre-wrap;
             font-family:"JetBrains Mono",monospace; color:var(--ink-soft); }
           .m-status .warn { color:#b4540a; }
+          #m_desc_rich.warn { color:#b4540a; }
           .m-covers { display:flex; gap:12px; flex-wrap:wrap; }
           .m-covers figure { margin:0; display:flex; flex-direction:column; gap:4px; width:110px; }
           .m-covers img { width:110px; height:165px; object-fit:contain; border-radius:6px;
@@ -666,7 +678,7 @@
           <label class="m-field"><span data-i18n="meta_f_series">Series (Name or Name:position)</span><input id="m_series" class="m-input" /></label>
           <label class="m-field"><span data-i18n="meta_f_subjects">Subjects / tags (one per line)</span><textarea id="m_subjects" class="m-input" rows="2"></textarea></label>
           <div id="m_subj_found" class="m-subjects hide"><div id="m_subj_h" class="m-status"></div><div id="m_subj_list" class="m-subj-list"></div></div>
-          <label class="m-field"><span data-i18n="meta_f_description">Description</span><textarea id="m_description" class="m-input" rows="3"></textarea></label>
+          <label class="m-field"><span data-i18n="meta_f_description">Description</span><textarea id="m_description" class="m-input" rows="3"></textarea><small id="m_desc_rich" class="m-status hide" data-i18n="meta_desc_rich">Shown as plain text: italic, bold and links are removed if you edit it</small></label>
 
           <label class="m-field"><span data-i18n="meta_f_uid">Unique identifier</span><select id="m_uid" class="m-input"><option value="keep" data-i18n="meta_uid_keep">Keep as it is</option><option value="new" data-i18n="meta_uid_new">Make a new one</option></select><small id="m_uid_cur" style="overflow-wrap:anywhere"></small><small data-i18n="meta_uid_note">Readers use this to tell one book from another. A new one comes from the ISBN when the book has one, so the same ISBN always gives the same identifier. Otherwise it is random.</small><small id="m_uid_fonts" class="hide" data-i18n="meta_uid_fonts">This book's fonts are obfuscated with a key made from this identifier, so it can't change.</small></label>
 
@@ -844,7 +856,7 @@
     </div>
     <div class="tile">
       <h4 data-i18n="trust3_h">✦ Fully open source</h4>
-      <p data-i18n-html="trust3_p">Built in pure Rust, licensed <a href="https://www.gnu.org/licenses/agpl-3.0">AGPL-3.0</a>. <a href="https://github.com/ePubLift/epublift">Read the source →</a></p>
+      <p data-i18n-html="trust3_p">Built in pure Rust, licensed <a href="https://www.gnu.org/licenses/agpl-3.0">AGPL-3.0</a>. <a href="https://github.com/ePubLift/epublift">Read the source →</a> · <a href="/third-party-licenses.txt">Third-party licenses</a></p>
     </div>
   </div>
 

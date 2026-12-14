@@ -14,7 +14,7 @@ This modernizes the input and saves it next to the original as
 `<input_name>_v3.3.epub`, plus a performance report in `<input_name>_report.txt`.
 
 Print the version you are running (with the exact commit when the build knew
-it, e.g. `epublift 7.3.0+…`):
+it, e.g. `epublift 7.4.0+…`):
 
 ```bash
 epublift --version        # or -V
@@ -101,6 +101,7 @@ epublift -i book.epub -o optimized_book.epub --quality 85 --report stats_report.
 | | `--keep-images` | Keep original images. The default; kept so existing scripts work, and it overrides `--target 3.4`'s image conversion | *on* |
 | | `--kepub` | Produce a Kobo `.kepub.epub` (inject `koboSpan` markup; keeps original images by default) | *off* |
 | | `--kepub-webp` | With `--kepub`, emit WebP instead of keeping originals — needs the [Kobo WebP plugin](../kobo-webp-plugin/README.md) | *off* |
+| | `--subset-fonts` | Cut each embedded font to the characters the book uses ([Fonts](#fonts-cut-with---subset-fonts)) | *off* |
 
 (For the `archive` / `restore` subcommands, see the [Archiving guide](archiving.md);
 for the `meta` subcommand, see [Metadata](metadata.md) and the summary below;
@@ -219,6 +220,39 @@ a name already taken gets `-2`.
 epublift -i book.epub --image-format jpeg           # WebP/AVIF/JXL → JPEG
 epublift -i book.epub --image-format jpeg --kepub   # the same, as a Kobo copy
 ```
+
+### Fonts: cut with `--subset-fonts`
+
+Embedded fonts often carry thousands of characters a book never shows.
+`--subset-fonts` cuts each TrueType or OpenType font down to the characters the
+book uses, which often halves the book's font bytes or more:
+
+```bash
+epublift -i book.epub --subset-fonts
+```
+
+Kept, besides the book's own text:
+
+- the characters in CSS `content:` and `quotes:`,
+- the upper and lower case of every character (`text-transform`),
+- printable ASCII and the marks readers add themselves: list numbers and
+  bullets, hyphens, quotes and the ellipsis,
+- the font's kerning, ligatures and other layout rules, and every name
+  record, its licence and copyright among them.
+
+Every cut font is checked against the original: each character the book uses
+that the font had must still be drawn with the same outline and advance, and
+the layout tables must stay. A font that fails is kept as it is. So is a font
+that is not smaller, one whose licence forbids subsetting (its OS/2 `fsType`
+says so), WOFF and WOFF2 fonts, and every font of a book whose content cannot be
+read. Obfuscated fonts (IDPF or Adobe) are cut and obfuscated again with the
+same key. A font whose BMP character map carries the label of a full-Unicode
+one (an encoding the OpenType specification keeps for format 12) is cut under
+its proper label, and the cut font's map carries it too. The report lists each
+font with its result.
+
+It is off by default: some font licences forbid changing the font even when the
+font does not say so. `restore` takes it too, and it asks for a re-target.
 
 ### A book labelled older than EPUB 2
 

@@ -40,6 +40,8 @@ pub struct Prefs {
     pub images: usize,
     /// Optimize's image quality, when images are converted.
     pub quality: u8,
+    /// Optimize's fonts: 0 as they are, 1 cut to the book's characters.
+    pub fonts: usize,
     /// Optimize writes: 0 a copy (the original kept), 1 over the original.
     pub optimize_save: usize,
     /// eReader › Kobo's images: 0 as they are, 1 WebP (needs the plugin),
@@ -78,6 +80,7 @@ impl Default for Prefs {
             target: 0,
             images: 0,
             quality: 80,
+            fonts: 0,
             optimize_save: 0,
             kobo_images: 0,
             open_library: true,
@@ -134,6 +137,9 @@ impl Prefs {
         }
         if self.kobo_images > 2 {
             self.kobo_images = d.kobo_images;
+        }
+        if self.fonts > 1 {
+            self.fonts = d.fonts;
         }
         if self.images > 4 {
             self.images = d.images;
