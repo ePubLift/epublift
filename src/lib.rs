@@ -639,8 +639,11 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
     // keeps originals by default because stock Kobo e-ink can't render WebP;
     // `kepub_webp` opts back into WebP for devices with the WebP plugin
     // (see kobo-webp-plugin/).
+    // Back to JPEG/PNG is what a Kobo shows, so `kepub` takes it as asked.
+    let classic = matches!(options.image_policy, Some(FormatPolicy::Classic(_)));
     let image_strategy = match (options.kepub, options.kepub_webp) {
         (true, true) => ImageStrategy::WebP,
+        (true, false) if classic => options.image_strategy,
         (true, false) => ImageStrategy::KeepOriginal,
         (false, _) => options.image_strategy,
     };

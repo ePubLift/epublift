@@ -22,6 +22,21 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - A book's images are converted **on all cores but two** at once, one image
   per core, instead of one after another; the book comes out the same.
 
+### Added (CLI)
+- **`--image-format jpeg`** turns WebP, AVIF and JPEG XL images back into
+  JPEG (PNG where they are lossless or transparent), for readers that show
+  none of them; **`--image-format png`** makes them all PNG. JPEG and PNG
+  images stay as they are, and the result is kept even when larger. Works
+  with `--kepub`, for a Kobo copy whose pictures show. Tried on 60 books
+  made from 20 shelf books (WebP, AVIF and JPEG XL copies): no new-format
+  image left, no error added.
+
+### Fixed (CLI)
+- A book with a JPEG and a PNG of the same name (`a.jpeg`, `a.png`) lost one
+  of them to `--webp` or `--target 3.4`: both became `a.webp`, the second
+  written over the first, and two manifest items named one file (OPF-074).
+  The second is now `a-2.webp`. 17 shelf books (36 images) have such pairs.
+
 ### Added (web service)
 - An **AVIF** choice under EPUB 3.4 in Optimize. An image whose AVIF would
   not be done within 90 seconds of the upload is encoded as WebP instead,

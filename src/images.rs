@@ -107,6 +107,12 @@ pub enum FormatPolicy {
     /// Thorough: encode every candidate format per image and keep the smallest
     /// (at matched quality, since the quality scale is one across formats).
     Best,
+    /// Back to the formats every reading system shows: WebP, AVIF and JPEG XL
+    /// images become `Jpeg` or `Png` (JPEG and PNG images stay as they are).
+    /// Under `Jpeg`, a lossless or transparent image becomes PNG: JPEG would
+    /// blur line-art and cannot hold transparency. Converted even when the
+    /// result is larger, since the point is that the reader can show it.
+    Classic(ImageFormat),
 }
 
 impl FormatPolicy {
@@ -121,6 +127,17 @@ impl FormatPolicy {
                 _ => ImageFormat::WebP,
             },
             FormatPolicy::Best => ImageFormat::WebP,
+            FormatPolicy::Classic(f) => f,
+        }
+    }
+
+    /// Whether an image of this media type is converted.
+    fn converts(self, media_type: &str) -> bool {
+        match self {
+            FormatPolicy::Classic(_) => {
+                matches!(media_type, "image/webp" | "image/avif" | "image/jxl")
+            }
+            _ => matches!(media_type, "image/jpeg" | "image/jpg" | "image/png"),
         }
     }
 
@@ -130,6 +147,8 @@ impl FormatPolicy {
             FormatPolicy::Fixed(f) => f.label(),
             FormatPolicy::Auto => "AVIF for photos, WebP for line-art",
             FormatPolicy::Best => "smallest per image",
+            FormatPolicy::Classic(ImageFormat::Png) => "PNG",
+            FormatPolicy::Classic(_) => "JPEG, PNG for lossless or transparent images",
         }
     }
 
@@ -139,6 +158,10 @@ impl FormatPolicy {
             FormatPolicy::Fixed(f) => vec![f],
             FormatPolicy::Auto => vec![self.format_for(media_type)],
             FormatPolicy::Best => vec![ImageFormat::WebP, ImageFormat::Jxl, ImageFormat::Avif],
+            // JPEG first, PNG when JPEG cannot hold the image (transparency);
+            // `encode_one` drops JPEG for a lossless source.
+            FormatPolicy::Classic(ImageFormat::Png) => vec![ImageFormat::Png],
+            FormatPolicy::Classic(_) => vec![ImageFormat::Jpeg, ImageFormat::Png],
         }
     }
 }
@@ -166,11 +189,6 @@ pub struct OptimizeResult {
     /// Images encoded as WebP instead of AVIF because their AVIF would have
     /// ended past the deadline.
     pub avif_fallbacks: usize,
-}
-
-/// Raster media types we convert.
-fn is_target_media_type(mt: &str) -> bool {
-    matches!(mt, "image/jpeg" | "image/jpg" | "image/png")
 }
 
 /// One image read and encoded, before the book is touched.
@@ -225,6 +243,9 @@ fn encode_one(
             candidates.push(ImageFormat::WebP);
         }
     }
+    if let FormatPolicy::Classic(_) = policy {
+        return encode_classic(decoded_href, img_path, &orig_bytes, quality, candidates);
+    }
     let mut best: Option<(ImageFormat, Vec<u8>)> = None;
     let mut last_err = None;
     for cand in candidates {
@@ -244,6 +265,64 @@ fn encode_one(
         last_err,
         fell_back,
     }
+}
+
+/// [`FormatPolicy::Classic`]: the first of `candidates` that can hold the
+/// image, whatever its size (JPEG, else PNG). A lossless source skips JPEG.
+fn encode_classic(
+    decoded_href: String,
+    img_path: std::path::PathBuf,
+    orig_bytes: &[u8],
+    quality: u8,
+    mut candidates: Vec<ImageFormat>,
+) -> Encoded {
+    let lossless = imagoverto::inspect(orig_bytes)
+        .ok()
+        .and_then(|i| i.lossless)
+        .unwrap_or(false);
+    if lossless && candidates.contains(&ImageFormat::Png) {
+        candidates.retain(|&f| f != ImageFormat::Jpeg);
+    }
+    let mut best = None;
+    let mut last_err = None;
+    for cand in candidates {
+        match reencode(orig_bytes, quality, cand) {
+            Ok(bytes) => {
+                best = Some((cand, bytes));
+                break;
+            }
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Encoded::Done {
+        decoded_href,
+        img_path,
+        orig_size: orig_bytes.len() as u64,
+        best,
+        last_err,
+        fell_back: false,
+    }
+}
+
+/// `decoded_href` with the extension `ext`, or with `-2`, `-3` … before it
+/// when that names another file already there (`a.webp` and `a.avif` both
+/// becoming JPEG, or a book that has an `a.jpg` beside its `a.webp`): a
+/// conversion never writes over another image.
+fn free_href(package_dir: &Path, decoded_href: &str, img_path: &Path, ext: &str) -> String {
+    let first = with_ext(decoded_href, ext);
+    let taken = |href: &str| {
+        let p = package_dir.join(href);
+        p.exists() && p != img_path
+    };
+    if !taken(&first) {
+        return first;
+    }
+    let stem = with_ext(decoded_href, "");
+    let stem = stem.strip_suffix('.').unwrap_or(&stem);
+    (2..)
+        .map(|n| format!("{stem}-{n}.{ext}"))
+        .find(|h| !taken(h))
+        .expect("a free name")
 }
 
 /// All cores but two, at least one (family rule R1): the image pass's default.
@@ -297,7 +376,7 @@ pub fn optimize_images(
     // so the book and the progress lines come out as a sequential run's.
     let jobs: Vec<&ManifestItem> = items
         .iter()
-        .filter(|i| is_target_media_type(&i.media_type))
+        .filter(|i| policy.converts(&i.media_type))
         .collect();
     let mut apply = |item: &ManifestItem, enc: Encoded| {
         let (decoded_href, img_path, orig_size, best, last_err) = match enc {
@@ -341,7 +420,7 @@ pub fn optimize_images(
         // Keep whichever is smaller. If the re-encode isn't actually smaller,
         // leave the original untouched — no rewrite, no manifest/reference change —
         // so the output can never grow.
-        if new_size >= orig_size {
+        if new_size >= orig_size && !matches!(policy, FormatPolicy::Classic(_)) {
             progress(&format!(
                 "  [=] Kept original ({} not smaller): {} ({:.1}KB <= {:.1}KB)",
                 format.label(),
@@ -362,7 +441,7 @@ pub fn optimize_images(
 
         // The output extension/path follow the chosen format (known only now for
         // the `Best` policy, which selects per image).
-        let new_href = with_ext(&decoded_href, format.extension());
+        let new_href = free_href(package_dir, &decoded_href, &img_path, format.extension());
         let new_img_path = package_dir.join(&new_href);
         if let Err(e) = fs::write(&new_img_path, &encoded) {
             progress(&format!(
@@ -1017,6 +1096,136 @@ mod tests {
             (metrics, out.ref_pairs, lines.into_inner(), files)
         };
         assert_eq!(run(1), run(4));
+    }
+
+    /// Runs `policy` over `files` (name, bytes, media type) in a fresh
+    /// folder; the result, and the folder's files afterwards.
+    fn run_policy(
+        files: &[(&str, Vec<u8>, &str)],
+        policy: FormatPolicy,
+    ) -> (OptimizeResult, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let items: Vec<ManifestItem> = files
+            .iter()
+            .enumerate()
+            .map(|(k, (name, bytes, mt))| {
+                fs::write(dir.path().join(name), bytes).unwrap();
+                ManifestItem {
+                    id: format!("i{k}"),
+                    href: name.to_string(),
+                    media_type: mt.to_string(),
+                }
+            })
+            .collect();
+        let out = optimize_images(
+            dir.path(),
+            &items,
+            None,
+            &ImagePass {
+                quality: 80,
+                policy,
+                deadline: None,
+                workers: 2,
+            },
+            &|_| {},
+        )
+        .unwrap();
+        let mut names: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        (out, names)
+    }
+
+    fn transparent_png() -> Vec<u8> {
+        png(&DynamicImage::ImageRgba8(image::RgbaImage::from_fn(
+            32,
+            32,
+            |x, y| {
+                image::Rgba([
+                    (x * 8) as u8,
+                    (y * 8) as u8,
+                    90,
+                    if x < 16 { 0 } else { 255 },
+                ])
+            },
+        )))
+    }
+
+    #[test]
+    fn classic_turns_new_formats_back_and_leaves_old_ones() {
+        let lossy_webp = reencode(&jpeg_at(90), 80, ImageFormat::WebP).unwrap();
+        let clear_webp = reencode(&transparent_png(), 80, ImageFormat::WebP).unwrap();
+        let lossless_webp = imagoverto::convert(
+            &png(&DynamicImage::ImageRgb8(RgbImage::from_fn(
+                32,
+                32,
+                |x, _| Rgb([(x * 8) as u8, 0, 0]),
+            ))),
+            &imagoverto::Options::new(imagoverto::Format::WebP),
+        )
+        .unwrap()
+        .bytes;
+        let avif = reencode(&jpeg_at(90), 80, ImageFormat::Avif).unwrap();
+        let files = [
+            ("photo.webp", lossy_webp.clone(), "image/webp"),
+            ("clear.webp", clear_webp, "image/webp"),
+            ("line.webp", lossless_webp, "image/webp"),
+            ("pic.avif", avif, "image/avif"),
+            ("old.jpg", jpeg_at(90), "image/jpeg"),
+        ];
+        let (out, names) = run_policy(&files, FormatPolicy::Classic(ImageFormat::Jpeg));
+        assert_eq!(
+            names,
+            ["clear.png", "line.png", "old.jpg", "photo.jpg", "pic.jpg"]
+        );
+        // Every new-format image converted, even where the result is larger.
+        assert_eq!(out.metrics.len(), 4);
+        assert!(out.metrics.iter().all(|m| !m.kept));
+        assert_eq!(out.manifest_changes["clear.webp"].media_type, "image/png");
+        // `png`: all of them PNG.
+        let (_, names) = run_policy(&files, FormatPolicy::Classic(ImageFormat::Png));
+        assert_eq!(
+            names,
+            ["clear.png", "line.png", "old.jpg", "photo.png", "pic.png"]
+        );
+    }
+
+    #[test]
+    fn a_conversion_never_writes_over_another_image() {
+        let webp = reencode(&jpeg_at(90), 80, ImageFormat::WebP).unwrap();
+        let avif = reencode(&jpeg_at(90), 80, ImageFormat::Avif).unwrap();
+        let files = [
+            ("a.webp", webp, "image/webp"),
+            ("a.avif", avif, "image/avif"),
+            ("a.jpg", jpeg_at(50), "image/jpeg"),
+        ];
+        let (out, names) = run_policy(&files, FormatPolicy::Classic(ImageFormat::Jpeg));
+        assert_eq!(names, ["a-2.jpg", "a-3.jpg", "a.jpg"]);
+        assert_eq!(out.manifest_changes["a.webp"].new_href_encoded, "a-2.jpg");
+        assert_eq!(out.manifest_changes["a.avif"].new_href_encoded, "a-3.jpg");
+    }
+
+    #[test]
+    fn a_jpeg_and_a_png_of_one_name_both_survive_webp() {
+        // 17 shelf books have such pairs; before, the second WebP wrote over
+        // the first and two manifest items named one file (OPF-074).
+        let pic = png(&DynamicImage::ImageRgb8(RgbImage::from_fn(
+            64,
+            64,
+            |x, y| Rgb([(x * 3) as u8, (y * 2) as u8, 200]),
+        )));
+        let files = [
+            ("a.jpeg", jpeg_at(95), "image/jpeg"),
+            ("a.png", pic, "image/png"),
+        ];
+        let (out, names) = run_policy(&files, FormatPolicy::Fixed(ImageFormat::WebP));
+        assert_eq!(names, ["a-2.webp", "a.webp"]);
+        assert_ne!(
+            out.manifest_changes["a.jpeg"].new_href_encoded,
+            out.manifest_changes["a.png"].new_href_encoded
+        );
     }
 
     fn estimate_inputs() -> Vec<Vec<u8>> {

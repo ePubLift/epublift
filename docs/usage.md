@@ -63,7 +63,11 @@ it with Calibre.
 You converted with `--webp`, and your reader does not draw WebP. Some readers —
 most notably **Kobo e-ink devices** — claim to support modern EPUBs but show
 WebP images blank. Convert again from the original without `--webp`: the
-default keeps your JPEG/PNG pictures while still modernizing the book.
+default keeps your JPEG/PNG pictures while still modernizing the book. If the
+original is gone, or the book came with WebP, AVIF or JPEG XL images, convert
+it with `--image-format jpeg`: those images become JPEG again (PNG where they
+are lossless or transparent). With `--kepub` this makes a Kobo copy whose
+pictures show.
 
 **🔤 My device or computer mangles the Turkish/accented characters in the filename:**
 
@@ -93,6 +97,7 @@ epublift -i book.epub -o optimized_book.epub --quality 85 --report stats_report.
 | | `--format` | Report format: `human`, the only one this command has | `human` |
 | | `--ascii` | Transliterate the auto-generated output/report names to ASCII | *off* |
 | | `--webp` | Re-encode JPEG/PNG images to WebP (size-safe: only when smaller) | *off* |
+| | `--image-format` | `jpeg`: WebP, AVIF and JPEG XL images back to JPEG (PNG for lossless or transparent ones), even when larger; `png`: back to PNG. JPEG and PNG images stay as they are. `avif`, `jxl`, `best`: EPUB 3.4 formats, see below | *none* |
 | | `--keep-images` | Keep original images. The default; kept so existing scripts work, and it overrides `--target 3.4`'s image conversion | *on* |
 | | `--kepub` | Produce a Kobo `.kepub.epub` (inject `koboSpan` markup; keeps original images by default) | *off* |
 | | `--kepub-webp` | With `--kepub`, emit WebP instead of keeping originals — needs the [Kobo WebP plugin](../kobo-webp-plugin/README.md) | *off* |
@@ -202,6 +207,18 @@ epublift -i book.epub --webp   # images re-encoded to WebP where smaller
 ```
 
 `--keep-images` (the old way to ask for the default) still works. `--target 3.4` re-encodes images to its new formats (AVIF for photos, WebP for line-art; `--image-format avif|jxl|best` chooses otherwise), because that is what asking for 3.4 is for; add `--keep-images` to upgrade to 3.4 without touching them. Images are converted on all cores but two at once, one image per core.
+
+`--image-format jpeg` goes the other way, for readers that show neither WebP
+nor the 3.4 formats: WebP, AVIF and JPEG XL images become JPEG, or PNG where
+they are lossless or transparent (`--image-format png` makes them all PNG).
+JPEG and PNG images are left as they are. The book can grow: the point is that
+the reader shows the pictures. A conversion never writes over another image:
+a name already taken gets `-2`.
+
+```bash
+epublift -i book.epub --image-format jpeg           # WebP/AVIF/JXL → JPEG
+epublift -i book.epub --image-format jpeg --kepub   # the same, as a Kobo copy
+```
 
 ### A book labelled older than EPUB 2
 

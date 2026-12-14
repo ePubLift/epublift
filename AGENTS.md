@@ -94,8 +94,10 @@ output or flags is a CLI major.
    case is refused where the file system cannot hold both.
 2. Find and parse the OPF. A package without a unique identifier gets the NCX's
    `dtb:uid`, else a new UUID.
-3. With `--webp` or `--target 3.4`, re-encode images and rewrite references in
-   XHTML, CSS, SVG and the manifest.
+3. With `--webp`, `--target 3.4` or `--image-format`, re-encode images (all
+   cores but two, one image each) and rewrite references in XHTML, CSS, SVG
+   and the manifest; `--image-format jpeg|png` turns WebP, AVIF and JPEG XL
+   images back into JPEG/PNG.
 4. Raise the package to 3.0, translate EPUB 2 metadata to `<meta refines>`, add
    `dcterms:modified`.
 5. Build `nav.xhtml` from `toc.ncx`, which stays for old readers; turn `<guide>`
