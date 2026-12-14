@@ -10,6 +10,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [cli-v7.5.0] - 2026-12-14
+
+AVIF back for EPUB 3.4; `--image-format jpeg|png`; Kobo books keep their own styles.
+
 ### Changed (CLI)
 - **AVIF output is back**, through imagoverto 0.1.8: `--image-format avif`
   writes AVIF instead of being refused, `--image-format best` tries AVIF
@@ -25,8 +29,6 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   digit it should end in: "'9780140328722' is not a valid ISBN: its last
   digit does not match the others (with these digits it should end in 1)".
   Exit codes are unchanged.
-
-### Changed (CLI)
 - **kepubverto 0.9.0**: a `--kepub` book keeps its own CSS working inside
   Kobo's `div#book-columns > div#book-inner` wrapper. A selector naming a
   child of `body` (`body.titleleaf > p`) gets a twin through the wrapper,
@@ -46,6 +48,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   with `--kepub`, for a Kobo copy whose pictures show. Tried on 60 books
   made from 20 shelf books (WebP, AVIF and JPEG XL copies): no new-format
   image left, no error added.
+
+## [web-v1.47.0] - 2026-12-14
+
+AVIF and JPEG choices; Kobo books keep their own styles; seven more languages; Report a problem.
 
 ### Added (web service)
 - **Keep the book's styles on Kobo**, shown with Kobo `.kepub` output in
@@ -74,6 +80,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - Metadata's ISBN lookup says when only the ISBN's last digit is off, and
   which digit the others call for, instead of a lookup that finds nothing.
   In every language.
+
+## [gui-v0.8.0] - 2026-12-14
+
+AVIF and JPEG choices; Kobo books keep their own styles; seven more languages; Report a problem.
 
 ### Changed (desktop app)
 - **Optimize** and **eReader** convert a book's images on as many cores as
