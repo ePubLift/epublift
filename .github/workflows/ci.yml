@@ -19,6 +19,11 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-D warnings"
+  # No debug info in dev and test builds: caches a quarter the size (0.9 GB
+  # against 2.2-3.9 GB a job), so they no longer crowd each other out of
+  # GitHub's 10 GB, and faster links. Panics still name file and line.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
 
 jobs:
   msrv:
