@@ -190,6 +190,12 @@ pub struct Options {
     /// WebP image plugin installed (see `kobo-webp-plugin/`). No effect unless
     /// [`Options::kepub`] is set.
     pub kepub_webp: bool,
+    /// For `.kepub` output, keep the book's own CSS working inside Kobo's
+    /// `div#book-columns > div#book-inner` wrapper (`--wrapper-style-fixes`,
+    /// kepubverto's `Options::wrapper_style_fixes`). Default `true`; `false`
+    /// leaves the book's CSS as kepubify does. No effect unless
+    /// [`Options::kepub`] is set.
+    pub wrapper_style_fixes: bool,
     /// Cut each embedded TrueType/OpenType font down to the characters the
     /// book uses (`--subset-fonts`). A font that would draw the book
     /// differently, is not smaller, or whose licence forbids subsetting is
@@ -227,6 +233,7 @@ impl Default for Options {
             image_workers: None,
             kepub: false,
             kepub_webp: false,
+            wrapper_style_fixes: true,
             subset_fonts: false,
             packaging: Packaging::default(),
             output: None,
@@ -812,7 +819,7 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
             // works on the packaged book).
             if options.kepub {
                 progress("[*] Adding Kobo koboSpan markup (.kepub)...");
-                kepub::kobo_spanify(&output_path, &progress)?;
+                kepub::kobo_spanify(&output_path, options.wrapper_style_fixes, &progress)?;
             }
         }
         Packaging::Zstd { mode, level } => {

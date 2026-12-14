@@ -262,12 +262,14 @@ pub fn destination_with(input: &Path, made: &Path, opts: &epublift::Options, out
 /// The options for a Kobo `.kepub.epub` of `input` (eReader › Kobo): EPUB 3.3
 /// with Kobo's markup. `images`: 0 kept as they are, 1 WebP (a Kobo with the
 /// WebP plugin), 2 WebP, AVIF and JPEG XL back to JPEG (PNG when lossless or
-/// transparent), which a stock Kobo shows.
-pub fn kobo_options(images: usize) -> epublift::Options {
+/// transparent), which a stock Kobo shows. `styles`: 0 the book's CSS kept
+/// working inside Kobo's wrapper, 1 left as kepubify leaves it.
+pub fn kobo_options(images: usize, styles: usize) -> epublift::Options {
     epublift::Options {
         target_version: epublift::EpubVersion::V3_3,
         kepub: true,
         kepub_webp: images == 1,
+        wrapper_style_fixes: styles == 0,
         image_strategy: if images == 0 {
             epublift::ImageStrategy::KeepOriginal
         } else {
@@ -466,7 +468,7 @@ mod tests {
     fn a_kobo_copy_is_valid_and_named_kepub() {
         let d = tmp("kobo");
         let book = epub2(&d);
-        let opts = kobo_options(0);
+        let opts = kobo_options(0, 0);
         let (pv, tmp) = preview_with(&book, &opts, Gate::Valid).unwrap();
         assert!(pv.after > 0);
         let dest = destination_with(&book, &book, &opts, &Out::Copy(Naming::default(), None));
@@ -614,16 +616,22 @@ mod tests {
     }
 
     #[test]
+    fn kobo_styles_kept_unless_kepubify_is_asked() {
+        assert!(kobo_options(0, 0).wrapper_style_fixes);
+        assert!(!kobo_options(0, 1).wrapper_style_fixes);
+    }
+
+    #[test]
     fn kobo_images_kept_webp_or_back_to_jpeg() {
-        let o = kobo_options(0);
+        let o = kobo_options(0, 0);
         assert!(o.kepub && !o.kepub_webp && o.image_policy.is_none());
         assert!(matches!(
             o.image_strategy,
             epublift::ImageStrategy::KeepOriginal
         ));
-        let o = kobo_options(1);
+        let o = kobo_options(1, 0);
         assert!(o.kepub && o.kepub_webp && o.image_policy.is_none());
-        let o = kobo_options(2);
+        let o = kobo_options(2, 0);
         assert!(o.kepub && !o.kepub_webp);
         assert!(matches!(
             o.image_policy,

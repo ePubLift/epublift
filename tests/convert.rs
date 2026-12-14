@@ -589,6 +589,47 @@ fn kepub_webp_opts_into_webp_images() {
     );
 }
 
+/// The images book with a style sheet whose `body > p` rule Kobo's wrapper
+/// divs would stop from matching.
+fn legacy_with_body_child_css() -> Vec<Entry> {
+    let mut book = legacy_with_images();
+    for e in &mut book {
+        if e.path == "OEBPS/styles.css" {
+            e.data = b"body { margin: 1em; }\nbody > p { text-indent: 0; }\n".to_vec();
+        }
+    }
+    book
+}
+
+#[test]
+fn kepub_keeps_body_child_rules_unless_turned_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("legacy.epub");
+    build_epub(&input, &legacy_with_body_child_css());
+
+    // On by default: a twin through Kobo's two wrapper divs.
+    let on = Options {
+        kepub: true,
+        output: Some(dir.path().join("on.kepub.epub")),
+        ..Options::default()
+    };
+    assert!(on.wrapper_style_fixes);
+    let report = convert(&input, &on, |_| {}).unwrap();
+    let css = read_entry(&report.output_path, "OEBPS/styles.css");
+    assert!(css.contains("body > div > div > p"), "twin added: {css}");
+
+    // Off: the book's CSS as kepubify leaves it.
+    let off = Options {
+        kepub: true,
+        wrapper_style_fixes: false,
+        output: Some(dir.path().join("off.kepub.epub")),
+        ..Options::default()
+    };
+    let report = convert(&input, &off, |_| {}).unwrap();
+    let css = read_entry(&report.output_path, "OEBPS/styles.css");
+    assert!(!css.contains("div > div"), "no twin: {css}");
+}
+
 #[test]
 fn keep_images_skips_webp_but_upgrades_structure() {
     let dir = tempfile::tempdir().unwrap();

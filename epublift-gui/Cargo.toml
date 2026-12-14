@@ -14,7 +14,7 @@ epubveri = "0.58.0"
 epubsana = "0.52.0"
 # For their versions on the About screen (both come with epublift already).
 imagoverto = "0.1.6"
-kepubverto = "0.8.0"
+kepubverto = "0.9.0"
 # Updates: the release a newer version is, and the signature on its download
 # (pure Rust; both already in the lock through rustls-rustcrypto and cargo deps).
 semver = "1"

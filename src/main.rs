@@ -111,6 +111,9 @@ struct Args {
     #[arg(long)]
     kepub_webp: bool,
 
+    #[arg(long, help = WRAPPER_STYLE_FIXES_HELP, value_enum, value_name = "on|off", default_value_t = OnOff::On, requires = "kepub")]
+    wrapper_style_fixes: OnOff,
+
     /// Cut each embedded font down to the characters the book uses. A font is
     /// kept as it is when the cut one would draw the book differently, is not
     /// smaller, or its licence forbids subsetting. Off by default: some font
@@ -253,6 +256,17 @@ impl From<RepairGoal> for epubsana::Goal {
         }
     }
 }
+
+/// `--wrapper-style-fixes`: kepubverto's option, spelled as its CLI spells it.
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+enum OnOff {
+    /// Keep the book's CSS working inside Kobo's wrapper (the default).
+    On,
+    /// Leave the book's CSS as kepubify does.
+    Off,
+}
+
+const WRAPPER_STYLE_FIXES_HELP: &str = "With --kepub, whether to add CSS so that the book's own rules keep their effect inside Kobo's `div#book-columns > div#book-inner` wrapper. `on` (the default) keeps them working; `off` leaves the book's CSS as it is, as kepubify does.";
 
 /// The veripublica conventions version whose FORMATS.md the `check` and
 /// `repair` json envelopes meet — asserted by epublift about itself (FORMATS §1.1).
@@ -592,6 +606,9 @@ struct RestoreArgs {
     /// devices with the WebP image plugin installed (see kobo-webp-plugin/).
     #[arg(long)]
     kepub_webp: bool,
+
+    #[arg(long, help = WRAPPER_STYLE_FIXES_HELP, value_enum, value_name = "on|off", default_value_t = OnOff::On, requires = "kepub")]
+    wrapper_style_fixes: OnOff,
 
     /// Cut each embedded font down to the characters the book uses when
     /// re-targeting (asks for a re-target), as on the default command.
@@ -1870,6 +1887,7 @@ fn run_convert(args: Args) -> Result<()> {
         image_workers: None,
         kepub: args.kepub,
         kepub_webp: args.kepub_webp || (args.kepub && args.webp),
+        wrapper_style_fixes: args.wrapper_style_fixes == OnOff::On,
         subset_fonts: args.subset_fonts,
         packaging,
         output: args.output.clone(),
@@ -2077,6 +2095,7 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
             image_workers: None,
             kepub: args.kepub,
             kepub_webp: args.kepub_webp || (args.kepub && args.webp),
+            wrapper_style_fixes: args.wrapper_style_fixes == OnOff::On,
             subset_fonts: args.subset_fonts,
             packaging: epublift::Packaging::Deflate,
             output: None,
@@ -2139,6 +2158,9 @@ fn retarget_label(args: &RestoreArgs, target_version: EpubVersion) -> String {
     let mut parts = Vec::new();
     if args.kepub {
         parts.push("kepub".to_string());
+        if args.wrapper_style_fixes == OnOff::Off {
+            parts.push("book CSS as kepubify leaves it".to_string());
+        }
     } else {
         parts.push(format!("EPUB {}", target_version.tag()));
     }

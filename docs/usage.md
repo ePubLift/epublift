@@ -58,6 +58,14 @@ it with Calibre.
 > `--kepub-webp` to emit WebP images in the `.kepub` instead of keeping
 > originals. Without the plugin, those images show blank — leave it off.
 
+> **The book's own styles on Kobo.** Kobo's reader puts the text inside two
+> extra `div`s, which stops some of a book's CSS from applying: a rule such as
+> `body > p` no longer matches, and a book's `div` rules start styling the
+> whole text (one shelf book went all bold). By default `--kepub` adds CSS
+> that keeps those rules working, so the book looks as designed (kepubverto's
+> wrapper style fixes). `--wrapper-style-fixes off` leaves the book's CSS as
+> kepubify leaves it.
+
 **🖼️ My converted book opens but the images are blank:**
 
 You converted with `--webp`, and your reader does not draw WebP. Some readers —
@@ -101,6 +109,7 @@ epublift -i book.epub -o optimized_book.epub --quality 85 --report stats_report.
 | | `--keep-images` | Keep original images. The default; kept so existing scripts work, and it overrides `--target 3.4`'s image conversion | *on* |
 | | `--kepub` | Produce a Kobo `.kepub.epub` (inject `koboSpan` markup; keeps original images by default) | *off* |
 | | `--kepub-webp` | With `--kepub`, emit WebP instead of keeping originals — needs the [Kobo WebP plugin](../kobo-webp-plugin/README.md) | *off* |
+| | `--wrapper-style-fixes` | With `--kepub`: `on` adds CSS so the book's own rules keep working inside Kobo's wrapper divs; `off` leaves the CSS as kepubify does. Without `--kepub` it is refused (exit 2) | `on` |
 | | `--subset-fonts` | Cut each embedded font to the characters the book uses ([Fonts](#fonts-cut-with---subset-fonts)) | *off* |
 
 (For the `archive` / `restore` subcommands, see the [Archiving guide](archiving.md);

@@ -51,6 +51,7 @@ epublift restore -i book.eparc --kepub         # → book_v3.3.kepub.epub for Ko
 | `--webp` | Re-target, and re-encode JPEG/PNG to WebP where smaller |
 | `--keep-images` | Re-target, keeping original images (the default; kept for existing scripts) |
 | `--kepub` | Produce a Kobo `.kepub.epub` |
+| `--wrapper-style-fixes on\|off` | With `--kepub`: keep the book's CSS working inside Kobo's wrapper (`on`, the default) or leave it as kepubify does (`off`) |
 | `--subset-fonts` | Re-target, and cut each embedded font to the book's characters ([usage](usage.md#fonts-cut-with---subset-fonts)) |
 | `--quality` | WebP quality (1-100) when re-targeting |
 | `-f`, `--force` | Permit replacing existing `.epub` files; without it they are refused (exit 2) |

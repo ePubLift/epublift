@@ -47,7 +47,7 @@ Rules the code follows:
 | --- | --- |
 | [`epubveri`](https://github.com/veripublica/epubveri) | `check`; `xmlguard::check` before every roxmltree parse (`util::parse_xml`) |
 | [`epubsana`](https://github.com/veripublica/epubsana) | `repair`; the last step of the upgrade (`src/upgrade_fixes.rs`) |
-| [`kepubverto`](https://github.com/veripublica/kepubverto) | `--kepub` (`src/kepub.rs`); refused with zstd packaging |
+| [`kepubverto`](https://github.com/veripublica/kepubverto) | `--kepub` (`src/kepub.rs`), with `--wrapper-style-fixes` passed through as `Options::wrapper_style_fixes`; refused with zstd packaging |
 | [`paginaverto`](https://github.com/veripublica/paginaverto) | PDF import, pinned exactly; `src/pdf/` keeps the title, language, reflow and model download |
 | [`styloria`](https://github.com/veripublica/styloria) | The cascade behind presentational attributes (`src/presentational.rs`) |
 

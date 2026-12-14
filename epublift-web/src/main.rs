@@ -644,6 +644,7 @@ async fn convert(
         .unwrap_or(80);
     let ascii = field_on(&fields, "ascii");
     let kepub = field_on(&fields, "kepub");
+    let wrapper_style_fixes = !field_off(&fields, "wrapper_style_fixes");
     let subset_fonts = field_on(&fields, "subset_fonts");
 
     // Experimental EPUB 3.4: JPEG XL images. Defaults to 3.3 / WebP.
@@ -708,6 +709,7 @@ async fn convert(
                 image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,
+                wrapper_style_fixes,
                 subset_fonts,
                 // The hosted service only ever emits conformant EPUBs; the
                 // experimental Zstd packaging is CLI/research-only.
@@ -1186,6 +1188,14 @@ fn field_on(fields: &HashMap<String, String>, key: &str) -> bool {
     matches!(fields.get(key).map(|s| s.trim()), Some("true" | "on" | "1"))
 }
 
+/// A switch that is on unless the form turns it off (an absent field is on).
+fn field_off(fields: &HashMap<String, String>, key: &str) -> bool {
+    matches!(
+        fields.get(key).map(|s| s.trim()),
+        Some("false" | "off" | "0")
+    )
+}
+
 #[derive(Serialize)]
 struct ArchiveResponse {
     output_name: String,
@@ -1303,6 +1313,7 @@ async fn restore(
     let stem = file_stem_or(&file_name, "book");
     let modernize = field_on(&fields, "modernize");
     let kepub = field_on(&fields, "kepub");
+    let wrapper_style_fixes = !field_off(&fields, "wrapper_style_fixes");
     let subset_fonts = field_on(&fields, "subset_fonts");
     // Restore re-targets to 3.3, so the image-format pill is keep | webp.
     let image_format = fields
@@ -1362,6 +1373,7 @@ async fn restore(
                 image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,
+                wrapper_style_fixes,
                 subset_fonts,
                 packaging: epublift::Packaging::Deflate,
                 output: None,

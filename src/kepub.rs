@@ -19,9 +19,20 @@ use std::path::Path;
 ///
 /// A content document kepubverto cannot convert is left as it was, with a
 /// warning, so a single odd document never aborts the conversion.
-pub fn kobo_spanify(epub: &Path, progress: &dyn Fn(&str)) -> Result<()> {
+///
+/// With `wrapper_style_fixes` (the default), kepubverto also keeps the book's
+/// own CSS working inside Kobo's `div#book-columns > div#book-inner` wrapper:
+/// a twin through the wrapper for each selector naming a child of `body`, and
+/// a rule that stops the book's `div` rules from restyling the text. Off, the
+/// book's CSS is left as kepubify leaves it.
+pub fn kobo_spanify(epub: &Path, wrapper_style_fixes: bool, progress: &dyn Fn(&str)) -> Result<()> {
     let book = fs::read(epub)?;
-    let conversion = kepubverto::convert(&book).context("kepubverto could not convert the book")?;
+    let options = kepubverto::Options {
+        wrapper_style_fixes,
+        ..Default::default()
+    };
+    let conversion = kepubverto::convert_with(&book, &options)
+        .context("kepubverto could not convert the book")?;
     for (path, reason) in conversion.left_alone() {
         progress(&format!(
             "  [!] Warning: could not add koboSpans to {path}: {reason}"
@@ -37,5 +48,12 @@ pub fn kobo_spanify(epub: &Path, progress: &dyn Fn(&str)) -> Result<()> {
             .filter(|d| matches!(d.outcome, kepubverto::Outcome::Converted { .. }))
             .count()
     ));
+    let twins: usize = conversion.twins.iter().map(|(_, n)| n).sum();
+    if twins > 0 {
+        progress(&format!(
+            "  [+] Kept {twins} CSS selector(s) working inside Kobo's wrapper, in {} file(s).",
+            conversion.twins.len()
+        ));
+    }
     Ok(())
 }

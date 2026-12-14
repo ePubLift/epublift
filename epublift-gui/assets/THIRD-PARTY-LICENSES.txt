@@ -221,7 +221,7 @@ jiff-tzdb 1.0.0  —  Unlicense OR MIT
 jiff-tzdb-platform 1.0.0  —  Unlicense OR MIT
 jxl-encoder 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
 jxl-encoder-simd 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
-kepubverto 0.8.0  —  AGPL-3.0-only
+kepubverto 0.9.0  —  AGPL-3.0-only
 khronos-egl 6.0.0  —  MIT/Apache-2.0
 kurbo 0.13.1  —  Apache-2.0 OR MIT
 leb128 0.2.7  —  MIT OR Apache-2.0
@@ -6481,7 +6481,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: epubsana 0.52.0 (LICENSE), epubveri 0.58.0 (LICENSE), imagoverto 0.1.8 (LICENSE), jxl-encoder 0.3.4 (standard text of its declared license), jxl-encoder-simd 0.3.4 (standard text of its declared license), kepubverto 0.8.0 (LICENSE), styloria 0.25.0 (LICENSE), zenjpeg 0.8.4 (standard text of its declared license), zenwebp 0.4.6 (standard text of its declared license)
+Applies to: epubsana 0.52.0 (LICENSE), epubveri 0.58.0 (LICENSE), imagoverto 0.1.8 (LICENSE), jxl-encoder 0.3.4 (standard text of its declared license), jxl-encoder-simd 0.3.4 (standard text of its declared license), kepubverto 0.9.0 (LICENSE), styloria 0.25.0 (LICENSE), zenjpeg 0.8.4 (standard text of its declared license), zenwebp 0.4.6 (standard text of its declared license)
 ----------------------------------------------------------------------------
 
 GNU AFFERO GENERAL PUBLIC LICENSE

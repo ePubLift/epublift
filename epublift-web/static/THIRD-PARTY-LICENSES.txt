@@ -11,7 +11,7 @@ epubveri and epubsana (both AGPL-3.0-only, listed below); the crates
 those builds link are listed in their repositories,
 github.com/veripublica/epubveri and github.com/veripublica/epubsana.
 
-Components (332):
+Components (333):
 
 adler2 2.0.1  —  0BSD OR MIT OR Apache-2.0
 aead 0.6.1  —  MIT OR Apache-2.0
@@ -116,6 +116,7 @@ futures-core 0.3.34  —  MIT OR Apache-2.0
 futures-task 0.3.34  —  MIT OR Apache-2.0
 futures-util 0.3.34  —  MIT OR Apache-2.0
 garb 0.2.9  —  MIT OR Apache-2.0
+getrandom 0.3.4  —  MIT OR Apache-2.0
 getrandom 0.4.4  —  MIT OR Apache-2.0
 ghash 0.6.0  —  Apache-2.0 OR MIT
 group 0.14.0  —  MIT/Apache-2.0
@@ -149,7 +150,7 @@ jiff 1.1.0  —  Unlicense OR MIT
 jiff-core 1.1.0  —  Unlicense OR MIT
 jxl-encoder 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
 jxl-encoder-simd 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
-kepubverto 0.8.0  —  AGPL-3.0-only
+kepubverto 0.9.0  —  AGPL-3.0-only
 lazy_static 1.5.1  —  MIT OR Apache-2.0
 leb128 0.2.7  —  MIT OR Apache-2.0
 libc 0.2.191  —  MIT OR Apache-2.0
@@ -5659,7 +5660,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: epubsana 0.52.0 (LICENSE), epubveri 0.58.0 (LICENSE), imagoverto 0.1.8 (LICENSE), jxl-encoder 0.3.4 (standard text of its declared license), jxl-encoder-simd 0.3.4 (standard text of its declared license), kepubverto 0.8.0 (LICENSE), paginaverto 0.3.8 (LICENSE), paginaverto-ocr 0.3.8 (LICENSE), styloria 0.25.0 (LICENSE), zenjpeg 0.8.4 (standard text of its declared license), zenwebp 0.4.6 (standard text of its declared license)
+Applies to: epubsana 0.52.0 (LICENSE), epubveri 0.58.0 (LICENSE), imagoverto 0.1.8 (LICENSE), jxl-encoder 0.3.4 (standard text of its declared license), jxl-encoder-simd 0.3.4 (standard text of its declared license), kepubverto 0.9.0 (LICENSE), paginaverto 0.3.8 (LICENSE), paginaverto-ocr 0.3.8 (LICENSE), styloria 0.25.0 (LICENSE), zenjpeg 0.8.4 (standard text of its declared license), zenwebp 0.4.6 (standard text of its declared license)
 ----------------------------------------------------------------------------
 
 GNU AFFERO GENERAL PUBLIC LICENSE
@@ -8785,7 +8786,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: getrandom 0.4.4 (LICENSE-APACHE)
+Applies to: getrandom 0.3.4 (LICENSE-APACHE), getrandom 0.4.4 (LICENSE-APACHE)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -8989,6 +8990,37 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+----------------------------------------------------------------------------
+Applies to: getrandom 0.3.4 (LICENSE-MIT)
+----------------------------------------------------------------------------
+
+Copyright (c) 2018-2025 The rust-random Project Developers
+Copyright (c) 2014 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
 Applies to: getrandom 0.4.4 (LICENSE-MIT)

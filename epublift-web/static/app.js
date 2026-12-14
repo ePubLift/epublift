@@ -23,6 +23,7 @@ const ascii = document.getElementById('ascii');
 const subset = document.getElementById('subset');
 const kepub = document.getElementById('kepub');
 const kepubDesc = document.getElementById('kepubDesc');
+const wsf = document.getElementById('wsf');
 const modernize = document.getElementById('modernize');
 const go = document.getElementById('go');
 
@@ -143,6 +144,8 @@ function updateOptionVisibility(){
     if (show && mode === 'restore' && el.hasAttribute('data-mz')) show = modernize.checked;
     // Version-specific controls (Optimize only): a data-ver gate.
     if (show && mode === 'optimize' && el.dataset.ver) show = el.dataset.ver === ver;
+    // Kobo sub-options show only while Kobo output is on.
+    if (show && el.hasAttribute('data-kepub')) show = kepub.checked;
     el.classList.toggle('hide', !show);
   });
   // The 3.4 explainer shows only when Optimize + 3.4 is selected.
@@ -156,6 +159,7 @@ modeswitch.querySelectorAll('.mode').forEach(b => {
   b.addEventListener('click', () => applyMode(b.dataset.mode));
 });
 modernize.addEventListener('change', () => { if (mode === 'restore') updateOptionVisibility(); });
+kepub.addEventListener('change', updateOptionVisibility);
 
 // Target version pills (Optimize).
 if (verpills) verpills.querySelectorAll('.pill').forEach(p => {
@@ -219,6 +223,7 @@ go.addEventListener('click', async () => {
       fd.append('quality', q.value);
       fd.append('ascii', ascii.checked ? 'true' : 'false');
       fd.append('kepub', kepub.checked ? 'true' : 'false');
+      fd.append('wrapper_style_fixes', wsf.checked ? 'true' : 'false');
       fd.append('subset_fonts', subset.checked ? 'true' : 'false');
       fd.append('target', ver);
       // The image-format pill drives everything (keep | webp | jpeg | jxl | avif);
@@ -231,6 +236,7 @@ go.addEventListener('click', async () => {
       if (modernize.checked){
         fd.append('quality', q.value);
         fd.append('kepub', kepub.checked ? 'true' : 'false');
+        fd.append('wrapper_style_fixes', wsf.checked ? 'true' : 'false');
         fd.append('subset_fonts', subset.checked ? 'true' : 'false');
         fd.append('image_format', imgfmt);
       }
@@ -1218,6 +1224,7 @@ function rpText(){
   L.push('- Window: ' + innerWidth + '×' + innerHeight + ' at ' + Math.round((window.devicePixelRatio || 1) * 100) / 100 + '×');
   L.push('- Mode: ' + mode);
   const opts = ['target ' + ver, 'images ' + imgfmt, 'quality ' + q.value, 'kepub ' + (kepub.checked ? 'on' : 'off'),
+    'Kobo styles ' + (wsf.checked ? 'kept' : 'as kepubify'),
     'smaller fonts ' + (subset.checked ? 'on' : 'off'), 'ASCII names ' + (ascii.checked ? 'on' : 'off')];
   if (mode === 'restore') opts.push('modernize ' + (modernize.checked ? 'on' : 'off'));
   L.push('- Options: ' + opts.join(', '));

@@ -6,7 +6,7 @@ version 3 or later. It is built with the components below, each under its
 own license. This file lists them, then gives each license text once, with
 the components it applies to.
 
-Components (290):
+Components (294):
 
 adler2 2.0.1  —  0BSD OR MIT OR Apache-2.0
 aead 0.6.1  —  MIT OR Apache-2.0
@@ -102,6 +102,7 @@ flate2 1.1.11  —  MIT OR Apache-2.0
 foldhash 0.2.0  —  Zlib
 font-types 0.12.7  —  MIT OR Apache-2.0
 garb 0.2.9  —  MIT OR Apache-2.0
+getrandom 0.3.4  —  MIT OR Apache-2.0
 getrandom 0.4.4  —  MIT OR Apache-2.0
 ghash 0.6.0  —  Apache-2.0 OR MIT
 group 0.14.0  —  MIT/Apache-2.0
@@ -130,7 +131,7 @@ jiff-tzdb 1.0.0  —  Unlicense OR MIT
 jiff-tzdb-platform 1.0.0  —  Unlicense OR MIT
 jxl-encoder 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
 jxl-encoder-simd 0.3.4  —  AGPL-3.0-only OR LicenseRef-Imazen-Commercial
-kepubverto 0.8.0  —  AGPL-3.0-only
+kepubverto 0.9.0  —  AGPL-3.0-only
 leb128 0.2.7  —  MIT OR Apache-2.0
 libc 0.2.191  —  MIT OR Apache-2.0
 libm 0.2.16  —  MIT
@@ -273,7 +274,10 @@ whereat 0.1.5  —  MIT OR Apache-2.0
 wide 1.7.1  —  Zlib OR Apache-2.0 OR MIT
 winapi-util 0.1.11  —  Unlicense OR MIT
 windows-link 0.2.1  —  MIT OR Apache-2.0
+windows-sys 0.52.0  —  MIT OR Apache-2.0
 windows-sys 0.61.2  —  MIT OR Apache-2.0
+windows-targets 0.52.6  —  MIT OR Apache-2.0
+windows_x86_64_msvc 0.52.6  —  MIT OR Apache-2.0
 wnaf 0.14.1  —  Apache-2.0 OR MIT
 write-fonts 0.56.0  —  MIT OR Apache-2.0
 x25519-dalek 3.0.0  —  BSD-3-Clause
@@ -4646,7 +4650,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: epubsana 0.52.0 (LICENSE), epubveri 0.58.0 (LICENSE), imagoverto 0.1.8 (LICENSE), jxl-encoder 0.3.4 (standard text of its declared license), jxl-encoder-simd 0.3.4 (standard text of its declared license), kepubverto 0.8.0 (LICENSE), paginaverto 0.3.8 (LICENSE), paginaverto-ocr 0.3.8 (LICENSE), styloria 0.25.0 (LICENSE), zenjpeg 0.8.4 (standard text of its declared license), zenwebp 0.4.6 (standard text of its declared license)
+Applies to: epubsana 0.52.0 (LICENSE), epubveri 0.58.0 (LICENSE), imagoverto 0.1.8 (LICENSE), jxl-encoder 0.3.4 (standard text of its declared license), jxl-encoder-simd 0.3.4 (standard text of its declared license), kepubverto 0.9.0 (LICENSE), paginaverto 0.3.8 (LICENSE), paginaverto-ocr 0.3.8 (LICENSE), styloria 0.25.0 (LICENSE), zenjpeg 0.8.4 (standard text of its declared license), zenwebp 0.4.6 (standard text of its declared license)
 ----------------------------------------------------------------------------
 
 GNU AFFERO GENERAL PUBLIC LICENSE
@@ -7504,7 +7508,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: getrandom 0.4.4 (LICENSE-APACHE)
+Applies to: getrandom 0.3.4 (LICENSE-APACHE), getrandom 0.4.4 (LICENSE-APACHE)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -7708,6 +7712,37 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+----------------------------------------------------------------------------
+Applies to: getrandom 0.3.4 (LICENSE-MIT)
+----------------------------------------------------------------------------
+
+Copyright (c) 2018-2025 The rust-random Project Developers
+Copyright (c) 2014 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
 Applies to: getrandom 0.4.4 (LICENSE-MIT)
@@ -14070,7 +14105,7 @@ misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
 ----------------------------------------------------------------------------
-Applies to: windows-link 0.2.1 (license-apache-2.0), windows-sys 0.61.2 (license-apache-2.0)
+Applies to: windows-link 0.2.1 (license-apache-2.0), windows-sys 0.52.0 (license-apache-2.0), windows-sys 0.61.2 (license-apache-2.0), windows-targets 0.52.6 (license-apache-2.0), windows_x86_64_msvc 0.52.6 (license-apache-2.0)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -14276,7 +14311,7 @@ Apache License
    limitations under the License.
 
 ----------------------------------------------------------------------------
-Applies to: windows-link 0.2.1 (license-mit), windows-sys 0.61.2 (license-mit)
+Applies to: windows-link 0.2.1 (license-mit), windows-sys 0.52.0 (license-mit), windows-sys 0.61.2 (license-mit), windows-targets 0.52.6 (license-mit), windows_x86_64_msvc 0.52.6 (license-mit)
 ----------------------------------------------------------------------------
 
 MIT License

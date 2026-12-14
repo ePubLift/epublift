@@ -19,6 +19,11 @@ choose a mode from the switcher at the top of the panel:
   into JPEG (PNG when lossless or transparent) and leaves its JPEG and PNG
   images alone, for readers that show neither new format; the book can grow.
   With Kobo `.kepub` output it gives a copy a stock Kobo shows.
+  With Kobo `.kepub` output on, **Keep the book's styles on Kobo** (on by
+  default, as [`--wrapper-style-fixes`](usage.md)) adds CSS so the book's own
+  rules keep working inside Kobo's wrapper; off leaves the CSS as kepubify
+  does. The form field is `wrapper_style_fixes`; a request without it gets
+  the fixes.
 - **Archive** — pack a book into a compact, **lossless** [`.eparc`](archiving.md)
   archive (solid Zstandard on text + fonts, media stored verbatim). Optional
   ASCII output name. An `.eparc` is an archive, not a readable e-book — keep it

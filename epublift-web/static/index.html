@@ -607,6 +607,18 @@
           </label>
         </div>
 
+        <!-- shown only while Kobo output is on -->
+        <div class="toggle-row" data-modes="optimize restore" data-mz="1" data-kepub="1">
+          <div class="txt">
+            <span style="font-weight:600;font-size:15px;" data-i18n="wsf_title">Keep the book's styles on Kobo</span>
+            <small data-i18n="wsf_desc">Kobo wraps the text in two extra boxes, so some of the book's own styling (indents, bold, first-paragraph styles) can stop applying. On: CSS is added so the book looks as designed. Off: the CSS is left as kepubify leaves it.</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="wsf" checked />
+            <span class="slot"></span>
+          </label>
+        </div>
+
         <div class="toggle-row" data-modes="optimize restore" data-mz="1">
           <div class="txt">
             <span style="font-weight:600;font-size:15px;" data-i18n="subset_title">Smaller fonts</span>

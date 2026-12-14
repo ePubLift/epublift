@@ -47,6 +47,9 @@ pub struct Prefs {
     /// eReader › Kobo's images: 0 as they are, 1 WebP (needs the plugin),
     /// 2 back to JPEG.
     pub kobo_images: usize,
+    /// eReader › Kobo's book styles: 0 kept working inside Kobo's wrapper
+    /// (kepubverto's wrapper style fixes), 1 left as kepubify leaves them.
+    pub kobo_styles: usize,
     pub open_library: bool,
     pub google_books: bool,
     pub cores: usize,
@@ -83,6 +86,7 @@ impl Default for Prefs {
             fonts: 0,
             optimize_save: 0,
             kobo_images: 0,
+            kobo_styles: 0,
             open_library: true,
             google_books: true,
             cores: crate::engine::default_workers(),
@@ -137,6 +141,9 @@ impl Prefs {
         }
         if self.kobo_images > 2 {
             self.kobo_images = d.kobo_images;
+        }
+        if self.kobo_styles > 1 {
+            self.kobo_styles = d.kobo_styles;
         }
         if self.fonts > 1 {
             self.fonts = d.fonts;

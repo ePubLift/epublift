@@ -22,7 +22,19 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - A book's images are converted **on all cores but two** at once, one image
   per core, instead of one after another; the book comes out the same.
 
+### Changed (CLI)
+- **kepubverto 0.9.0**: a `--kepub` book keeps its own CSS working inside
+  Kobo's `div#book-columns > div#book-inner` wrapper. A selector naming a
+  child of `body` (`body.titleleaf > p`) gets a twin through the wrapper,
+  and the wrapper takes its text properties from `body`, so a book's `div`
+  rules no longer restyle the whole text. On kepubverto's 730-book shelf:
+  no epubveri finding added, spans unchanged.
+
 ### Added (CLI)
+- **`--wrapper-style-fixes <on|off>`** (default `on`), with `--kepub` on
+  the default command and on `restore`: `off` leaves the book's CSS as
+  kepubify does, byte for byte kepubverto 0.8.0's output. Refused without
+  `--kepub` (exit 2).
 - **`--image-format jpeg`** turns WebP, AVIF and JPEG XL images back into
   JPEG (PNG where they are lossless or transparent), for readers that show
   none of them; **`--image-format png`** makes them all PNG. JPEG and PNG
@@ -32,6 +44,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   image left, no error added.
 
 ### Added (web service)
+- **Keep the book's styles on Kobo**, shown with Kobo `.kepub` output in
+  Optimize and Restore, on by default: the book's own CSS keeps working
+  inside Kobo's wrapper (kepubverto 0.9.0); off leaves it as kepubify does.
+  In every language.
 - **Seven more languages**: Czech, Swedish, Romanian, Hungarian,
   Indonesian, Vietnamese and Ukrainian, for 20 in all. The date field
   takes year-first dates in Swedish and Hungarian.
@@ -59,6 +75,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   Optimize. It is slower than the others (about 15× WebP per image).
 
 ### Added (desktop app)
+- **Settings › eReader › Book styles** for a Kobo copy: *Kept working* (the
+  default) keeps the book's own CSS working inside Kobo's wrapper
+  (kepubverto 0.9.0); *As kepubify* leaves it as kepubify does. In every
+  language.
 - **Seven more languages**, as on the web: Czech, Swedish, Romanian,
   Hungarian, Indonesian, Vietnamese and Ukrainian, for 20 in all. The
   language menu lays them out in columns when the window is short.

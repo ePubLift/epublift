@@ -119,7 +119,7 @@ epubsana = "0.52.0"
 # its `convert()` on the packaged book, so the Kobo markup is exactly what
 # `kepubverto` writes. Pure Rust, on the same epubveri, zip 9 and
 # roxmltree 0.21.
-kepubverto = "0.8.0"
+kepubverto = "0.9.0"
 # styloria, the family's CSS parser: the upgrade asks its cascade whether the
 # book's CSS already sets a property before writing a presentational attribute
 # as CSS (src/presentational.rs). Its 0.x minors don't mix types, so this floor

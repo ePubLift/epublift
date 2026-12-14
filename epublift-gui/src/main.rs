@@ -5563,9 +5563,15 @@ impl App {
             .get(s.kobo_images)
             .copied()
             .unwrap_or("?");
+        let kobo_styles = if s.kobo_styles == 1 {
+            "as kepubify"
+        } else {
+            "kept"
+        };
         let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
         let settings = format!(
             "target {}, images {images}, quality {}, fonts {}, save {}, Kobo images {kobo}, \
+             Kobo styles {kobo_styles}, \
              cores {} of {cores}, profile {}, update channel {}",
             if s.target == 1 { "3.4" } else { "3.3" },
             s.quality,
@@ -6086,7 +6092,7 @@ impl App {
         // The images are encoded on as many cores as Settings gives the app.
         let mut opts = match self.lane {
             Lane::Optimize => self.opt_choice().options(),
-            Lane::EReader => optimize::kobo_options(self.s.kobo_images),
+            Lane::EReader => optimize::kobo_options(self.s.kobo_images, self.s.kobo_styles),
         };
         opts.image_workers = Some(self.s.cores.max(1));
         let (tx, rx) = std::sync::mpsc::channel();
@@ -8578,6 +8584,7 @@ impl App {
             "s-ascii",
             "s-target",
             "s-image-format",
+            "s-book-styles",
             "s-quality",
             "s-on-save",
             "s-open-library",
@@ -9349,7 +9356,8 @@ impl App {
             &mut self.s.optimize_save,
         );
 
-        // eReader: the target (Kobo for now) and its images.
+        // eReader: the target (Kobo for now), the book's styles and its images.
+        let kobo_styles = [cx.t("kobo-styles-kept"), cx.t("kobo-styles-kepubify")];
         let kobo_imgs = [cx.t("img-keep"), "WebP".to_string(), "JPEG".to_string()];
         let kobo_note = match self.s.kobo_images {
             1 => Some(note(cx.t("kobo-webp-note"), rx + colw - 16.0 - ix)),
@@ -9357,7 +9365,7 @@ impl App {
             _ => None,
         };
         let ere_extra = kobo_note.as_ref().map_or(0.0, |g| g.size().y + 8.0);
-        let ers = section(ui, rx, opt.bottom() + 16.0, 2, ere_extra, "mode-ereader");
+        let ers = section(ui, rx, opt.bottom() + 16.0, 3, ere_extra, "mode-ereader");
         caps(
             ui,
             cx,
@@ -9380,7 +9388,7 @@ impl App {
             ui,
             cx,
             pos2(rx + 16.0, row_y(ers, 1) + 15.0),
-            &cx.t("s-image-format"),
+            &cx.t("s-book-styles"),
             Align2::LEFT_CENTER,
         );
         seg(
@@ -9389,12 +9397,29 @@ impl App {
             ix,
             row_y(ers, 1),
             rseg,
+            "kobo-styles",
+            &kobo_styles,
+            &mut self.s.kobo_styles,
+        );
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, row_y(ers, 2) + 15.0),
+            &cx.t("s-image-format"),
+            Align2::LEFT_CENTER,
+        );
+        seg(
+            ui,
+            cx,
+            ix,
+            row_y(ers, 2),
+            rseg,
             "kobo-img",
             &kobo_imgs,
             &mut self.s.kobo_images,
         );
         if let Some(g) = kobo_note {
-            painter.galley(pos2(ix, row_y(ers, 1) + row + 8.0), g, c(p.muted));
+            painter.galley(pos2(ix, row_y(ers, 2) + row + 8.0), g, c(p.muted));
         }
 
         if self.lang_open {
