@@ -25,7 +25,8 @@ choose a mode from the switcher at the top of the panel:
   The ISBN is written as a `dc:identifier` so Calibre /
   Apple Books recognize it. The **Cover** section keeps the book's cover, takes
   the one the ISBN lookup found on Open Library, or uploads your own JPEG/PNG
-  ([Cover](metadata.md#cover)). The lookup runs server-side over a pure-Rust TLS
+  ([Cover](metadata.md#cover)). The description is edited as plain text
+  and written back the book's way ([rules](metadata.md)). The lookup runs server-side over a pure-Rust TLS
   client (no C). Google Books needs an API key for reliable use — see
   [Configuration](#configuration-env).
 - **Validate** — check a book with [epubveri](validate.md), epubcheck's message

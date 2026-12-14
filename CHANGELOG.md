@@ -18,6 +18,13 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   The web service's and the desktop app's Optimize had the same fault and
   take the fix with the engine.
 
+### Changed (web service)
+- **Metadata** shows the description as plain text, not as the HTML many
+  books (most from Calibre) hold it in, with a note in all 13 languages when
+  it also has italic, bold or links, which an edit drops. An unedited
+  description is left as it was; an edited one is written as HTML paragraphs
+  when the book's was HTML, as plain text otherwise, as the desktop app does.
+
 ## [gui-v0.6.1] - 2026-12-11
 
 Tick boxes select books in the Library. On Windows and Linux, this is the
