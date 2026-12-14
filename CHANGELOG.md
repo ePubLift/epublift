@@ -20,6 +20,16 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   is. Obfuscated fonts are cut and obfuscated again. Off by default, as
   some licences forbid changing a font.
 
+### Added (web service)
+- Optimize and Restore › Modernize: **Smaller fonts** cuts each embedded
+  font to the characters the book uses, as `--subset-fonts`. Off by
+  default; in all 13 languages.
+
+### Added (desktop)
+- Settings › Optimize › **Fonts**: *Cut to the book* cuts each embedded
+  font to the characters the book uses, as `--subset-fonts`. Off by
+  default; in all 13 languages.
+
 ### Fixed (CLI)
 - A book with a JPEG and a PNG of the same name (`a.jpeg`, `a.png`) lost one
   of them to `--webp` or `--target 3.4`: both became `a.webp`, the second

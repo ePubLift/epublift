@@ -607,6 +607,7 @@ async fn convert(
         .unwrap_or(80);
     let ascii = field_on(&fields, "ascii");
     let kepub = field_on(&fields, "kepub");
+    let subset_fonts = field_on(&fields, "subset_fonts");
 
     // Experimental EPUB 3.4: JPEG XL images. Defaults to 3.3 / WebP.
     let target_34 = fields.get("target").map(|s| s.trim()) == Some("3.4");
@@ -660,8 +661,7 @@ async fn convert(
                 image_policy,
                 kepub,
                 kepub_webp,
-                // Not offered on the web yet.
-                subset_fonts: false,
+                subset_fonts,
                 // The hosted service only ever emits conformant EPUBs; the
                 // experimental Zstd packaging is CLI/research-only.
                 packaging: epublift::Packaging::Deflate,
@@ -1255,6 +1255,7 @@ async fn restore(
     let stem = file_stem_or(&file_name, "book");
     let modernize = field_on(&fields, "modernize");
     let kepub = field_on(&fields, "kepub");
+    let subset_fonts = field_on(&fields, "subset_fonts");
     // Restore re-targets to 3.3, so the image-format pill is keep | webp.
     let image_format = fields
         .get("image_format")
@@ -1310,7 +1311,7 @@ async fn restore(
                 image_policy: None,
                 kepub,
                 kepub_webp,
-                subset_fonts: false,
+                subset_fonts,
                 packaging: epublift::Packaging::Deflate,
                 output: None,
             };

@@ -5722,6 +5722,7 @@ impl App {
             v34: self.s.target == 1,
             images: self.s.images,
             quality: self.s.quality,
+            subset_fonts: self.s.fonts == 1,
         }
     }
 
@@ -8865,8 +8866,15 @@ impl App {
         let qualities = [70u8, 80, 90, 100];
         let q_opts = qualities.map(|q| q.to_string());
         let note_34 = v34.then(|| note(cx.t("opt-34-note"), rx + colw - 16.0 - ix));
-        let opt_rows = if converting { 4 } else { 3 };
-        let opt_extra = mdy + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0);
+        let font_opts = [cx.t("img-keep"), cx.t("fonts-cut")];
+        let fdy = (seg_lines(ui, cx, ix, rseg, &font_opts) - 1) as f32 * SEG_LINE;
+        let note_fonts =
+            (self.s.fonts == 1).then(|| note(cx.t("fonts-cut-note"), rx + colw - 16.0 - ix));
+        let opt_rows = if converting { 5 } else { 4 };
+        let opt_extra = mdy
+            + fdy
+            + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0)
+            + note_fonts.as_ref().map_or(0.0, |g| g.size().y + 8.0);
         let opt = section(
             ui,
             rx,
@@ -8933,6 +8941,20 @@ impl App {
             self.s.quality = qualities[qi];
             oy += row + 12.0;
         }
+        caps(
+            ui,
+            cx,
+            pos2(rx + 16.0, oy + 15.0),
+            &cx.t("s-fonts"),
+            Align2::LEFT_CENTER,
+        );
+        seg(ui, cx, ix, oy, rseg, "fonts", &font_opts, &mut self.s.fonts);
+        if let Some(g) = note_fonts {
+            let h = g.size().y;
+            painter.galley(pos2(ix, oy + row + fdy + 6.0), g, c(p.muted));
+            oy += h + 8.0;
+        }
+        oy += row + 12.0 + fdy;
         caps(
             ui,
             cx,

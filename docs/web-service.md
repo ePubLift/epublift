@@ -5,7 +5,9 @@ choose a mode from the switcher at the top of the panel:
 
 - **Optimize** — modernize to EPUB 3.3, keeping images as they are (pick
   *WebP* to re-encode them smaller), with an in-page audit report. Options:
-  image format, image quality, ASCII filenames, and Kobo `.kepub` output. A **Target
+  image format, image quality, ASCII filenames, Kobo `.kepub` output, and
+  **Smaller fonts** (as [`--subset-fonts`](usage.md#fonts-cut-with---subset-fonts),
+  off by default). A **Target
   version** selector also offers **EPUB 3.4** (experimental) — the draft spec's
   new **JPEG XL** image format; pick JPEG XL, WebP, or keep original. (The
   draft also adds AVIF; its output is paused until its encoder is fixed.)
@@ -16,7 +18,7 @@ choose a mode from the switcher at the top of the panel:
 - **Restore** — turn an `.eparc` back into a working `.epub`. **Content-exact by
   default** (the original book, byte-for-byte per entry); flip on **Modernize**
   to re-run the optimizer on the way out (EPUB 3.3, images kept or WebP,
-  `.kepub`).
+  `.kepub`, smaller fonts).
 - **Metadata** — fix a book's [metadata](metadata.md): drop an `.epub` to load an
   editable form, optionally **Fetch** by ISBN from **Open Library** or **Google
   Books** to fill the gaps (**language-aware** — only the book's own language),

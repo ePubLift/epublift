@@ -20,6 +20,7 @@ const chipname = document.getElementById('chipname');
 const result = document.getElementById('result');
 const outname = document.getElementById('outname');
 const ascii = document.getElementById('ascii');
+const subset = document.getElementById('subset');
 const kepub = document.getElementById('kepub');
 const kepubDesc = document.getElementById('kepubDesc');
 const modernize = document.getElementById('modernize');
@@ -218,6 +219,7 @@ go.addEventListener('click', async () => {
       fd.append('quality', q.value);
       fd.append('ascii', ascii.checked ? 'true' : 'false');
       fd.append('kepub', kepub.checked ? 'true' : 'false');
+      fd.append('subset_fonts', subset.checked ? 'true' : 'false');
       fd.append('target', ver);
       // The image-format pill drives everything (keep | webp | jxl);
       // the backend maps it for both versions.
@@ -229,6 +231,7 @@ go.addEventListener('click', async () => {
       if (modernize.checked){
         fd.append('quality', q.value);
         fd.append('kepub', kepub.checked ? 'true' : 'false');
+        fd.append('subset_fonts', subset.checked ? 'true' : 'false');
         fd.append('image_format', imgfmt);
       }
     } else if (mode === 'import'){

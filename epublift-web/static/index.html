@@ -593,6 +593,17 @@
           </label>
         </div>
 
+        <div class="toggle-row" data-modes="optimize restore" data-mz="1">
+          <div class="txt">
+            <span style="font-weight:600;font-size:15px;" data-i18n="subset_title">Smaller fonts</span>
+            <small data-i18n="subset_desc">Cut each embedded font to the characters the book uses. A font is kept as it is if it would draw the book differently or its licence forbids it. Off by default: some font licences forbid changing the font.</small>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="subset" />
+            <span class="slot"></span>
+          </label>
+        </div>
+
         <!-- metadata editor -->
         <style>
           .metaform { display:flex; flex-direction:column; gap:12px; }

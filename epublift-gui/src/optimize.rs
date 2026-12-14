@@ -23,6 +23,8 @@ pub struct Choice {
     pub images: usize,
     /// Image quality, 1–100, when images are converted.
     pub quality: u8,
+    /// Cut each embedded font to the characters the book uses.
+    pub subset_fonts: bool,
 }
 
 impl Choice {
@@ -50,6 +52,7 @@ impl Choice {
                 epublift::ImageStrategy::WebP
             },
             image_policy,
+            subset_fonts: self.subset_fonts,
             ..Default::default()
         }
     }
@@ -390,6 +393,7 @@ mod tests {
             v34: false,
             images: 0,
             quality: 80,
+            subset_fonts: false,
         };
         let (pv, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
         // Nothing is written beside the book until saved.
@@ -511,6 +515,7 @@ mod tests {
             v34: false,
             images: 0,
             quality: 80,
+            subset_fonts: false,
         }
         .options();
         // Held to "valid", it is refused: its error stays.
@@ -531,9 +536,11 @@ mod tests {
             v34: false,
             images: 2,
             quality: 0,
+            subset_fonts: true,
         }
         .options();
         assert_eq!(o.quality, 1);
+        assert!(o.subset_fonts);
         assert!(matches!(
             o.image_policy,
             Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP))
@@ -542,6 +549,7 @@ mod tests {
             v34: true,
             images: 2,
             quality: 80,
+            subset_fonts: false,
         }
         .options();
         assert!(matches!(
@@ -552,6 +560,7 @@ mod tests {
             v34: true,
             images: 0,
             quality: 80,
+            subset_fonts: false,
         }
         .options();
         assert!(o.image_policy.is_none());
