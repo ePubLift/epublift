@@ -7816,6 +7816,52 @@ impl App {
         };
         // Right-hand keys.
         if !busy {
+            // Nothing to fix: on to what is left, if anything, or back to the
+            // Library.
+            if done.is_none()
+                && let Some(pl) = plan.as_ref().filter(|pl| pl.fixes.is_empty())
+            {
+                let row = self
+                    .v
+                    .paths
+                    .iter()
+                    .position(|w| *w == path)
+                    .filter(|_| self.v.library);
+                let left = pl.before.fatals + pl.before.errors + pl.before.warnings;
+                let mut keys = vec![];
+                if row.is_some() {
+                    keys.push(("rep-library", cx.t("open-in-library")));
+                }
+                if left > 0 {
+                    // The Library's number where it has one: it counts notes too.
+                    let n = row
+                        .and_then(|i| {
+                            let sh = self.v.shared.lock().unwrap();
+                            sh.results.get(i)?.as_ref().map(engine::total_findings)
+                        })
+                        .unwrap_or(left);
+                    keys.push((
+                        "rep-findings",
+                        cx.ta("all-findings", &[("n", Arg::N(n as i64))]),
+                    ));
+                }
+                for (id, l) in keys {
+                    let kw = key_w(ui, cx, &l, 14.0, false);
+                    let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
+                    right = r.left() - 12.0;
+                    if !key(ui, cx, r, id, &l, KeyKind::Plain, false, Lead::None, false).clicked() {
+                        continue;
+                    }
+                    if id == "rep-findings" {
+                        self.one_pick = Some(path.clone());
+                        self.one_input = Some(path.clone());
+                        self.mode = Mode::Validate;
+                    } else {
+                        self.v.selected = row;
+                        self.mode = Mode::Library;
+                    }
+                }
+            }
             if done.is_none() && plan.as_ref().is_some_and(|pl| !pl.fixes.is_empty()) {
                 let n = self.rep.chosen.iter().filter(|c| **c).count();
                 let l = cx.ta("rep-apply", &[("n", Arg::N(n as i64))]);

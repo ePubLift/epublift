@@ -24,6 +24,9 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   every book. The eReader key on the left opens the book Optimize just saved,
   also when it was saved outside the library folder, until another book is
   selected in the Library.
+- Repair: where there is nothing to fix, the page now has a way on: **All
+  findings** opens the book's report in Validate when problems are left, and
+  **Open in Library** goes back to the book's row.
 
 ### Fixed (desktop)
 - Library: in a narrow window the keys of the top row covered the folder's
