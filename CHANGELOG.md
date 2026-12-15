@@ -35,6 +35,8 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   offered for 172; for 120 of them there was nothing it could fix.
 - Search boxes (Library, book language): an **×** at the right clears the text
   and keeps the cursor there. In the Library, Esc in the box does the same.
+- Metadata: the book language list no longer cuts off its last row when only
+  a few languages match.
 - Repair: where there is nothing to fix, the page now has a way on: **All
   findings** opens the book's report in Validate when problems are left, and
   **Open in Library** goes back to the book's row.

@@ -8648,6 +8648,8 @@ impl App {
                         .max_height(list_h)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
+                            // The list's height counts rows without gaps.
+                            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                             for (k, (tag, label, shown)) in items.iter().enumerate() {
                                 let (rr, resp) = ui.allocate_exact_size(
                                     vec2(lr.width() - 10.0, row_h),
