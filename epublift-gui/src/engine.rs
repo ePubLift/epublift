@@ -76,6 +76,27 @@ pub struct BookResult {
     #[serde(default)]
     pub kinds: Vec<(String, Option<String>, usize)>,
     pub millis: f64,
+    /// What Repair could do for a book with findings: the epubsana version
+    /// asked and how many fixes it has (`None`: not asked yet). The Library
+    /// asks in the background once its books are checked.
+    #[serde(default)]
+    pub fixes: Option<(String, usize)>,
+}
+
+impl BookResult {
+    /// The fixes Repair has, when this epubsana was asked.
+    pub fn fixes_known(&self) -> Option<usize> {
+        self.fixes
+            .as_ref()
+            .filter(|(v, _)| v == epubsana::VERSION)
+            .map(|(_, n)| *n)
+    }
+
+    /// It has problems and Repair has no fix for any: only a person can
+    /// mend it.
+    pub fn by_hand(&self) -> bool {
+        self.errors + self.warnings > 0 && self.fixes_known() == Some(0)
+    }
 }
 
 /// Every `.epub` under `dir`, recursively, sorted by path.
@@ -273,6 +294,7 @@ pub fn validate_one(index: usize, path: &Path, profile: Option<&str>) -> BookRes
         status,
         findings,
         millis: t0.elapsed().as_secs_f64() * 1000.0,
+        fixes: None,
     }
 }
 

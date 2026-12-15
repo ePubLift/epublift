@@ -24,6 +24,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   every book. The eReader key on the left opens the book Optimize just saved,
   also when it was saved outside the library folder, until another book is
   selected in the Library.
+- Library: the counters are now Books, Ready, **Problems**, Metadata and
+  **Repair**. The first four are final once the check ends. Repair has two
+  lines, **Auto** and **Manual**, which count up while the app asks in the
+  background which books Repair has a fix for (kept, and asked again only
+  when the book or epubsana changes). Each counter and line shows its books.
+- Library: a book whose problems have no automatic fix says **Manual fix**
+  instead of offering Repair, and Repair all leaves it out; until that is
+  known its next step is "…". On a shelf of 571 books Repair had been
+  offered for 172; for 120 of them there was nothing it could fix.
 - Repair: where there is nothing to fix, the page now has a way on: **All
   findings** opens the book's report in Validate when problems are left, and
   **Open in Library** goes back to the book's row.

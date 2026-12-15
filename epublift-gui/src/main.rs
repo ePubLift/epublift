@@ -246,6 +246,8 @@ struct Shared {
     /// The job whose results these are: a job stopped for another may still
     /// finish the book it had, and that result is not this table's.
     job: u64,
+    /// Books the background is still asking Repair about.
+    asking: usize,
 }
 
 /// Each check of the library gets the next number (see `Shared::job`).
@@ -271,6 +273,14 @@ impl Shared {
             }
         }
         r.done = done;
+        // The same bytes: what Repair can do for them still holds.
+        if r.fixes.is_none()
+            && !r.hash.is_empty()
+            && let Some(Some(o)) = self.results.get(i)
+            && o.hash == r.hash
+        {
+            r.fixes.clone_from(&o.fixes);
+        }
         if let Some(slot) = self.results.get_mut(i) {
             *slot = Some(r);
         }
@@ -1248,6 +1258,7 @@ impl App {
         {
             let mut s = self.v.shared.lock().unwrap();
             s.job = job;
+            s.asking = 0;
             s.done = 0;
             s.tasks = total;
             s.full = full;
@@ -1299,6 +1310,70 @@ impl App {
                 ctx.request_repaint();
             },
         ));
+    }
+
+    /// Once the books are checked, ask Repair in the background what it can
+    /// do for those with problems, on half the cores: a book it has no fix
+    /// for is not offered Repair. Asked once per book and epubsana version.
+    fn ask_repair(&mut self, ctx: &egui::Context) {
+        if !self.v.library || self.lib_busy() {
+            return;
+        }
+        let mut s = self.v.shared.lock().unwrap();
+        // (A check stopped half-way has no end: what it found is asked about.)
+        if s.asking > 0
+            || (s.finished_at.is_none() && self.v.job.is_some())
+            || !s.rechecking.is_empty()
+        {
+            return;
+        }
+        let todo: Vec<(usize, PathBuf, String)> = s
+            .results
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| Some((i, r.as_ref()?)))
+            .filter(|(_, r)| next_step(r) == Some(Mode::Repair) && r.fixes_known().is_none())
+            .map(|(i, r)| (i, r.path.clone(), r.hash.clone()))
+            .collect();
+        if todo.is_empty() {
+            return;
+        }
+        s.asking = todo.len();
+        let job = s.job;
+        drop(s);
+        let workers = (self.s.cores / 2).clamp(1, todo.len());
+        let todo = Arc::new(Mutex::new(todo.into_iter()));
+        for _ in 0..workers {
+            let (todo, shared, ctx) = (todo.clone(), self.v.shared.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                loop {
+                    // Another check of the library: its own asking follows.
+                    if shared.lock().unwrap().job != job {
+                        return;
+                    }
+                    let Some((i, path, hash)) = todo.lock().unwrap().next() else {
+                        return;
+                    };
+                    // A book Repair cannot even open has no fix either.
+                    let n = repair::plan(&path).map_or(0, |p| p.fixes.len());
+                    let mut s = shared.lock().unwrap();
+                    if s.job != job {
+                        return;
+                    }
+                    if let Some(Some(r)) = s.results.get_mut(i)
+                        && r.path == path
+                        && r.hash == hash
+                    {
+                        r.fixes = Some((epubsana::VERSION.to_string(), n));
+                    }
+                    s.asking -= 1;
+                    // Saved once, when all have answered.
+                    s.dirty |= s.asking == 0;
+                    drop(s);
+                    ctx.request_repaint();
+                }
+            });
+        }
     }
 
     /// Keep the library's results on disk (in the background), once a job
@@ -1972,6 +2047,7 @@ impl eframe::App for App {
             self.open_library(dir, &ctx, Some(memory));
         }
         self.was_focused = focused;
+        self.ask_repair(&ctx);
         self.save_library();
         // SPIKE_EXIT=1 without SPIKE_BENCH: report the library run and quit.
         if self.exit_after && self.bench.is_none() && self.v.library && self.shot.is_none() {
@@ -2440,10 +2516,13 @@ impl App {
         // Snapshot of the shared results.
         let shared = self.v.shared.lock().unwrap();
         let (mut ready, mut to_meta, mut to_repair) = (0, 0, 0);
+        let (mut by_hand, mut asked) = (0, 0);
         for r in shared.results.iter().flatten() {
             match next_step(r) {
+                None if r.by_hand() => by_hand += 1,
                 None => ready += 1,
                 Some(Mode::Metadata) => to_meta += 1,
+                Some(_) if r.fixes_known().is_none() => asked += 1,
                 Some(_) => to_repair += 1,
             }
         }
@@ -2461,15 +2540,22 @@ impl App {
 
         // Counters.
         let ty = y + 36.0 + 16.0;
-        let tw = (main.width() - 36.0) / 4.0;
-        // Counted by next step: what the reader does about each book.
+        let tw = (main.width() - 48.0) / 5.0;
+        // The check's own numbers never go back: ready and with problems make
+        // all books. Metadata and Repair split those with problems; Repair's
+        // two lines count up as the background learns what it can fix.
         let tiles = [
-            ("tile-books", None, total),
-            ("tile-ready", Some(p.ok), ready),
-            ("tile-needs-metadata", Some(p.warn), to_meta),
-            ("tile-needs-repair", Some(p.err), to_repair),
+            ("tile-books", None, total, 0),
+            ("tile-ready", Some(p.ok), ready, 1),
+            (
+                "tile-problems",
+                Some(p.err),
+                to_meta + asked + to_repair + by_hand,
+                PROBLEMS,
+            ),
+            ("mode-metadata", Some(p.warn), to_meta, 2),
         ];
-        for (i, (label, col, n)) in tiles.iter().enumerate() {
+        for (i, (label, col, n, show)) in tiles.iter().enumerate() {
             let r = Rect::from_min_size(
                 pos2(main.left() + i as f32 * (tw + 12.0), ty),
                 vec2(tw, 90.0),
@@ -2480,9 +2566,9 @@ impl App {
                 .interact(r, ui.scope_id().with(("tile", i)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if tresp.clicked() {
-                self.v.show = i;
+                self.v.show = *show;
             }
-            if self.v.show == i && i != 0 {
+            if self.v.show == *show && i != 0 {
                 painter.rect_stroke(r, 8, Stroke::new(1.5, c(p.accent)), StrokeKind::Inside);
             }
             let mut lx = r.left() + 14.0;
@@ -2507,6 +2593,64 @@ impl App {
                 &n.to_string(),
                 28.0,
             );
+        }
+        {
+            let r = Rect::from_min_size(pos2(main.left() + 4.0 * (tw + 12.0), ty), vec2(tw, 90.0));
+            panel(&painter, p, r);
+            // Lit while the background is asking.
+            let at = pos2(r.left() + 18.0, r.top() + 20.0);
+            let asking = asked > 0 || busy;
+            if asking {
+                lamp(&painter, at, 8.0, c(p.accent));
+                ui.interact(
+                    Rect::from_min_max(r.min, pos2(r.right(), r.top() + 32.0)),
+                    ui.scope_id().with("asking"),
+                    Sense::hover(),
+                )
+                .on_hover_text(cx.t("status-checking"));
+            } else {
+                ring(&painter, at, 8.0, c(p.muted), 1.5);
+            }
+            caps(
+                ui,
+                cx,
+                pos2(r.left() + 28.0, r.top() + 20.0),
+                &cx.t("tile-repair"),
+                Align2::LEFT_CENTER,
+            );
+            for (k, (label, n, show, tip)) in [
+                ("repair-auto", to_repair, 3, "repair-auto-tip"),
+                ("repair-manual", by_hand, BY_HAND, "by-hand-tip"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let lr = Rect::from_min_size(
+                    pos2(r.left() + 14.0, r.top() + 32.0 + k as f32 * 25.0),
+                    vec2(tw - 28.0, 22.0),
+                );
+                lcd(&painter, cx, lr, &n.to_string(), 14.0);
+                let digits = draw::text_width(ui, &n.to_string(), cx.f(14.0, Weight::Medium));
+                draw::text_clip(
+                    &painter,
+                    pos2(lr.left() + 8.0, lr.center().y),
+                    &cx.t(label),
+                    cx.f(11.0, Weight::Medium),
+                    c(p.lcd_ink),
+                    lr.width() - 24.0 - digits,
+                );
+                if ui
+                    .interact(lr, ui.scope_id().with(label), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(cx.t(tip))
+                    .clicked()
+                {
+                    self.v.show = show;
+                }
+                if self.v.show == show {
+                    painter.rect_stroke(lr, 4, Stroke::new(1.5, c(p.accent)), StrokeKind::Outside);
+                }
+            }
         }
 
         // Progress.
@@ -2578,14 +2722,20 @@ impl App {
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default()
         };
+        let hand = |i: usize| rows[i].as_ref().is_some_and(BookResult::by_hand);
         let mut order: Vec<usize> = (0..rows.len())
             .filter(|&i| {
                 let next = rows[i].as_ref().map(next_step);
                 let keep = match self.v.show {
-                    1 => next == Some(None),
+                    1 => next == Some(None) && !hand(i),
+                    PROBLEMS => next.is_some_and(|n| n.is_some()) || hand(i),
                     2 => next == Some(Some(Mode::Metadata)),
-                    3 => matches!(next, Some(Some(m)) if m != Mode::Metadata),
+                    3 => {
+                        matches!(next, Some(Some(m)) if m != Mode::Metadata)
+                            && rows[i].as_ref().is_some_and(|r| r.fixes_known().is_some())
+                    }
                     4 => fresh.contains(&i),
+                    BY_HAND => next == Some(None) && hand(i),
                     _ => true,
                 };
                 keep && (q.is_empty()
@@ -2640,8 +2790,14 @@ impl App {
         } else {
             ptext
         };
-        // As wide as the Books tile above it.
-        let sr = Rect::from_min_size(pos2(main.left(), py), vec2(tw, 30.0));
+        // As wide as the Books tile above it; wider where Organize's or
+        // Rename's choices take the search's place.
+        let sw = if self.bulk.is_some() || matches!(self.org, Some(Org::Preview { .. })) {
+            (main.width() - 36.0) / 4.0
+        } else {
+            tw
+        };
+        let sr = Rect::from_min_size(pos2(main.left(), py), vec2(sw, 30.0));
         // Organize's preview: how author folders are named, in the
         // search's place.
         let previewing = matches!(self.org, Some(Org::Preview { .. }));
@@ -2970,7 +3126,9 @@ impl App {
             cx.t("tile-ready"),
             cx.t("mode-metadata"),
             cx.t("mode-repair"),
+            cx.t("next-by-hand"),
         ];
+        let hand_tip = cx.t("by-hand-tip");
         let done_word = |k: &str| match k {
             "repaired" => cx.t("done-repaired"),
             "optimized" => cx.t("done-optimized"),
@@ -2982,7 +3140,16 @@ impl App {
         let fit = |k: usize, min: f32| min.max(caps_w(ui, cx, &heads[k]) + 12.0);
         let next_w = next_words
             .iter()
-            .map(|w| draw::text_width(ui, w, cx.f(12.0, Weight::Semibold)) + 20.0 + NEXT_GAP)
+            .enumerate()
+            // The last is never a key: no room for a key's sides.
+            .map(|(k, w)| {
+                let (weight, sides) = if k == 3 {
+                    (Weight::Regular, 0.0)
+                } else {
+                    (Weight::Semibold, 20.0)
+                };
+                draw::text_width(ui, w, cx.f(12.0, weight)) + sides + NEXT_GAP
+            })
             .fold(fit(5, 72.0) + 10.0, f32::max);
         let done_w = fit(6, 96.0).max(
             draw::text_width(
@@ -3230,7 +3397,25 @@ impl App {
                                     // The next step is a key (drawn below);
                                     // plain words while it cannot be pressed.
                                     match next_step(r) {
+                                        None if r.by_hand() => {
+                                            cell(5, &next_words[3], c(p.muted), f.clone());
+                                            let (x0, x1, _) = cols[5];
+                                            lamp_tips.push((
+                                                Rect::from_x_y_ranges(
+                                                    x0..=x1 - NEXT_GAP,
+                                                    rr.y_range(),
+                                                ),
+                                                hand_tip.clone(),
+                                            ));
+                                        }
                                         None => cell(5, &next_words[0], c(p.muted), f.clone()),
+                                        // Repair is still being asked: no key
+                                        // that might have to go again.
+                                        Some(Mode::Repair)
+                                            if self.v.library && r.fixes_known().is_none() =>
+                                        {
+                                            cell(5, "…", c(p.muted), f.clone())
+                                        }
                                         Some(m) if again || lib_busy => cell(
                                             5,
                                             &next_words[if m == Mode::Metadata { 1 } else { 2 }],
@@ -3998,7 +4183,7 @@ impl App {
         let Some(rx) = &self.one.job else {
             return;
         };
-        let Ok(r) = rx.try_recv() else {
+        let Ok(mut r) = rx.try_recv() else {
             return;
         };
         self.one.job = None;
@@ -4010,6 +4195,7 @@ impl App {
             let mut sh = self.v.shared.lock().unwrap();
             sh.settle(i, row);
             sh.dirty = true;
+            r.fixes = sh.results[i].as_ref().and_then(|x| x.fixes.clone());
         }
         self.one.result = Some(r);
     }
@@ -9974,7 +10160,7 @@ fn reveal(path: &std::path::Path) {
 
 /// The step after Validate for a book: Metadata when it has errors and gaps
 /// in its core metadata, Repair when it has errors or warnings, none when
-/// it is valid.
+/// it is valid or Repair has no fix for it ([`BookResult::by_hand`]).
 /// The step Validate offers for a book: [`next_step`], else Optimize for a
 /// valid book.
 fn next_key(b: &BookResult) -> Option<Mode> {
@@ -9984,7 +10170,7 @@ fn next_key(b: &BookResult) -> Option<Mode> {
 fn next_step(b: &BookResult) -> Option<Mode> {
     if b.errors > 0 && !b.missing.is_empty() {
         Some(Mode::Metadata)
-    } else if b.errors + b.warnings > 0 {
+    } else if b.errors + b.warnings > 0 && !b.by_hand() {
         Some(Mode::Repair)
     } else {
         None
@@ -10045,12 +10231,14 @@ fn compare(
             (la.is_empty(), la).cmp(&(lb.is_empty(), lb))
         }
         4 => a.epub_version.cmp(&b.epub_version),
-        // Most work first: Metadata, then Repair, then ready books.
+        // Most work first: Metadata, then Repair, then the books only a
+        // person can mend, then ready books.
         5 => {
             let w = |r: &BookResult| match next_step(r) {
                 Some(Mode::Metadata) => 0,
                 Some(_) => 1,
-                None => 2,
+                None if r.by_hand() => 2,
+                None => 3,
             };
             w(a).cmp(&w(b)).then(b.errors.cmp(&a.errors))
         }
@@ -10460,6 +10648,11 @@ fn col_layout(tr: Rect, w: [f32; 6]) -> [(f32, f32, bool); 8] {
 /// The least width of the Library's folder, before its tools fold into a menu.
 const FOLDER_MIN: f32 = 200.0;
 
+/// `show`'s value for the books only a person can mend.
+const BY_HAND: usize = 5;
+/// `show`'s value for every book with problems.
+const PROBLEMS: usize = 6;
+
 /// The space right of a next-step key, before the Done column.
 const NEXT_GAP: f32 = 14.0;
 
@@ -10616,6 +10809,7 @@ mod tests {
             status,
             findings: vec![],
             millis: 0.0,
+            fixes: None,
         })
     }
 
@@ -10668,6 +10862,14 @@ mod tests {
         assert!(next_step(&e) == Some(Mode::Metadata));
         e.missing.clear();
         assert!(next_step(&e) == Some(Mode::Repair));
+        // Repair has no fix: no step, yet not ready; before the ready books.
+        e.fixes = Some((epubsana::VERSION.into(), 0));
+        assert!(e.by_hand() && next_step(&e).is_none() && next_key(&e).is_none());
+        assert_eq!(compare(5, &Some(e.clone()), &b, "", ""), Less);
+        assert_eq!(compare(5, &a, &Some(e.clone()), "", ""), Less);
+        // Asked of another epubsana: it is asked again.
+        e.fixes = Some(("0.1.0".into(), 0));
+        assert!(next_step(&e) == Some(Mode::Repair) && e.fixes_known().is_none());
         let v = book(Status::Valid, "y", 0, 1).unwrap();
         assert!(next_step(&v).is_none());
         // Marked letters sit with their base letter, not after z.

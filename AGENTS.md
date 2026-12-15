@@ -176,8 +176,11 @@ the system.
 - The palette test holds every text colour to WCAG AA on both themes.
 - The Library's table shows status (a lamp), title, author, language, EPUB
   version, next step (a key that opens the book there), Done and size; a missing author or language shows as a
-  dash in the warning colour. Its counter tiles count by next step and filter
-  the table (ready, needs metadata, needs repair; Books shows all), a search
+  dash in the warning colour. Its counter tiles filter
+  the table: Books (all), Ready, Problems, Metadata, and Repair's lines Auto
+  and Manual. The first four come from the check and stay; `ask_repair` then
+  plans each remaining book's repair on half the cores and keeps the number
+  of fixes with the epubsana version (`BookResult::fixes`). A search
   matches title, author or file name, and a column header sorts (first click:
   errors or most work first, A to Z, most first; second click reverses).
   Text sorts with marked letters beside their base letter (Ş with S).
@@ -218,7 +221,7 @@ the system.
   brings back the book's record, so Done survives. The detail panel names
   the book's file relative to the library folder.
 - Repair all and Organize by author (`src/batch.rs`). Repair all runs
-  epubsana on the books the Needs repair filter shows, on all cores but two:
+  epubsana on the books the Repair tile's Auto line shows, on all cores but two:
   safe fixes only, or every fix with epubsana's choice (`-y`); up to three
   passes; written only when something changed and errors did not rise, by a
   temporary file beside the book, after the original was renamed into
