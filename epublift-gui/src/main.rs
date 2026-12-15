@@ -2944,8 +2944,8 @@ impl App {
         let fit = |k: usize, min: f32| min.max(caps_w(ui, cx, &heads[k]) + 12.0);
         let next_w = next_words
             .iter()
-            .map(|w| draw::text_width(ui, w, cx.f(12.0, Weight::Semibold)) + 12.0)
-            .fold(fit(5, 72.0), f32::max);
+            .map(|w| draw::text_width(ui, w, cx.f(12.0, Weight::Semibold)) + 20.0 + NEXT_GAP)
+            .fold(fit(5, 72.0) + 10.0, f32::max);
         let done_w = fit(6, 96.0).max(
             draw::text_width(
                 ui,
@@ -3046,6 +3046,9 @@ impl App {
         let row_h = 30.0;
         let mut ticked = None;
         let tick_tip = cx.t("tick-row");
+        let next_tips = [cx.t("open-in-metadata"), cx.t("open-in-repair")];
+        // While a Library job writes to the books, no row opens one.
+        let lib_busy = self.lib_busy();
         let mut clicked = None;
         let mut double = None;
         let mut act: Option<(usize, RowAct)> = None;
@@ -3167,6 +3170,7 @@ impl App {
                                     draw::text_clip(painter, pos2(a, cy), s, fnt, col, b - a - 8.0);
                                 }
                             };
+                            let mut next_mode = None;
                             match &rows[i] {
                                 Some(r) => {
                                     cell(1, &r.title, c(p.ink), cx.f(12.0, Weight::Medium));
@@ -3185,20 +3189,17 @@ impl App {
                                         _ => cell(3, "—", c(p.warn_text), f.clone()),
                                     }
                                     cell(4, &r.epub_version, c(p.ink), f.clone());
+                                    // The next step is a key (drawn below);
+                                    // plain words while it cannot be pressed.
                                     match next_step(r) {
-                                        Some(Mode::Metadata) => cell(
-                                            5,
-                                            &next_words[1],
-                                            c(p.ink),
-                                            cx.f(12.0, Weight::Semibold),
-                                        ),
-                                        Some(_) => cell(
-                                            5,
-                                            &next_words[2],
-                                            c(p.ink),
-                                            cx.f(12.0, Weight::Semibold),
-                                        ),
                                         None => cell(5, &next_words[0], c(p.muted), f.clone()),
+                                        Some(m) if again || lib_busy => cell(
+                                            5,
+                                            &next_words[if m == Mode::Metadata { 1 } else { 2 }],
+                                            c(p.muted),
+                                            f.clone(),
+                                        ),
+                                        Some(m) => next_mode = Some(m),
                                     }
                                     let done: Vec<String> =
                                         r.done.iter().map(|k| done_word(k)).collect();
@@ -3229,6 +3230,36 @@ impl App {
                                         c(p.ink),
                                         cx.f(12.0, Weight::Medium),
                                     );
+                                }
+                            }
+                            // The next step's key opens the book there; like
+                            // the tick, it takes the click from its row.
+                            if let Some(m) = next_mode {
+                                let (k, a) = if m == Mode::Metadata {
+                                    (0, RowAct::Metadata)
+                                } else {
+                                    (1, RowAct::Repair)
+                                };
+                                let (x0, x1, _) = cols[5];
+                                let kr = Rect::from_min_max(
+                                    pos2(x0, cy - 11.0),
+                                    pos2(x1 - NEXT_GAP, cy + 9.0),
+                                );
+                                if key(
+                                    ui,
+                                    cx,
+                                    kr,
+                                    ("next", i),
+                                    &next_words[k + 1],
+                                    KeyKind::Plain,
+                                    false,
+                                    Lead::None,
+                                    false,
+                                )
+                                .on_hover_text(&next_tips[k])
+                                .clicked()
+                                {
+                                    act = Some((i, a));
                                 }
                             }
                             // The tick: drawn last, so it takes the click
@@ -3329,17 +3360,17 @@ impl App {
         // Detail: one line per kind of problem, the full report one key away.
         panel(&painter, p, dr);
         let sel = self.v.selected.and_then(|i| rows.get(i).cloned().flatten());
-        // The next step: Metadata first for a book with errors and gaps in
-        // its metadata (repair cannot supply what is missing), else Repair.
-        let next = sel.as_ref().and_then(next_key);
-        let lr = cx.t(match next {
-            Some(Mode::Metadata) => "open-in-metadata",
-            Some(Mode::Optimize) => "open-in-optimize",
-            _ => "open-in-repair",
-        });
-        let rw = key_w(ui, cx, &lr, 14.0, false);
+        // Metadata and Repair are keys in the book's row; only a ready book,
+        // whose row has none, gets one here: Optimize.
+        let ready = sel.as_ref().and_then(next_key) == Some(Mode::Optimize);
+        let lr = cx.t("open-in-optimize");
+        let rw = if ready {
+            key_w(ui, cx, &lr, 14.0, false)
+        } else {
+            0.0
+        };
         let mut open_report = false;
-        let mut to_repair = false;
+        let mut to_optimize = false;
         match &sel {
             Some(b) => {
                 let la = cx.ta(
@@ -3469,12 +3500,12 @@ impl App {
                         false,
                     )
                     .clicked();
-                    to_repair = next.is_some()
+                    to_optimize = ready
                         && key(
                             ui,
                             cx,
                             rr,
-                            "repair",
+                            "optimize",
                             &lr,
                             KeyKind::Plain,
                             false,
@@ -3498,8 +3529,8 @@ impl App {
             self.go_to(Mode::Validate, i);
             return;
         }
-        if to_repair && let (Some(i), Some(m)) = (self.v.selected, next) {
-            self.go_to(m, i);
+        if to_optimize && let Some(i) = self.v.selected {
+            self.go_to(Mode::Optimize, i);
         }
     }
 
@@ -10304,6 +10335,9 @@ fn col_layout(tr: Rect, w: [f32; 6]) -> [(f32, f32, bool); 8] {
     }
     out
 }
+
+/// The space right of a next-step key, before the Done column.
+const NEXT_GAP: f32 = 14.0;
 
 /// The Library's tick column: its width, and the centre of a tick from the
 /// table's left edge.

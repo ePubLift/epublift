@@ -175,7 +175,7 @@ the system.
   from the system's fonts on demand.
 - The palette test holds every text colour to WCAG AA on both themes.
 - The Library's table shows status (a lamp), title, author, language, EPUB
-  version, next step, Done and size; a missing author or language shows as a
+  version, next step (a key that opens the book there), Done and size; a missing author or language shows as a
   dash in the warning colour. Its counter tiles count by next step and filter
   the table (ready, needs metadata, needs repair; Books shows all), a search
   matches title, author or file name, and a column header sorts (first click:
