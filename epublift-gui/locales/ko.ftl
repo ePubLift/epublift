@@ -354,6 +354,8 @@ why-packaging = 바뀌지 않은 파일을 다시 압축
 save-copy = 사본으로 저장
 cancel = 취소
 preview-ready = 아직 저장되지 않음: 저장하거나 취소하세요
+opt-nothing-h = 이 책은 이미 최적화되어 있습니다
+opt-nothing = 현재 설정으로는 바뀌는 내용이 없어 저장할 것이 없습니다.
 
 ## About
 about = 정보
@@ -396,7 +398,6 @@ kobo-styles-kept = 유지
 kobo-styles-kepubify = kepubify와 같이
 img-jpeg-note = WebP, AVIF, JPEG XL 이미지는 JPEG가 됩니다(무손실이거나 투명하면 PNG). JPEG와 PNG 이미지는 그대로입니다. 책이 커질 수 있습니다.
 ere-start-hint = 또는 라이브러리에서 유효한 책을 선택하고 전자책 리더(으)로 전환하세요.
-go-ereader = 전자책 리더로 계속
 opt-errors-stay = 이 책에는 복구로 고칠 수 없는 오류가 { $n }개 있습니다. 사람만 고칠 수 있습니다. 최적화로도 고쳐지지 않고 책에 남습니다. 어떤 종류의 오류도 늘지 않을 때만 저장됩니다.
 ere-errors-stay = 이 책에는 복구로 고칠 수 없는 오류가 { $n }개 있습니다. 사람만 고칠 수 있습니다. Kobo용 사본에도 남습니다. 어떤 종류의 오류도 늘지 않을 때만 저장됩니다.
 opt-run-anyway = 그래도 최적화

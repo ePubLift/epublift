@@ -354,6 +354,8 @@ why-packaging = 未改动的文件重新压缩
 save-copy = 另存为副本
 cancel = 放弃
 preview-ready = 尚未保存：请保存或放弃
+opt-nothing-h = 此书已经优化过
+opt-nothing = 按当前设置，书中不会有任何变化，因此无需保存。
 
 ## About
 about = 关于
@@ -396,7 +398,6 @@ kobo-styles-kept = 保留
 kobo-styles-kepubify = 同 kepubify
 img-jpeg-note = WebP、AVIF 和 JPEG XL 图片会转为 JPEG（无损或透明的转为 PNG）；JPEG 和 PNG 图片保持不变。书可能会变大。
 ere-start-hint = 或在书库中选择一本有效的书，再切换到电子阅读器。
-go-ereader = 继续到电子阅读器
 opt-errors-stay = 这本书有 { $n } 个修复无法解决的错误，只能由人处理。优化不会修复它们，它们会留在书中；只有当任何一类错误都没有增加时才会保存结果。
 ere-errors-stay = 这本书有 { $n } 个修复无法解决的错误，只能由人处理。Kobo 副本中也会保留；只有当任何一类错误都没有增加时才会保存。
 opt-run-anyway = 仍然优化

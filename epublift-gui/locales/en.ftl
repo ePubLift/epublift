@@ -379,6 +379,8 @@ why-packaging = Unchanged files, compressed again
 save-copy = Save as a copy
 cancel = Cancel
 preview-ready = Not saved yet: save it or cancel
+opt-nothing-h = This book is already optimized
+opt-nothing = With the current settings nothing in it would change, so there is nothing to save.
 
 ## About
 about = About
@@ -421,7 +423,6 @@ kobo-styles-kept = Kept working
 kobo-styles-kepubify = As kepubify
 img-jpeg-note = WebP, AVIF and JPEG XL images become JPEG (PNG when lossless or transparent); JPEG and PNG images stay as they are. The book can grow.
 ere-start-hint = Or, in the Library, select a valid book and choose eReader.
-go-ereader = Continue in eReader
 opt-errors-stay = This book has { $n } errors that Repair cannot fix: only a person can. Optimize does not fix them and they stay in the book; the result is saved only if no kind of error grows.
 ere-errors-stay = This book has { $n } errors that Repair cannot fix: only a person can. The Kobo copy keeps them; it is saved only if no kind of error grows.
 opt-run-anyway = Optimize anyway

@@ -468,6 +468,9 @@ struct App {
     opt_run_pending: bool,
     /// The Validate selection Repair, Metadata and Optimize last took.
     opt_pick: Option<PathBuf>,
+    /// The Library's selection when Optimize last saved: while it is the
+    /// same, the eReader key takes the saved book instead.
+    opt_saved_sel: Option<PathBuf>,
     rep_pick: Option<PathBuf>,
     meta_pick: Option<PathBuf>,
     /// Books another mode just wrote (a repaired copy, a saved one): the
@@ -633,6 +636,7 @@ impl App {
             opt_auto: std::env::var_os("SPIKE_OPTIMIZE_RUN").is_some(),
             opt_run_pending: false,
             opt_pick: None,
+            opt_saved_sel: None,
             meta_pick: None,
             measuring: std::env::vars_os().any(|(k, _)| k.to_string_lossy().starts_with("SPIKE_")),
             rep_auto_apply: std::env::var_os("SPIKE_REPAIR_APPLY").is_some(),
@@ -2131,7 +2135,16 @@ impl App {
                 // that selection is new to it: not the book it has open, not
                 // the one it last took from Validate. It keeps its book while
                 // Repair is working or Metadata holds unsaved edits.
-                let pick = self.v.selected.and_then(|i| self.v.paths.get(i).cloned());
+                let mut pick = self.selected_path();
+                // eReader goes on with the book Optimize just saved, also
+                // when that is not in the Library.
+                if *m == Mode::EReader
+                    && let Some(Ok(w)) = &self.opt.saved
+                    && pick == self.opt_saved_sel
+                    && w.is_file()
+                {
+                    pick = Some(w.clone());
+                }
                 if let Some(pick) = pick {
                     if *m == Mode::Validate
                         && self.one.job.is_none()
@@ -3745,6 +3758,11 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// The book selected in the Library.
+    fn selected_path(&self) -> Option<PathBuf> {
+        self.v.selected.and_then(|i| self.v.paths.get(i).cloned())
     }
 
     /// Open the Library's book `i` in another mode (its report in Validate,
@@ -6187,6 +6205,9 @@ impl App {
                     dest = self.rename_over(&dest);
                 }
                 self.written.push(dest.clone());
+                if self.lane == Lane::Optimize {
+                    self.opt_saved_sel = self.selected_path();
+                }
                 // An eReader copy is a mark on the book it came from.
                 self.marks.push(match self.lane {
                     Lane::Optimize => (dest.clone(), "optimized"),
@@ -6226,8 +6247,16 @@ impl App {
                 self.opt.fixable = fixable;
             }
             OptJob::Done(r) => {
-                self.opt.done = Some(r.map(|(pv, t)| {
-                    self.opt.temp = Some(t);
+                let optimize = self.lane == Lane::Optimize;
+                self.opt.done = Some(r.map(|(mut pv, t)| {
+                    // Already optimized: there is nothing to save. A Kobo
+                    // copy is wanted whatever it changes.
+                    pv.unchanged &= optimize;
+                    if pv.unchanged {
+                        pv.after = pv.before;
+                    } else {
+                        self.opt.temp = Some(t);
+                    }
                     pv
                 }));
             }
@@ -6871,7 +6900,7 @@ impl App {
         let mut go: Option<Mode> = None;
         let mut run = false;
         let (mut save, mut cancel) = (false, false);
-        let mut go_ereader: Option<PathBuf> = None;
+        let mut to_row: Option<usize> = None;
         let mut to_settings = false;
         let text_w = (pr.width() - 80.0).min(640.0);
         let heading = |t: String, y: f32| {
@@ -6947,6 +6976,10 @@ impl App {
                     go = Some(first);
                 }
             }
+            Some(_) if ok.is_some_and(|d| d.unchanged) => {
+                heading(cx.t("opt-nothing-h"), cy);
+                body(cx.t("opt-nothing"), cy + 24.0);
+            }
             // Done: where the size change came from, largest first.
             Some(_) if ok.is_some_and(|d| !d.why.is_empty()) => {
                 let d = ok.expect("checked");
@@ -6955,15 +6988,22 @@ impl App {
                 let kb = |b: i64| {
                     let sign = if b > 0 { "+" } else { "−" };
                     let a = b.unsigned_abs() as f64;
-                    if a >= 1024.0 * 1024.0 {
+                    if a < 52.0 {
+                        format!("{sign}{a:.0} B")
+                    } else if a >= 1024.0 * 1024.0 {
                         format!("{sign}{} MB", cx.i.dec(a / 1024.0 / 1024.0, 2))
                     } else {
                         format!("{sign}{} KB", cx.i.dec(a / 1024.0, 1))
                     }
                 };
                 let mut yy = cy + 30.0;
-                // A part under 0.1 KB shows as nothing: left out.
-                for (w, delta) in d.why.iter().filter(|(_, d)| d.abs() >= 52) {
+                // A part under 0.1 KB is left out, unless all are that small.
+                let least = if d.why.iter().any(|(_, d)| d.abs() >= 52) {
+                    52
+                } else {
+                    1
+                };
+                for (w, delta) in d.why.iter().filter(|(_, d)| d.abs() >= least) {
                     let names = |v: &Vec<String>| {
                         let mut s = v.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
                         if v.len() > 3 {
@@ -7129,6 +7169,7 @@ impl App {
                 (Some(Ok(_)), Some(Err(e))) => {
                     (cx.ta("save-failed", &[("reason", Arg::S(e))]), Some(p.err))
                 }
+                (Some(Ok(d)), None) if d.unchanged => (String::new(), None),
                 // A preview: what it is, and that nothing is written yet.
                 (Some(Ok(d)), None) => {
                     let mut t = cx.t("preview-ready");
@@ -7249,25 +7290,35 @@ impl App {
                 }
                 right = r.left() - 12.0;
             }
-            // The workflow goes on: Optimize's saved book to the eReader.
-            if !ere && let Some(Ok(w)) = &self.opt.saved {
-                let l = cx.t("go-ereader");
-                let kw = key_w(ui, cx, &l, 20.0, true);
+            // Optimize ends the work on a book (not everyone has a Kobo): the
+            // way on is back to the Library, for the next one.
+            let finished = match (&self.opt.saved, &done) {
+                (Some(Ok(w)), _) => Some(w),
+                (None, Some(Ok(d))) if d.unchanged => Some(&path),
+                _ => None,
+            };
+            if !ere
+                && let Some(w) = finished
+                && self.v.library
+                && let Some(i) = self.v.paths.iter().position(|p| p == w)
+            {
+                let l = cx.t("open-in-library");
+                let kw = key_w(ui, cx, &l, 14.0, false);
                 let r = Rect::from_min_size(pos2(right - kw, by), vec2(kw, 36.0));
                 if key(
                     ui,
                     cx,
                     r,
-                    "opt-go-ere",
+                    "opt-library",
                     &l,
-                    KeyKind::Primary,
+                    KeyKind::Plain,
                     false,
                     Lead::None,
                     false,
                 )
                 .clicked()
                 {
-                    go_ereader = Some(w.clone());
+                    to_row = Some(i);
                 }
                 right = r.left() - 12.0;
             }
@@ -7313,10 +7364,9 @@ impl App {
         if save {
             self.opt_save();
         }
-        if let Some(w) = go_ereader {
-            self.ere_pick = Some(w.clone());
-            self.ere_input = Some(w);
-            self.mode = Mode::EReader;
+        if let Some(i) = to_row {
+            self.v.selected = Some(i);
+            self.mode = Mode::Library;
         }
         if cancel {
             self.opt_cancel();

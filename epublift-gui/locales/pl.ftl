@@ -378,6 +378,8 @@ why-packaging = Niezmienione pliki, skompresowane ponownie
 save-copy = Zapisz jako kopię
 cancel = Odrzuć
 preview-ready = Jeszcze nie zapisano: zapisz albo odrzuć
+opt-nothing-h = Ta książka jest już zoptymalizowana
+opt-nothing = Przy obecnych ustawieniach nic by się w niej nie zmieniło; nie ma czego zapisywać.
 
 ## About
 about = O programie
@@ -420,7 +422,6 @@ kobo-styles-kept = Zachowane
 kobo-styles-kepubify = Jak kepubify
 img-jpeg-note = Obrazy WebP, AVIF i JPEG XL stają się JPEG (PNG, gdy są bezstratne lub przezroczyste); obrazy JPEG i PNG zostają bez zmian. Książka może się powiększyć.
 ere-start-hint = Albo w Biblioteka wybierz poprawną książkę i przejdź do Czytnik.
-go-ereader = Przejdź do Czytnik
 opt-errors-stay = Ta książka ma { $n } błędów, których Napraw nie usunie; może to zrobić tylko człowiek. Optymalizacja ich nie usuwa i zostają w książce; wynik zapisuje się tylko, jeśli żaden rodzaj błędu nie wzrośnie.
 ere-errors-stay = Ta książka ma { $n } błędów, których Napraw nie usunie; może to zrobić tylko człowiek. Kopia dla Kobo je zachowa; zapisuje się tylko, jeśli żaden rodzaj błędu nie wzrośnie.
 opt-run-anyway = Optymalizuj mimo to

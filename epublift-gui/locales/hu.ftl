@@ -352,6 +352,8 @@ why-packaging = Változatlan fájlok, újratömörítve
 save-copy = Mentés másolatként
 cancel = Mégse
 preview-ready = Még nincs mentve: mentse vagy vonja vissza
+opt-nothing-h = Ez a könyv már optimalizálva van
+opt-nothing = A jelenlegi beállításokkal semmi sem változna benne; nincs mit menteni.
 
 ## About
 about = Névjegy
@@ -394,7 +396,6 @@ kobo-styles-kept = Megőrizve
 kobo-styles-kepubify = Mint a kepubify
 img-jpeg-note = A WebP-, AVIF- és JPEG XL-képekből JPEG lesz (PNG, ha veszteségmentesek vagy átlátszók); a JPEG- és PNG-képek maradnak. A könyv nagyobb lehet.
 ere-start-hint = Vagy a Könyvtárban válasszon egy érvényes könyvet, és válassza az E-olvasót.
-go-ereader = Tovább az E-olvasóhoz
 opt-errors-stay = A könyvben { $n } olyan hiba van, amelyet a Javítás nem tud kijavítani: csak ember tudja. Az Optimalizálás nem javítja őket, és a könyvben maradnak; az eredmény csak akkor mentődik, ha egyik hibafajta sem nő.
 ere-errors-stay = A könyvben { $n } olyan hiba van, amelyet a Javítás nem tud kijavítani: csak ember tudja. A Kobo-másolat megtartja őket; csak akkor mentődik, ha egyik hibafajta sem nő.
 opt-run-anyway = Optimalizálás mégis

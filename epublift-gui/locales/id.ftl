@@ -352,6 +352,8 @@ why-packaging = Berkas yang tidak berubah, dikompres ulang
 save-copy = Simpan sebagai salinan
 cancel = Batal
 preview-ready = Belum disimpan: simpan atau batalkan
+opt-nothing-h = Buku ini sudah dioptimalkan
+opt-nothing = Dengan pengaturan saat ini tidak ada yang akan berubah; tidak ada yang perlu disimpan.
 
 ## About
 about = Tentang
@@ -394,7 +396,6 @@ kobo-styles-kept = Dipertahankan
 kobo-styles-kepubify = Seperti kepubify
 img-jpeg-note = Gambar WebP, AVIF, dan JPEG XL menjadi JPEG (PNG jika lossless atau transparan); gambar JPEG dan PNG tetap. Buku bisa bertambah besar.
 ere-start-hint = Atau, di Pustaka, pilih buku yang valid dan pilih eReader.
-go-ereader = Lanjut ke eReader
 opt-errors-stay = Buku ini punya { $n } galat yang tidak bisa diperbaiki Perbaiki: hanya manusia yang bisa. Optimalkan tidak memperbaikinya dan galat tetap di buku; hasilnya disimpan hanya jika tidak ada jenis galat yang bertambah.
 ere-errors-stay = Buku ini punya { $n } galat yang tidak bisa diperbaiki Perbaiki: hanya manusia yang bisa. Salinan Kobo mempertahankannya; disimpan hanya jika tidak ada jenis galat yang bertambah.
 opt-run-anyway = Tetap optimalkan

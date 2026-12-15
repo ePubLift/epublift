@@ -356,6 +356,8 @@ why-packaging = Fișiere neschimbate, comprimate din nou
 save-copy = Salvează ca o copie
 cancel = Anulează
 preview-ready = Încă nesalvată: salvează sau anulează
+opt-nothing-h = Această carte este deja optimizată
+opt-nothing = Cu setările actuale nu s-ar schimba nimic în ea; nu este nimic de salvat.
 
 ## About
 about = Despre
@@ -398,7 +400,6 @@ kobo-styles-kept = Păstrate
 kobo-styles-kepubify = Ca kepubify
 img-jpeg-note = Imaginile WebP, AVIF și JPEG XL devin JPEG (PNG dacă sunt fără pierderi sau transparente); imaginile JPEG și PNG rămân. Cartea poate crește.
 ere-start-hint = Sau, în Bibliotecă, selectează o carte validă și alege eReader.
-go-ereader = Continuă în eReader
 opt-errors-stay = Cartea are erori pe care Repară nu le poate repara: { $n }; doar un om poate. Optimizează nu le repară și rămân în carte; rezultatul se salvează doar dacă niciun tip de eroare nu crește.
 ere-errors-stay = Cartea are erori pe care Repară nu le poate repara: { $n }; doar un om poate. Copia Kobo le păstrează; se salvează doar dacă niciun tip de eroare nu crește.
 opt-run-anyway = Optimizează oricum

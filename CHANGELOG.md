@@ -19,6 +19,17 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   Repair in the table opens that book there; nothing changes until you save.
   The ticked books stay ticked. A ready book shows the word alone, as before.
   The box below the table no longer repeats that key.
+- Optimize: after Save, **Open in Library** takes the place of *Continue in
+  eReader*: a Kobo copy is for those who have a Kobo, not the next step of
+  every book. The eReader key on the left opens the book Optimize just saved,
+  also when it was saved outside the library folder, until another book is
+  selected in the Library.
+
+### Fixed (desktop)
+- Optimize offered to save, even over the original, a book it had not
+  changed (one optimized before): only the modification date was new, and
+  "Why the size changed" stood empty. It now says the book is already
+  optimized and offers nothing to save.
 
 ## [cli-v7.5.0] - 2026-12-14
 

@@ -352,6 +352,8 @@ why-packaging = Tệp không đổi, nén lại
 save-copy = Lưu thành bản sao
 cancel = Hủy
 preview-ready = Chưa lưu: hãy lưu hoặc hủy
+opt-nothing-h = Sách này đã được tối ưu
+opt-nothing = Với cài đặt hiện tại, không có gì trong sách thay đổi; không có gì để lưu.
 
 ## About
 about = Giới thiệu
@@ -394,7 +396,6 @@ kobo-styles-kept = Giữ hiệu lực
 kobo-styles-kepubify = Như kepubify
 img-jpeg-note = Ảnh WebP, AVIF và JPEG XL thành JPEG (PNG nếu không mất dữ liệu hoặc trong suốt); ảnh JPEG và PNG giữ nguyên. Sách có thể lớn hơn.
 ere-start-hint = Hoặc, trong Thư viện, chọn một cuốn hợp lệ và chọn Máy đọc sách.
-go-ereader = Tiếp tục ở Máy đọc sách
 opt-errors-stay = Sách này có { $n } lỗi mà Sửa lỗi không sửa được: chỉ con người làm được. Tối ưu không sửa chúng và chúng vẫn ở trong sách; kết quả chỉ được lưu nếu không loại lỗi nào tăng.
 ere-errors-stay = Sách này có { $n } lỗi mà Sửa lỗi không sửa được: chỉ con người làm được. Bản Kobo giữ chúng; chỉ được lưu nếu không loại lỗi nào tăng.
 opt-run-anyway = Vẫn tối ưu

@@ -91,6 +91,8 @@ pub struct Preview {
     pub alt_revealed: usize,
     /// Where the size change came from, largest first.
     pub why: Vec<(Why, i64)>,
+    /// Nothing to gain: see [`nothing_changed`].
+    pub unchanged: bool,
 }
 
 /// What a result must be to be offered.
@@ -158,27 +160,62 @@ fn is_image(name: &str) -> bool {
     .any(|e| n.ends_with(e))
 }
 
+/// A book's files by name: compressed size and content.
+fn read_book(p: &Path) -> Option<std::collections::HashMap<String, (u64, Vec<u8>)>> {
+    use std::io::Read;
+    let mut z = zip::ZipArchive::new(std::fs::File::open(p).ok()?).ok()?;
+    let mut m = std::collections::HashMap::new();
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).ok()?;
+        let name = f.name().ok()?.to_string();
+        let size = f.compressed_size();
+        let mut data = Vec::new();
+        // Bounded: a book's own entries, already read once by the upgrade.
+        f.by_ref().take(256 << 20).read_to_end(&mut data).ok()?;
+        m.insert(name, (size, data));
+    }
+    Some(m)
+}
+
+/// A package document without its `dcterms:modified` element, which every
+/// upgrade renews, and with each run of white space as one space.
+fn opf_core(data: &[u8]) -> String {
+    let mut s = String::from_utf8_lossy(data).into_owned();
+    if let Some(at) = s.find("\"dcterms:modified\"")
+        && let Some(from) = s[..at].rfind('<')
+        && let Some(close) = s[at..].find("</").map(|i| at + i)
+        && let Some(to) = s[close..].find('>').map(|i| close + i + 1)
+    {
+        s.replace_range(from..to, " ");
+    }
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Whether optimizing `before` into `after` changed nothing worth saving: the
+/// same files with the same content, but for the package document's
+/// modification date, and not 1% smaller by compression alone.
+pub fn nothing_changed(before: &Path, after: &Path) -> bool {
+    let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
+    if size(after) * 100 <= size(before) * 99 {
+        return false;
+    }
+    let (Some(a), Some(b)) = (read_book(before), read_book(after)) else {
+        return false;
+    };
+    a.len() == b.len()
+        && a.iter().all(|(name, (_, x))| {
+            b.get(name).is_some_and(|(_, y)| {
+                x == y
+                    || (name.to_ascii_lowercase().ends_with(".opf") && opf_core(x) == opf_core(y))
+            })
+        })
+}
+
 /// The size change from `before` to `after`, file by file, grouped by
 /// [`Why`]; what the per-file sizes do not cover (the ZIP's own headers) is
 /// counted as packaging, so the parts add up to the whole change.
 pub fn why(before: &Path, after: &Path) -> Vec<(Why, i64)> {
-    use std::collections::HashMap;
-    use std::io::Read;
-    let read = |p: &Path| -> Option<HashMap<String, (u64, Vec<u8>)>> {
-        let mut z = zip::ZipArchive::new(std::fs::File::open(p).ok()?).ok()?;
-        let mut m = HashMap::new();
-        for i in 0..z.len() {
-            let mut f = z.by_index(i).ok()?;
-            let name = f.name().ok()?.to_string();
-            let size = f.compressed_size();
-            let mut data = Vec::new();
-            // Bounded: a book's own entries, already read once by the upgrade.
-            f.by_ref().take(256 << 20).read_to_end(&mut data).ok()?;
-            m.insert(name, (size, data));
-        }
-        Some(m)
-    };
-    let (Some(a), Some(b)) = (read(before), read(after)) else {
+    let (Some(a), Some(b)) = (read_book(before), read_book(after)) else {
         return vec![];
     };
     let (mut images, mut changed, mut packaging) = (0i64, 0i64, 0i64);
@@ -346,6 +383,7 @@ pub fn preview_with(
             errors_after: errors,
             alt_revealed,
             why,
+            unchanged: nothing_changed(input, tmp.path()),
         },
         tmp,
     ))
@@ -461,6 +499,19 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["old.epub", "old_v3.3-2.epub", "old_v3.3.epub"]);
+        // Optimized once, the book has nothing left to gain; a changed text
+        // or title is a change.
+        assert!(!pv.unchanged);
+        let (again, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
+        assert!(again.unchanged, "{:?}", again.why);
+        drop(tmp);
+        let titled = d.join("titled.epub");
+        let up = epublift::meta::MetadataUpdate {
+            title: Some("New".into()),
+            ..Default::default()
+        };
+        epublift::write_metadata(&book, &up, &titled).unwrap();
+        assert!(!nothing_changed(&book, &titled));
         std::fs::remove_dir_all(&d).unwrap();
     }
 

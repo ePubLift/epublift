@@ -373,6 +373,8 @@ why-packaging = Oförändrade filer, komprimerade igen
 save-copy = Spara som kopia
 cancel = Avbryt
 preview-ready = Inte sparad än: spara eller avbryt
+opt-nothing-h = Den här boken är redan optimerad
+opt-nothing = Med de nuvarande inställningarna skulle inget i den ändras; det finns inget att spara.
 
 ## About
 about = Om
@@ -415,7 +417,6 @@ kobo-styles-kept = Bevarade
 kobo-styles-kepubify = Som kepubify
 img-jpeg-note = WebP-, AVIF- och JPEG XL-bilder blir JPEG (PNG om förlustfria eller genomskinliga); JPEG- och PNG-bilder behålls som de är. Boken kan bli större.
 ere-start-hint = Eller välj en giltig bok i Bibliotek och välj Läsplatta.
-go-ereader = Fortsätt i Läsplatta
 opt-errors-stay = Den här boken har { $n } fel som Reparera inte kan rätta: bara en människa kan. Optimera rättar dem inte och de blir kvar i boken; resultatet sparas bara om ingen sorts fel ökar.
 ere-errors-stay = Den här boken har { $n } fel som Reparera inte kan rätta: bara en människa kan. Kobo-kopian behåller dem; den sparas bara om ingen sorts fel ökar.
 opt-run-anyway = Optimera ändå

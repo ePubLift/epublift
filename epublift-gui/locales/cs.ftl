@@ -356,6 +356,8 @@ why-packaging = Nezměněné soubory, znovu zkomprimované
 save-copy = Uložit jako kopii
 cancel = Zrušit
 preview-ready = Zatím neuloženo: uložte nebo zrušte
+opt-nothing-h = Tato kniha už je optimalizovaná
+opt-nothing = S aktuálním nastavením by se v ní nic nezměnilo; není co ukládat.
 
 ## About
 about = O aplikaci
@@ -398,7 +400,6 @@ kobo-styles-kept = Zachované
 kobo-styles-kepubify = Jako kepubify
 img-jpeg-note = Obrázky WebP, AVIF a JPEG XL se stanou JPEG (PNG, jsou-li bezztrátové nebo průhledné); obrázky JPEG a PNG zůstanou, jak jsou. Kniha se může zvětšit.
 ere-start-hint = Nebo v Knihovně vyberte platnou knihu a zvolte Čtečka.
-go-ereader = Pokračovat ve Čtečce
 opt-errors-stay = Tato kniha má chyby, které Opravit neopraví: { $n }; zvládne to jen člověk. Optimalizovat je neopraví a v knize zůstanou; výsledek se uloží, jen pokud žádný druh chyb nepřibude.
 ere-errors-stay = Tato kniha má chyby, které Opravit neopraví: { $n }; zvládne to jen člověk. Kopie pro Kobo je ponechá; uloží se, jen pokud žádný druh chyb nepřibude.
 opt-run-anyway = Přesto optimalizovat

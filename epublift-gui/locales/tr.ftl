@@ -358,6 +358,8 @@ why-packaging = Değişmeyen dosyalar, yeniden sıkıştırıldı
 save-copy = Kopya olarak kaydet
 cancel = Vazgeç
 preview-ready = Henüz kaydedilmedi: kaydedin ya da vazgeçin
+opt-nothing-h = Bu kitap zaten iyileştirilmiş
+opt-nothing = Şu anki ayarlarla içinde hiçbir şey değişmiyor; kaydedilecek bir şey yok.
 
 ## About
 about = Hakkında
@@ -400,7 +402,6 @@ kobo-styles-kept = Korunur
 kobo-styles-kepubify = kepubify gibi
 img-jpeg-note = WebP, AVIF ve JPEG XL görseller JPEG olur (kayıpsız ya da saydamsa PNG); JPEG ve PNG görseller olduğu gibi kalır. Kitap büyüyebilir.
 ere-start-hint = Ya da Kitaplık'ta geçerli bir kitap seçip E-okuyucu'ya geçin.
-go-ereader = E-okuyucu'ya geç
 opt-errors-stay = Bu kitapta Onar’ın düzeltemediği { $n } hata var; bunları ancak bir insan düzeltebilir. İyileştir bunları düzeltmez, kitapta kalırlar; sonuç yalnızca hiçbir hata türü artmıyorsa kaydedilir.
 ere-errors-stay = Bu kitapta Onar’ın düzeltemediği { $n } hata var; bunları ancak bir insan düzeltebilir. Kobo kopyasında da kalırlar; kopya yalnızca hiçbir hata türü artmıyorsa kaydedilir.
 opt-run-anyway = Yine de iyileştir

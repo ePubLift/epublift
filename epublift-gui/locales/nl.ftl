@@ -372,6 +372,8 @@ why-packaging = Ongewijzigde bestanden, opnieuw gecomprimeerd
 save-copy = Opslaan als kopie
 cancel = Verwerpen
 preview-ready = Nog niet opgeslagen: opslaan of verwerpen
+opt-nothing-h = Dit boek is al geoptimaliseerd
+opt-nothing = Met de huidige instellingen zou er niets in veranderen; er is niets om op te slaan.
 
 ## About
 about = Over
@@ -414,7 +416,6 @@ kobo-styles-kept = Behouden
 kobo-styles-kepubify = Zoals kepubify
 img-jpeg-note = WebP-, AVIF- en JPEG XL-afbeeldingen worden JPEG (PNG als ze verliesvrij of transparant zijn); JPEG- en PNG-afbeeldingen blijven zoals ze zijn. Het boek kan groter worden.
 ere-start-hint = Of kies in Bibliotheek een geldig boek en ga naar E-reader.
-go-ereader = Verder in E-reader
 opt-errors-stay = Dit boek heeft { $n } fouten die Repareren niet kan oplossen, alleen een mens. Optimaliseren lost ze niet op en ze blijven; het resultaat wordt alleen bewaard als geen soort fout toeneemt.
 ere-errors-stay = Dit boek heeft { $n } fouten die Repareren niet kan oplossen, alleen een mens. De Kobo-kopie houdt ze; die wordt alleen bewaard als geen soort fout toeneemt.
 opt-run-anyway = Toch optimaliseren

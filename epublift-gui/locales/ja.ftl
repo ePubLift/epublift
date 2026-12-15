@@ -354,6 +354,8 @@ why-packaging = 変更のないファイルを再圧縮
 save-copy = コピーとして保存
 cancel = 破棄
 preview-ready = まだ保存していません。保存するか破棄してください
+opt-nothing-h = この本はすでに最適化されています
+opt-nothing = 現在の設定では何も変わらないため、保存するものはありません。
 
 ## About
 about = このアプリについて
@@ -396,7 +398,6 @@ kobo-styles-kept = 保つ
 kobo-styles-kepubify = kepubify と同じ
 img-jpeg-note = WebP・AVIF・JPEG XL の画像は JPEG になります（ロスレスや透過のものは PNG）。JPEG と PNG の画像はそのままです。本が大きくなることがあります。
 ere-start-hint = またはライブラリで有効な本を選び、電子書籍リーダーに切り替えます。
-go-ereader = 電子書籍リーダーに進む
 opt-errors-stay = この本には修復では直せない { $n } 件のエラーがあります（人の手でしか直せません）。最適化では直らず本に残ります。どの種類のエラーも増えない場合だけ保存されます。
 ere-errors-stay = この本には修復では直せない { $n } 件のエラーがあります（人の手でしか直せません）。Kobo 用コピーにも残ります。どの種類のエラーも増えない場合だけ保存されます。
 opt-run-anyway = それでも最適化
