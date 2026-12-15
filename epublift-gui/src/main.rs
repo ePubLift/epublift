@@ -2296,63 +2296,87 @@ impl App {
         // Organize by author: a preview first, then the moves.
         let mut well_right = cr.left() - 12.0;
         if self.v.library && !self.v.paths.is_empty() {
-            let lo = cx.t("organize");
-            let ow = key_w(ui, cx, &lo, 14.0, false);
-            let or = Rect::from_min_size(pos2(well_right - ow, y), vec2(ow, 36.0));
-            if key(
-                ui,
-                cx,
-                or,
-                "organize",
-                &lo,
-                KeyKind::Plain,
-                self.org.is_some(),
-                Lead::None,
-                false,
-            )
-            .clicked()
-                && !busy
-                && !self.lib_busy()
-                && self.org.is_none()
-            {
-                // Its moves would leave Repair all's Undo pointing nowhere.
-                self.bat = None;
-                self.bulk = None;
-                self.org_start(&ctx);
-            }
-            well_right = or.left() - 12.0;
-            // Rename files and Edit metadata: the selected books, else
+            // Rename files and Edit metadata take the selected books, else
             // every book the table shows.
-            let books = self.bulk_books().len();
-            let scope = if !self.v.chosen.is_empty() {
-                cx.ta("bulk-scope-chosen", &[("n", Arg::N(books as i64))])
+            let scope = cx.ta(
+                if self.v.chosen.is_empty() {
+                    "bulk-scope-shown"
+                } else {
+                    "bulk-scope-chosen"
+                },
+                &[("n", Arg::N(self.bulk_books().len() as i64))],
+            );
+            // Right to left.
+            let tools = [
+                ("organize", self.org.is_some()),
+                ("bulk-rename-key", self.bulk_kind() == Some(false)),
+                ("bulk-edit-key", self.bulk_kind() == Some(true)),
+            ]
+            .map(|(id, on)| (id, cx.t(id), on));
+            let all: f32 = tools
+                .iter()
+                .map(|(_, l, _)| key_w(ui, cx, l, 14.0, false) + 12.0)
+                .sum();
+            let mut picked = None;
+            if well_right - all - main.left() >= FOLDER_MIN {
+                for (id, l, on) in &tools {
+                    let w = key_w(ui, cx, l, 14.0, false);
+                    let r = Rect::from_min_size(pos2(well_right - w, y), vec2(w, 36.0));
+                    let mut resp = key(ui, cx, r, *id, l, KeyKind::Plain, *on, Lead::None, false);
+                    if *id != "organize" {
+                        resp = resp.on_hover_text(&scope);
+                    }
+                    if resp.clicked() {
+                        picked = Some(*id);
+                    }
+                    well_right = r.left() - 12.0;
+                }
             } else {
-                cx.ta("bulk-scope-shown", &[("n", Arg::N(books as i64))])
-            };
-            for (id, edit) in [("bulk-rename-key", false), ("bulk-edit-key", true)] {
-                let l = cx.t(id);
-                let w = key_w(ui, cx, &l, 14.0, false);
-                let r = Rect::from_min_size(pos2(well_right - w, y), vec2(w, 36.0));
-                if key(
+                // Too narrow for them beside the folder: one key, with a menu.
+                let r = Rect::from_min_size(pos2(well_right - 40.0, y), vec2(40.0, 36.0));
+                let on = tools.iter().any(|t| t.2);
+                let resp = key(
                     ui,
                     cx,
                     r,
-                    id,
-                    &l,
+                    "lib-tools",
+                    "",
                     KeyKind::Plain,
-                    self.bulk_kind() == Some(edit),
+                    on,
                     Lead::None,
                     false,
-                )
-                .on_hover_text(&scope)
-                .clicked()
-                    && !busy
-                    && self.bulk.is_none()
-                {
-                    let books = self.bulk_books();
-                    self.bulk_start(books, edit, &ctx);
+                );
+                let down = on || resp.is_pointer_button_down_on();
+                let mid = r.center() + vec2(0.0, if down { 2.0 } else { 0.0 });
+                for dx in [-6.0, 0.0, 6.0] {
+                    ui.painter()
+                        .circle_filled(mid + vec2(dx, 0.0), 1.75, c(p.ink));
                 }
+                egui::Popup::menu(&resp).show(|ui| {
+                    for (id, l, _) in tools.iter().rev() {
+                        let mut item = ui.button(l);
+                        if *id != "organize" {
+                            item = item.on_hover_text(&scope);
+                        }
+                        if item.clicked() {
+                            picked = Some(*id);
+                        }
+                    }
+                });
                 well_right = r.left() - 12.0;
+            }
+            match picked {
+                Some("organize") if !busy && !self.lib_busy() && self.org.is_none() => {
+                    // Its moves would leave Repair all's Undo pointing nowhere.
+                    self.bat = None;
+                    self.bulk = None;
+                    self.org_start(&ctx);
+                }
+                Some(id) if id != "organize" && !busy && self.bulk.is_none() => {
+                    let books = self.bulk_books();
+                    self.bulk_start(books, id == "bulk-edit-key", &ctx);
+                }
+                _ => {}
             }
         }
         let wr = Rect::from_min_max(pos2(main.left(), y), pos2(well_right, y + 36.0));
@@ -2381,17 +2405,18 @@ impl App {
             fmax,
         );
         let fr_right = wr.left() + 36.0 + fw;
+        let hint_w = wr.right() - fr_right - 16.0;
         draw::text_clip(
             &painter,
             pos2(fr_right + 6.0, wr.center().y),
-            &if self.v.folder.is_some() {
+            &if self.v.folder.is_some() && hint_w >= 40.0 {
                 cx.ta("lib-hint", &[("n", Arg::N(self.v.paths.len() as i64))])
             } else {
                 String::new()
             },
             cx.f(12.0, Weight::Regular),
             c(p.muted),
-            (wr.right() - fr_right - 16.0).max(1.0),
+            hint_w,
         );
 
         // No library yet: the start panel asks for the books' folder.
@@ -10385,6 +10410,9 @@ fn col_layout(tr: Rect, w: [f32; 6]) -> [(f32, f32, bool); 8] {
     }
     out
 }
+
+/// The least width of the Library's folder, before its tools fold into a menu.
+const FOLDER_MIN: f32 = 200.0;
 
 /// The space right of a next-step key, before the Done column.
 const NEXT_GAP: f32 = 14.0;

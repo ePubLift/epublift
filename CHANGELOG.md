@@ -26,6 +26,9 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   selected in the Library.
 
 ### Fixed (desktop)
+- Library: in a narrow window the keys of the top row covered the folder's
+  name, and in some languages each other. Where they do not fit, Edit
+  metadata, Rename and Organize by author move into the menu of one **⋯** key.
 - Optimize offered to save, even over the original, a book it had not
   changed (one optimized before): only the modification date was new, and
   "Why the size changed" stood empty. It now says the book is already
