@@ -14,6 +14,8 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - The page's header shows the ePubLift icon (the grey and orange ribbons over
   the page) instead of the old document mark, as the favicon already did.
 
+## [gui-v0.9.0] - 2026-12-16
+
 ### Changed (desktop)
 - Library: a book's **Next step** is now a key. One click on Metadata or
   Repair in the table opens that book there; nothing changes until you save.

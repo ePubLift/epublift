@@ -2631,13 +2631,17 @@ impl App {
                 );
                 lcd(&painter, cx, lr, &n.to_string(), 14.0);
                 let digits = draw::text_width(ui, &n.to_string(), cx.f(14.0, Weight::Medium));
+                // A long word beside a long number gets smaller, not cut.
+                let (word, room) = (cx.t(label), lr.width() - 22.0 - digits);
+                let full = draw::text_width(ui, &word, cx.f(11.0, Weight::Medium));
+                let size = (11.0 * room / full).clamp(8.0, 11.0);
                 draw::text_clip(
                     &painter,
                     pos2(lr.left() + 8.0, lr.center().y),
-                    &cx.t(label),
-                    cx.f(11.0, Weight::Medium),
+                    &word,
+                    cx.f(size, Weight::Medium),
                     c(p.lcd_ink),
-                    lr.width() - 24.0 - digits,
+                    room + 1.0,
                 );
                 if ui
                     .interact(lr, ui.scope_id().with(label), Sense::click())
