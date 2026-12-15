@@ -273,6 +273,7 @@ more-kinds = { $n ->
 
 ## Table
 search-hint = Buscar
+search-clear = Borrar la búsqueda
 shown = { $shown } de { $total } visibles
 
 ## Book actions

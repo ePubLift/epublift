@@ -258,6 +258,7 @@ more-kinds = + alte tipuri: { $n }
 
 ## Table
 search-hint = Caută
+search-clear = Șterge căutarea
 shown = Afișate { $shown } din { $total }
 
 ## Book actions

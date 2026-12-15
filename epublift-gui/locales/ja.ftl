@@ -256,6 +256,7 @@ more-kinds = + ほか { $n } 種類
 
 ## Table
 search-hint = 検索
+search-clear = 検索をクリア
 shown = { $total } 冊中 { $shown } 冊を表示
 
 ## Book actions

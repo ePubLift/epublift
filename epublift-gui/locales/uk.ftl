@@ -258,6 +258,7 @@ more-kinds = + ще видів: { $n }
 
 ## Table
 search-hint = Пошук
+search-clear = Очистити пошук
 shown = Показано { $shown } з { $total }
 
 ## Book actions

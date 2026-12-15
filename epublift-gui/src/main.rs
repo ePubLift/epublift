@@ -2836,11 +2836,12 @@ impl App {
         if !previewing {
             well(&painter, p, sr, 6.0, c(p.field));
             painter.rect_stroke(sr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
-            ui.scope_builder(
+            let room = clear_room(&self.v.query);
+            let field = ui.scope_builder(
                 egui::UiBuilder::new()
                     .max_rect(Rect::from_center_size(
-                        sr.center(),
-                        vec2(sr.width() - 20.0, 18.0),
+                        sr.center() - vec2(room / 2.0, 0.0),
+                        vec2(sr.width() - 20.0 - room, 18.0),
                     ))
                     .id_salt("search")
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
@@ -2851,10 +2852,19 @@ impl App {
                             .hint_text(cx.t("search-hint"))
                             .font(cx.f(12.0, Weight::Regular))
                             .text_color(c(p.ink))
-                            .desired_width(sr.width() - 20.0),
-                    );
+                            .desired_width(sr.width() - 20.0 - room),
+                    )
                 },
             );
+            let field = field.inner;
+            // Esc in the box clears it too (egui has let go of the focus).
+            let esc = field.lost_focus()
+                && !self.v.query.is_empty()
+                && ui.input(|i| i.key_pressed(egui::Key::Escape));
+            if clear_key(ui, cx, sr, "search-clear", &self.v.query) || esc {
+                self.v.query.clear();
+                field.request_focus();
+            }
         }
         let mut right = main.right();
         if self.v.pending_rules.is_some() {
@@ -8593,11 +8603,12 @@ impl App {
                     Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(rect.width() - 12.0, 30.0));
                 well(&painter, p, fr, 6.0, c(p.field));
                 painter.rect_stroke(fr, 6, Stroke::new(1.0, c(p.key_edge)), StrokeKind::Inside);
-                ui.scope_builder(
+                let room = clear_room(filter);
+                let field = ui.scope_builder(
                     egui::UiBuilder::new()
                         .max_rect(Rect::from_center_size(
-                            fr.center(),
-                            vec2(fr.width() - 20.0, 18.0),
+                            fr.center() - vec2(room / 2.0, 0.0),
+                            vec2(fr.width() - 20.0 - room, 18.0),
                         ))
                         .layout(egui::Layout::left_to_right(egui::Align::Center)),
                     |ui| {
@@ -8608,7 +8619,7 @@ impl App {
                                 .hint_text(cx.t("search-hint"))
                                 .font(cx.f(12.0, Weight::Regular))
                                 .text_color(c(p.ink))
-                                .desired_width(fr.width() - 20.0),
+                                .desired_width(fr.width() - 20.0 - room),
                         );
                         if !r.has_focus() && !r.lost_focus() {
                             r.request_focus();
@@ -8620,8 +8631,13 @@ impl App {
                         {
                             picked = Some(tag.clone());
                         }
+                        r
                     },
                 );
+                if clear_key(ui, cx, fr, "blang-clear", filter) {
+                    filter.clear();
+                    field.inner.request_focus();
+                }
                 let lr = Rect::from_min_size(
                     pos2(rect.left() + 6.0, fr.bottom() + 6.0),
                     vec2(rect.width() - 12.0, list_h),
@@ -10650,6 +10666,35 @@ const FOLDER_MIN: f32 = 200.0;
 
 /// `show`'s value for the books only a person can mend.
 const BY_HAND: usize = 5;
+
+/// What a search box leaves free at its right for [`clear_key`].
+fn clear_room(text: &str) -> f32 {
+    if text.is_empty() { 0.0 } else { 18.0 }
+}
+
+/// The × at the right of a search box `r`, there while it holds text.
+/// True when pressed.
+fn clear_key(ui: &egui::Ui, cx: &Ctx, r: Rect, id: &str, text: &str) -> bool {
+    if text.is_empty() {
+        return false;
+    }
+    // Pressed anywhere in the box's right end, not only on the mark.
+    let hit = Rect::from_min_max(pos2(r.right() - 28.0, r.top()), r.max);
+    let resp = ui
+        .interact(hit, ui.scope_id().with(id), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(cx.t("search-clear"));
+    let col = if resp.hovered() || resp.has_focus() {
+        cx.p.ink
+    } else {
+        cx.p.muted
+    };
+    let (at, st) = (hit.center(), Stroke::new(1.5, c(col)));
+    for d in [vec2(3.5, 3.5), vec2(3.5, -3.5)] {
+        ui.painter().line_segment([at - d, at + d], st);
+    }
+    resp.clicked()
+}
 /// `show`'s value for every book with problems.
 const PROBLEMS: usize = 6;
 

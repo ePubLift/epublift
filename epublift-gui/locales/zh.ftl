@@ -256,6 +256,7 @@ more-kinds = + 另外 { $n } 类
 
 ## Table
 search-hint = 搜索
+search-clear = 清除搜索
 shown = 显示 { $shown } / { $total }
 
 ## Book actions

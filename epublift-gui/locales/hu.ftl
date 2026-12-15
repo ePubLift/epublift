@@ -254,6 +254,7 @@ more-kinds = + még { $n } fajta
 
 ## Table
 search-hint = Keresés
+search-clear = Keresés törlése
 shown = { $shown } / { $total } látható
 
 ## Book actions

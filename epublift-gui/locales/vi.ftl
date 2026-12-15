@@ -254,6 +254,7 @@ more-kinds = + { $n } loại khác
 
 ## Table
 search-hint = Tìm
+search-clear = Xóa nội dung tìm
 shown = Đang hiện { $shown } / { $total }
 
 ## Book actions

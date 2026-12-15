@@ -256,6 +256,7 @@ more-kinds = + { $n }종류 더
 
 ## Table
 search-hint = 검색
+search-clear = 검색어 지우기
 shown = { $total }권 중 { $shown }권 표시
 
 ## Book actions

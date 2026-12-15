@@ -254,6 +254,7 @@ more-kinds = + { $n } jenis lain
 
 ## Table
 search-hint = Cari
+search-clear = Hapus pencarian
 shown = { $shown } dari { $total } ditampilkan
 
 ## Book actions

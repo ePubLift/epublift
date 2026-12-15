@@ -260,6 +260,7 @@ more-kinds = + { $n } tür daha
 
 ## Table
 search-hint = Ara
+search-clear = Aramayı temizle
 shown = { $total } kitaptan { $shown } tanesi gösteriliyor
 
 ## Book actions

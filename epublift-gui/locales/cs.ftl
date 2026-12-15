@@ -258,6 +258,7 @@ more-kinds = + další druhy: { $n }
 
 ## Table
 search-hint = Hledat
+search-clear = Vymazat hledání
 shown = Zobrazeno { $shown } z { $total }
 
 ## Book actions

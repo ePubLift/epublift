@@ -274,6 +274,7 @@ more-kinds = { $n ->
 
 ## Table
 search-hint = Zoeken
+search-clear = Zoekveld wissen
 shown = { $shown } van { $total } getoond
 
 ## Book actions
