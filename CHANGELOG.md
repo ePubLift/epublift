@@ -14,6 +14,16 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - The page's header shows the ePubLift icon (the grey and orange ribbons over
   the page) instead of the old document mark, as the favicon already did.
 
+### Fixed (desktop)
+- A page that had a book open went on showing it as it was before another
+  page, Repair all or another program wrote over the file: after Optimize made
+  an EPUB 2 book EPUB 3, Metadata still said its subtitle was for EPUB 3 only.
+  Pages now read a changed book again when you come back to them or to the
+  window. Metadata keeps edits you have not saved.
+- With "Overwrite original", a preview waiting in Optimize or Repair could be
+  saved over metadata saved after it, and undo that edit. Such a preview is
+  now dropped and the book opened as it is.
+
 ## [gui-v0.9.0] - 2026-12-16
 
 ### Changed (desktop)

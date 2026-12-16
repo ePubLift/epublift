@@ -177,6 +177,15 @@ enum Lane {
     EReader,
 }
 
+impl Lane {
+    fn mode(self) -> Mode {
+        match self {
+            Lane::Optimize => Mode::Optimize,
+            Lane::EReader => Mode::EReader,
+        }
+    }
+}
+
 enum OptJob {
     Checked(Box<BookResult>, Option<usize>),
     Done(Result<(optimize::Preview, temp::TempBook), optimize::Fail>),
@@ -445,6 +454,13 @@ struct App {
     bulk_auto: Option<String>,
     /// The window had focus last frame: coming back rescans the library.
     was_focused: bool,
+    /// Each one-book mode's open book as it was on disk when the mode read or
+    /// wrote it (see [`App::reread_changed`]).
+    stamps: std::collections::HashMap<&'static str, Stamp>,
+    /// The mode of the last frame, and whether its book is still to be
+    /// compared with the disk.
+    last_mode: Mode,
+    reread_due: bool,
     /// The book Repair will work on (from Validate, or Metadata's last save).
     repair_input: Option<PathBuf>,
     /// Repair: the open book, its fixes, the user's ticks and the outcome.
@@ -616,6 +632,9 @@ impl App {
             batch_hook: None,
             bulk_auto: None,
             was_focused: true,
+            stamps: Default::default(),
+            last_mode: Mode::Library,
+            reread_due: false,
             repair_input: None,
             rep: RepState::default(),
             written: Vec::new(),
@@ -1443,7 +1462,72 @@ impl App {
         self.meta_msg = None;
         self.meta_saved = None;
         self.meta_is_copy = self.meta_copies.contains(&path);
+        self.stamp(Mode::Metadata, &path);
         self.meta_path = Some(path);
+    }
+
+    /// Note how `path`, the book `m` has open, is on disk now.
+    fn stamp(&mut self, m: Mode, path: &std::path::Path) {
+        let Some(k) = mode_name(m) else {
+            return;
+        };
+        match stamp_of(path) {
+            Some(s) => self.stamps.insert(k, s),
+            None => self.stamps.remove(k),
+        };
+    }
+
+    /// A one-book mode opens its book again when the file changed since:
+    /// another mode, Repair all or another program wrote over it. Looked at
+    /// when the mode is entered and when the window gets the focus back, so a
+    /// page never shows, nor a preview saves, what the book was before.
+    fn reread_changed(&mut self, focus_back: bool) {
+        self.reread_due |= focus_back || self.mode != self.last_mode;
+        self.last_mode = self.mode;
+        if !self.reread_due {
+            return;
+        }
+        let m = self.mode;
+        let (path, busy) = match m {
+            Mode::Metadata => (&self.meta_path, false),
+            Mode::Validate => (&self.one.path, self.one.job.is_some()),
+            Mode::Repair => (&self.rep.path, self.rep.job.is_some()),
+            Mode::Optimize => (&self.opt.path, self.opt.job.is_some()),
+            Mode::EReader => (&self.ere.path, self.ere.job.is_some()),
+            Mode::Archive => (&self.arc.path, self.arc.job.is_some()),
+            Mode::Library | Mode::Settings => (&None, false),
+        };
+        if busy {
+            return; // once its work on the old file ends
+        }
+        self.reread_due = false;
+        let (Some(path), Some(k)) = (path.clone(), mode_name(m)) else {
+            return;
+        };
+        if !changed_since(self.stamps.get(k), stamp_of(&path).as_ref()) {
+            return;
+        }
+        match m {
+            Mode::Metadata if self.meta_dirty() => {
+                // The edits stay: Save writes only them, into the book as it
+                // is now. What the form may offer follows the new file.
+                if let Ok(f) = engine::read_form(&path) {
+                    for m in [&mut self.meta, &mut self.meta_orig].into_iter().flatten() {
+                        m.epub_version.clone_from(&f.epub_version);
+                        m.size = f.size;
+                    }
+                }
+                self.stamp(m, &path);
+            }
+            Mode::Metadata => self.open_meta(path),
+            // A book just chosen for the mode goes first.
+            Mode::Validate => _ = self.one_input.get_or_insert(path),
+            Mode::Repair => _ = self.repair_input.get_or_insert(path),
+            Mode::Optimize => _ = self.optimize_input.get_or_insert(path),
+            Mode::EReader => _ = self.ere_input.get_or_insert(path),
+            Mode::Archive => _ = self.arc_input.get_or_insert(path),
+            Mode::Library | Mode::Settings => {}
+        }
     }
 
     /// Whether opening `path` would lose edits not saved yet. They stay, and
@@ -1879,6 +1963,8 @@ impl eframe::App for App {
         for w in std::mem::take(&mut self.written) {
             self.note_written(&w, &ctx);
         }
+        let focus_back = !self.was_focused && ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        self.reread_changed(focus_back);
         self.apply_marks();
         // Repair all and Organize run on in any mode; their ends are seen
         // here (a worker's last result can come before it stops).
@@ -4178,6 +4264,7 @@ impl App {
     /// Check `path` on its own, in the background, in full (nothing capped:
     /// the report lists every place).
     fn one_open(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.stamp(Mode::Validate, &path);
         self.one = OneState {
             path: Some(path.clone()),
             ..Default::default()
@@ -6349,6 +6436,7 @@ impl App {
 
     /// Open a book in Optimize: check it first (only a valid book goes in).
     fn open_optimize(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.stamp(self.lane.mode(), &path);
         self.opt = OptState {
             path: Some(path.clone()),
             ..Default::default()
@@ -6428,6 +6516,7 @@ impl App {
             Ok(()) => {
                 if matches!(out, optimize::Out::Replace) {
                     dest = self.rename_over(&dest);
+                    self.stamp(self.lane.mode(), &dest);
                 }
                 self.written.push(dest.clone());
                 if self.lane == Lane::Optimize {
@@ -6514,6 +6603,7 @@ impl App {
         let Some(d) = archive::direction(&path) else {
             return;
         };
+        self.stamp(Mode::Archive, &path);
         self.arc = ArcState {
             path: Some(path),
             seg: d,
@@ -7613,7 +7703,10 @@ impl App {
 
     /// Open a book in Repair and list its fixes.
     fn open_repair(&mut self, path: PathBuf, ctx: &egui::Context) {
+        self.stamp(Mode::Repair, &path);
         self.rep = RepState {
+            // Opened again: still the copy this session saved.
+            own_copy: self.rep.own_copy && self.rep.path.as_ref() == Some(&path),
             path: Some(path),
             ..Default::default()
         };
@@ -7677,6 +7770,7 @@ impl App {
                     dest = self.rename_over(&dest);
                 }
                 self.rep.path = Some(dest.clone());
+                self.stamp(Mode::Repair, &dest);
                 self.written.push(dest.clone());
                 self.marks.push((dest.clone(), "repaired"));
                 Ok(dest)
@@ -10554,6 +10648,20 @@ fn takes_selection(pick: &PathBuf, open: Option<&PathBuf>, last: Option<&PathBuf
     open != Some(pick) && last != Some(pick)
 }
 
+/// A file's last change and size: enough to see that it was written again.
+type Stamp = (std::time::SystemTime, u64);
+
+fn stamp_of(path: &std::path::Path) -> Option<Stamp> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
+/// Whether a file read at `then` is another one `now`. One that is gone, or
+/// was never read, is not: there is nothing to read again.
+fn changed_since(then: Option<&Stamp>, now: Option<&Stamp>) -> bool {
+    matches!((then, now), (Some(a), Some(b)) if a != b)
+}
+
 /// The step between numbered cores on the Cores slider: the smallest of 1,
 /// 2, 4, 5, 8, 10, 16, 20, 25, 32, 50, 64, 100 … whose numbers stay `label_w`
 /// apart on a track `width` wide.
@@ -10806,6 +10914,20 @@ mod tests {
         let cut = middle_cut(&long, 40.0, w);
         assert!(w(&cut) <= 40.0, "{cut}");
         assert!(cut.ends_with("_v3.3-2.eparc") && cut.contains('…'), "{cut}");
+    }
+
+    #[test]
+    fn a_book_written_again_is_seen() {
+        let p = std::env::temp_dir().join(format!("epublift-gui-stamp-{}", std::process::id()));
+        std::fs::write(&p, "one").unwrap();
+        let then = stamp_of(&p);
+        assert!(then.is_some());
+        assert!(!changed_since(then.as_ref(), stamp_of(&p).as_ref()));
+        std::fs::write(&p, "three").unwrap();
+        assert!(changed_since(then.as_ref(), stamp_of(&p).as_ref()));
+        assert!(!changed_since(None, stamp_of(&p).as_ref()), "never read");
+        std::fs::remove_file(&p).unwrap();
+        assert!(!changed_since(then.as_ref(), stamp_of(&p).as_ref()), "gone");
     }
 
     #[test]
