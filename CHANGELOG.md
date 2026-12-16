@@ -14,6 +14,8 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - The page's header shows the ePubLift icon (the grey and orange ribbons over
   the page) instead of the old document mark, as the favicon already did.
 
+## [gui-v0.9.1] - 2026-12-16
+
 ### Fixed (desktop)
 - A page that had a book open went on showing it as it was before another
   page, Repair all or another program wrote over the file: after Optimize made
