@@ -3207,7 +3207,7 @@ impl App {
             "col-title",
             "col-author",
             "col-lang",
-            "col-epub",
+            "col-format",
             "col-next",
             "col-done",
             "col-size",
@@ -3233,7 +3233,6 @@ impl App {
             "repaired" => cx.t("done-repaired"),
             "optimized" => cx.t("done-optimized"),
             "metadata" => cx.t("done-metadata"),
-            "kobo" => cx.t("done-kobo"),
             other => other.to_string(),
         };
         let f12 = cx.f(12.0, Weight::Regular);
@@ -3251,10 +3250,13 @@ impl App {
                 draw::text_width(ui, w, cx.f(12.0, weight)) + sides + NEXT_GAP
             })
             .fold(fit(5, 72.0) + 10.0, f32::max);
+        // Room for the heading with its sort arrow.
+        let format_w = (fit(4, 48.0) + 10.0)
+            .max(draw::text_width(ui, "KEPUB 3.0", cx.f(12.0, Weight::Semibold)) + 14.0);
         let done_w = fit(6, 96.0).max(
             draw::text_width(
                 ui,
-                &format!("{} · {}", done_word("optimized"), done_word("kobo")),
+                &format!("{} · {}", done_word("repaired"), done_word("optimized")),
                 cx.f(11.0, Weight::Regular),
             ) + 12.0,
         );
@@ -3263,7 +3265,7 @@ impl App {
             [
                 26.0,
                 fit(3, 44.0),
-                fit(4, 48.0),
+                format_w,
                 next_w,
                 done_w.min(200.0),
                 fit(7, 64.0),
@@ -3493,7 +3495,14 @@ impl App {
                                         }
                                         _ => cell(3, "—", c(p.warn_text), f.clone()),
                                     }
-                                    cell(4, &r.epub_version, c(p.ink), f.clone());
+                                    // A Kobo copy stands out from the EPUB it came
+                                    // from, which has the same title.
+                                    let weight = if r.is_kepub() {
+                                        Weight::Semibold
+                                    } else {
+                                        Weight::Regular
+                                    };
+                                    cell(4, &r.format(), c(p.ink), cx.f(12.0, weight));
                                     // The next step is a key (drawn below);
                                     // plain words while it cannot be pressed.
                                     match next_step(r) {
@@ -6522,11 +6531,11 @@ impl App {
                 if self.lane == Lane::Optimize {
                     self.opt_saved_sel = self.selected_path();
                 }
-                // An eReader copy is a mark on the book it came from.
-                self.marks.push(match self.lane {
-                    Lane::Optimize => (dest.clone(), "optimized"),
-                    Lane::EReader => (path.clone(), "kobo"),
-                });
+                // A Kobo copy leaves no mark on the book it came from: that
+                // file is still an EPUB. The copy's Format says KEPUB.
+                if self.lane == Lane::Optimize {
+                    self.marks.push((dest.clone(), "optimized"));
+                }
                 Ok(dest)
             }
             Err(e) => Err(e),
@@ -10365,7 +10374,8 @@ fn compare(
             let lb = b.language.clone().unwrap_or_default();
             (la.is_empty(), la).cmp(&(lb.is_empty(), lb))
         }
-        4 => a.epub_version.cmp(&b.epub_version),
+        // EPUB before KEPUB, then by version.
+        4 => (a.is_kepub(), &a.epub_version).cmp(&(b.is_kepub(), &b.epub_version)),
         // Most work first: Metadata, then Repair, then the books only a
         // person can mend, then ready books.
         5 => {
@@ -11017,18 +11027,18 @@ mod tests {
             results: vec![Some(old)],
             ..Default::default()
         };
-        // A mark waiting for the book's next result (a Kobo copy made while
-        // it was being checked again).
+        // A mark waiting for the book's next result (optimized while it
+        // was being checked again).
         sh.marks.insert(
             PathBuf::from("/lib/a.epub"),
-            vec!["kobo".into(), "repaired".into()],
+            vec!["optimized".into(), "repaired".into()],
         );
         let mut fresh = book(Status::Valid, "a", 0, 1).unwrap();
         fresh.path = PathBuf::from("/lib/a.epub");
         sh.settle(0, fresh);
         let r = sh.results[0].as_ref().unwrap();
         assert_eq!(r.status, Status::Valid);
-        assert_eq!(r.done, ["repaired", "kobo"]);
+        assert_eq!(r.done, ["repaired", "optimized"]);
         assert!(sh.marks.is_empty());
         // Another book in the same row (the library changed) starts clean.
         let mut other = book(Status::Valid, "b", 0, 1).unwrap();
@@ -11048,6 +11058,13 @@ mod tests {
         assert_eq!(compare(5, &a, &b, "", ""), Less);
         assert_eq!(compare(7, &a, &b, "", ""), Greater);
         assert_eq!(compare(1, &a, &b, "", ""), Greater);
+        // Format: EPUB before KEPUB, whatever the version.
+        let mut k = book(Status::Valid, "A", 0, 20).unwrap();
+        k.path = PathBuf::from("/lib/a.KEPUB.epub");
+        k.epub_version = "2.0".into();
+        assert_eq!(k.format(), "KEPUB 2.0");
+        assert_eq!(a.as_ref().unwrap().format(), "EPUB 3.0");
+        assert_eq!(compare(4, &a, &Some(k), "", ""), Less);
         // Unchecked books go last.
         assert_eq!(compare(5, &None, &a, "", ""), Greater);
         assert!(natural_ascending(1) && natural_ascending(4) && !natural_ascending(5));

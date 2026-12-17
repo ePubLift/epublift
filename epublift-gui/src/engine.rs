@@ -60,7 +60,7 @@ pub struct BookResult {
     #[serde(default)]
     pub language: Option<String>,
     /// What the app has done to this book, oldest first: `repaired`,
-    /// `optimized`, `metadata`, `kobo` (the Library's Done column). Kept
+    /// `optimized`, `metadata` (the Library's Done column). Kept
     /// across validations of the same book.
     #[serde(default)]
     pub done: Vec<String>,
@@ -90,6 +90,21 @@ impl BookResult {
             .as_ref()
             .filter(|(v, _)| v == epubsana::VERSION)
             .map(|(_, n)| *n)
+    }
+
+    /// A Kobo book, by its file name: Kobo knows them by `.kepub.epub` too.
+    pub fn is_kepub(&self) -> bool {
+        self.path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(".kepub.epub"))
+    }
+
+    /// The Library's Format column: `EPUB 3.0`, `KEPUB 3.0`.
+    pub fn format(&self) -> String {
+        let kind = if self.is_kepub() { "KEPUB" } else { "EPUB" };
+        format!("{kind} {}", self.epub_version)
+            .trim_end()
+            .to_string()
     }
 
     /// It has problems and Repair has no fix for any: only a person can

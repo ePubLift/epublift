@@ -44,7 +44,6 @@ col-done = Gedaan
 done-repaired = Gerepareerd
 done-optimized = Geoptimaliseerd
 done-metadata = Bewerkt
-done-kobo = Kobo
 tile-books = Boeken
 tile-warnings = Waarschuwingen
 tile-errors = Fouten
@@ -55,7 +54,7 @@ progress-done = { $total ->
    *[other] Klaar · { $total } boeken in { $secs } s
 }
 col-title = Titel
-col-epub = EPUB
+col-format = Formaat
 col-size = Grootte
 status-valid = Geldig
 status-warnings = Waarschuwingen

@@ -20,6 +20,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   "14.11.2026"), so day and month cannot be confused. Vietnamese writes
   "14 tháng 11, 2026"; Japanese, Korean and Chinese stay year first. The date
   in the book keeps its form.
+- Library: the EPUB column is now **Format** and says "EPUB 3.0" or
+  "KEPUB 3.0", so a book and its Kobo copy can be told apart; sorting by it
+  puts the KEPUBs together. **Done** no longer says "Kobo" on the book a copy
+  was made from: that file is still an EPUB.
 
 ### Changed (web service)
 - The page's header shows the ePubLift icon (the grey and orange ribbons over

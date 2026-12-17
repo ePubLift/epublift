@@ -44,7 +44,6 @@ col-done = Zrobione
 done-repaired = Naprawiono
 done-optimized = Zoptymalizowano
 done-metadata = Edytowano
-done-kobo = Kobo
 tile-books = Książki
 tile-warnings = Ostrzeżenia
 tile-errors = Błędy
@@ -56,7 +55,7 @@ progress-done = { $total ->
    *[other] Gotowe · { $total } książek w { $secs } s
 }
 col-title = Tytuł
-col-epub = EPUB
+col-format = Format
 col-size = Rozmiar
 status-valid = Poprawna
 status-warnings = Ostrzeżenia

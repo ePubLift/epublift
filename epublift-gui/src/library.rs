@@ -68,7 +68,11 @@ pub fn cache_file(folder: &Path) -> Option<PathBuf> {
 pub fn load(folder: &Path) -> Option<Cache> {
     let file = std::fs::File::open(cache_file(folder)?).ok()?;
     let gz = flate2::read::GzDecoder::new(std::io::BufReader::new(file));
-    let c: Cache = serde_json::from_reader(gz).ok()?;
+    let mut c: Cache = serde_json::from_reader(gz).ok()?;
+    // Up to gui-v0.9.1 a book a Kobo copy was made from was marked `kobo`.
+    for r in &mut c.books {
+        r.done.retain(|k| k != "kobo");
+    }
     (c.folder == folder).then_some(c)
 }
 
