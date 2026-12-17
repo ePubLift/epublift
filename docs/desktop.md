@@ -32,7 +32,9 @@ asks once before the first start:
   protected your PC", choose **More info › Run anyway**.
 - **Linux**: unpack and start `epublift-gui`. It needs a desktop session (X11
   or Wayland) and a GPU driver with Vulkan or OpenGL, as any recent desktop
-  has.
+  has. To have it in the applications menu with its icon, run
+  `./add-to-menu.sh` in the unpacked folder (your user only, no root; run it
+  again after moving the folder, `--remove` takes it out).
 
 Each file has a `.sha256` beside it (`shasum -a 256 -c <file>.sha256` on
 macOS, `sha256sum -c` on Linux) and a

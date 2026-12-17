@@ -39,6 +39,11 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 tar = { version = "0.4", default-features = false }
 
+# The icon and version inside the Windows program (build.rs); runs the SDK's
+# resource compiler, no C compiler.
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
 # Moving a book to the Trash: macOS asks NSFileManager itself (it says where
 # the book went, for Undo; objc2 is already in the build through winit);
 # Windows and Linux use the trash crate (pure Rust).

@@ -14,6 +14,12 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - Metadata: the Published calendar has **Month only** beside *Year only*, for a
   book that names a month and a year ("May 2019"); it is written `YYYY-MM`.
 
+- Windows: `ePubLift.exe` carries the app's icon, name and version, so
+  Explorer, the taskbar and Task Manager show them.
+- Linux: the download has `add-to-menu.sh`, which puts ePubLift with its icon
+  in the applications menu (your user only; `--remove` takes it out). An app
+  updated from inside does not get it; download the `.tar.gz` once for it.
+
 ### Changed (desktop)
 - Metadata: a publication date shows its month in words in every European
   language, Turkish and Indonesian, as English did ("14 Kasım 2026", not

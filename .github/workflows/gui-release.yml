@@ -172,6 +172,21 @@ jobs:
           cp LICENSE "$n/"
           7z a "$n.zip" "$n"
 
+      # build.rs puts the icon, name and version into the program.
+      - name: Check the program's resources (Windows)
+        if: matrix.platform == 'windows-x64'
+        shell: pwsh
+        run: |
+          $exe = "${{ steps.v.outputs.name }}/ePubLift.exe"
+          $v = (Get-Item $exe).VersionInfo
+          $v | Format-List ProductName, FileDescription, ProductVersion
+          if ($v.ProductName -ne "ePubLift") { throw "no version resource" }
+          if ($v.ProductVersion -ne "${{ steps.v.outputs.version }}") { throw "wrong version" }
+          Add-Type -Namespace Win -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconExW(string file, int index, IntPtr large, IntPtr small, uint n);'
+          $icons = [Win.Shell]::ExtractIconExW((Resolve-Path $exe).Path, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
+          "icons in the program: $icons"
+          if ($icons -lt 1) { throw "no icon" }
+
       - name: Build and package (Linux)
         if: startsWith(matrix.platform, 'linux-')
         shell: bash
@@ -184,6 +199,9 @@ jobs:
           mkdir "$n"
           cp "target/${{ matrix.target }}/release/epublift-gui" "$n/"
           cp LICENSE "$n/"
+          # The applications menu entry and its icon, put in place by hand.
+          cp epublift-gui/linux/add-to-menu.sh "$n/"
+          cp assets/logo.svg "$n/ePubLift.svg"
           tar -czf "$n.tar.gz" "$n"
           # What it needs from the system at start (the rest is loaded later:
           # X11 or Wayland, Vulkan or OpenGL).
