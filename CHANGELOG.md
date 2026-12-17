@@ -10,10 +10,15 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Changed (web service)
+- The page's header shows the ePubLift icon (the grey and orange ribbons over
+  the page) instead of the old document mark, as the favicon already did.
+
+## [gui-v0.10.0] - 2026-12-18
+
 ### Added (desktop)
 - Metadata: the Published calendar has **Month only** beside *Year only*, for a
   book that names a month and a year ("May 2019"); it is written `YYYY-MM`.
-
 - Windows: `ePubLift.exe` carries the app's icon, name and version, so
   Explorer, the taskbar and Task Manager show them.
 - Linux: the download has `add-to-menu.sh`, which puts ePubLift with its icon
@@ -30,10 +35,6 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   "KEPUB 3.0", so a book and its Kobo copy can be told apart; sorting by it
   puts the KEPUBs together. **Done** no longer says "Kobo" on the book a copy
   was made from: that file is still an EPUB.
-
-### Changed (web service)
-- The page's header shows the ePubLift icon (the grey and orange ribbons over
-  the page) instead of the old document mark, as the favicon already did.
 
 ## [gui-v0.9.1] - 2026-12-16
 
