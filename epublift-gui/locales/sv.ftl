@@ -116,11 +116,13 @@ blang-use = Använd ”{ $tag }”
 f-published = Utgiven
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = januari februari mars april maj juni juli augusti september oktober november december
+cal-months-day = { cal-months }
 cal-weekdays = må ti on to fr lö sö
-date-day = { $y }-{ $mm }-{ $dd }
+date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
 date-none = Inte angivet
 date-year = Bara år
+date-month-only = Bara månad
 date-clear = Rensa
 f-publisher = Förlag
 f-series = Serie

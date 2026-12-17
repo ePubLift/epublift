@@ -330,6 +330,22 @@ mod tests {
     }
 
     #[test]
+    fn months_beside_a_day() {
+        for l in &LANGS {
+            let i = I18n::new(l.code);
+            for id in ["cal-months", "cal-months-day"] {
+                assert_eq!(i.t(id).split(' ').count(), 12, "{} {id}", l.code);
+            }
+        }
+        let nov = |code: &str| {
+            let all = I18n::new(code).t("cal-months-day");
+            all.split(' ').nth(10).unwrap().to_string()
+        };
+        assert_eq!(nov("tr"), "Kasım");
+        assert_eq!(nov("pl"), "listopada");
+    }
+
+    #[test]
     fn decimals_use_the_language_sign() {
         assert_eq!(I18n::new("tr").dec(3.54, 1), "3,5");
         assert_eq!(I18n::new("ja").dec(3.54, 1), "3.5");

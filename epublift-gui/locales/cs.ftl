@@ -111,11 +111,13 @@ blang-use = Použít „{ $tag }“
 f-published = Vydáno
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = leden únor březen duben květen červen červenec srpen září říjen listopad prosinec
+cal-months-day = ledna února března dubna května června července srpna září října listopadu prosince
 cal-weekdays = po út st čt pá so ne
-date-day = { $d }. { $m }. { $y }
+date-day = { $d }. { $month } { $y }
 date-month = { $month } { $y }
 date-none = Nenastaveno
 date-year = Jen rok
+date-month-only = Jen měsíc
 date-clear = Vymazat
 f-publisher = Nakladatel
 f-series = Řada

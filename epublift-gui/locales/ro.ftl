@@ -111,11 +111,13 @@ blang-use = Folosește „{ $tag }”
 f-published = Publicată
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = ianuarie februarie martie aprilie mai iunie iulie august septembrie octombrie noiembrie decembrie
+cal-months-day = { cal-months }
 cal-weekdays = lu ma mi jo vi sâ du
-date-day = { $dd }.{ $mm }.{ $y }
+date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
 date-none = Nesetată
 date-year = Doar anul
+date-month-only = Doar luna
 date-clear = Golește
 f-publisher = Editură
 f-series = Serie

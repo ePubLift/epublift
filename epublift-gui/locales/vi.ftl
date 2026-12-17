@@ -107,11 +107,13 @@ blang-use = Dùng “{ $tag }”
 f-published = Xuất bản
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = Th1 Th2 Th3 Th4 Th5 Th6 Th7 Th8 Th9 Th10 Th11 Th12
+cal-months-day = { cal-months }
 cal-weekdays = T2 T3 T4 T5 T6 T7 CN
-date-day = { $dd }/{ $mm }/{ $y }
+date-day = { $d } tháng { $m }, { $y }
 date-month = tháng { $m }/{ $y }
 date-none = Chưa đặt
 date-year = Chỉ năm
+date-month-only = Chỉ tháng
 date-clear = Xóa
 f-publisher = Nhà xuất bản
 f-series = Bộ sách

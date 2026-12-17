@@ -113,11 +113,13 @@ blang-use = “{ $tag }” kullan
 f-published = Yayın tarihi
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık
+cal-months-day = { cal-months }
 cal-weekdays = Pt Sa Ça Pe Cu Ct Pz
-date-day = { $dd }.{ $mm }.{ $y }
+date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
 date-none = Belirtilmemiş
 date-year = Yalnızca yıl
+date-month-only = Yalnızca ay
 date-clear = Temizle
 f-publisher = Yayınevi
 f-series = Seri

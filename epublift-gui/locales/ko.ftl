@@ -109,11 +109,13 @@ blang-use = “{ $tag }” 사용
 f-published = 출간일
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = 1월 2월 3월 4월 5월 6월 7월 8월 9월 10월 11월 12월
+cal-months-day = { cal-months }
 cal-weekdays = 월 화 수 목 금 토 일
 date-day = { $y }. { $m }. { $d }.
 date-month = { $y }년 { $m }월
 date-none = 지정 안 됨
 date-year = 연도만
+date-month-only = 월만
 date-clear = 지우기
 f-publisher = 출판사
 f-series = 시리즈

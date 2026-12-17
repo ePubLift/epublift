@@ -122,11 +122,13 @@ blang-use = Use “{ $tag }”
 f-published = Published
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = January February March April May June July August September October November December
+cal-months-day = { cal-months }
 cal-weekdays = Mo Tu We Th Fr Sa Su
 date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
 date-none = Not set
 date-year = Year only
+date-month-only = Month only
 date-clear = Clear
 f-publisher = Publisher
 f-series = Series

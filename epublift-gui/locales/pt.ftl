@@ -120,11 +120,13 @@ blang-use = Usar «{ $tag }»
 f-published = Publicado
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro
+cal-months-day = { cal-months }
 cal-weekdays = seg ter qua qui sex sáb dom
-date-day = { $dd }/{ $mm }/{ $y }
+date-day = { $d } de { $month } de { $y }
 date-month = { $month } de { $y }
 date-none = Não indicada
 date-year = Só o ano
+date-month-only = Só o mês
 date-clear = Limpar
 f-publisher = Editora
 f-series = Série

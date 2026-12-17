@@ -107,11 +107,13 @@ blang-use = „{ $tag }” használata
 f-published = Megjelent
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = január február március április május június július augusztus szeptember október november december
+cal-months-day = { cal-months }
 cal-weekdays = H K Sze Cs P Szo V
-date-day = { $y }. { $mm }. { $dd }.
+date-day = { $y }. { $month } { $d }.
 date-month = { $y }. { $month }
 date-none = Nincs megadva
 date-year = Csak év
+date-month-only = Csak hónap
 date-clear = Törlés
 f-publisher = Kiadó
 f-series = Sorozat

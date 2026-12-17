@@ -109,11 +109,13 @@ blang-use = 使用“{ $tag }”
 f-published = 出版日期
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = 1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月
+cal-months-day = { cal-months }
 cal-weekdays = 一 二 三 四 五 六 日
 date-day = { $y }年{ $m }月{ $d }日
 date-month = { $y }年{ $m }月
 date-none = 未设置
 date-year = 仅年份
+date-month-only = 仅月份
 date-clear = 清除
 f-publisher = 出版社
 f-series = 丛书

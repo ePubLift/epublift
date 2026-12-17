@@ -107,11 +107,13 @@ blang-use = Gunakan “{ $tag }”
 f-published = Terbit
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = Januari Februari Maret April Mei Juni Juli Agustus September Oktober November Desember
+cal-months-day = { cal-months }
 cal-weekdays = Sen Sel Rab Kam Jum Sab Min
-date-day = { $dd }/{ $mm }/{ $y }
+date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
 date-none = Belum diatur
 date-year = Hanya tahun
+date-month-only = Hanya bulan
 date-clear = Hapus
 f-publisher = Penerbit
 f-series = Seri

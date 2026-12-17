@@ -10,6 +10,17 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop)
+- Metadata: the Published calendar has **Month only** beside *Year only*, for a
+  book that names a month and a year ("May 2019"); it is written `YYYY-MM`.
+
+### Changed (desktop)
+- Metadata: a publication date shows its month in words in every European
+  language, Turkish and Indonesian, as English did ("14 Kasım 2026", not
+  "14.11.2026"), so day and month cannot be confused. Vietnamese writes
+  "14 tháng 11, 2026"; Japanese, Korean and Chinese stay year first. The date
+  in the book keeps its form.
+
 ### Changed (web service)
 - The page's header shows the ePubLift icon (the grey and orange ribbons over
   the page) instead of the old document mark, as the favicon already did.

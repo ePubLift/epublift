@@ -5422,7 +5422,7 @@ impl App {
             c(p.muted),
         );
         let blang_anchor = br;
-        // Published: shown day/month/year in the UI language; a key opening
+        // Published: shown with its month in words; a key opening
         // the calendar. A value that is not a date is shown as it is.
         lab(ui, x_l2, yy, "f-published");
         let dr = Rect::from_min_size(pos2(x_i2, yy), vec2(inner.right() - x_i2, row));
@@ -8382,7 +8382,8 @@ impl App {
     }
 
     /// The Published calendar: month and year (typed) with steps, a month
-    /// grid, then "Year only" and "Clear". A picked day is written `YYYY-MM-DD`; nothing changes until
+    /// grid, then "Year only", "Month only" and "Clear". A picked day is
+    /// written `YYYY-MM-DD`, a month `YYYY-MM`; nothing changes until
     /// something is picked.
     fn date_menu(&mut self, ui: &mut egui::Ui, cx: &Ctx, anchor: Rect) {
         let p = cx.p;
@@ -8603,6 +8604,24 @@ impl App {
                 .clicked()
                 {
                     picked = Some(format!("{:04}", view.0));
+                }
+                let lm = cx.t("date-month-only");
+                let mw = key_w(ui, cx, &lm, 12.0, false);
+                let month_on = cur == Some(dates::Date::Month(view.0, view.1));
+                if key(
+                    ui,
+                    cx,
+                    Rect::from_min_size(pos2(yo.right() + 6.0, y), vec2(mw, 30.0)),
+                    "cal-monthonly",
+                    &lm,
+                    KeyKind::Plain,
+                    month_on,
+                    Lead::None,
+                    false,
+                )
+                .clicked()
+                {
+                    picked = Some(format!("{:04}-{:02}", view.0, view.1));
                 }
                 if !m.date.trim().is_empty() {
                     let lc = cx.t("date-clear");
@@ -10464,11 +10483,14 @@ fn seg_lines(ui: &egui::Ui, cx: &Ctx, x: f32, max_x: f32, opts: &[String]) -> us
     opts.len().div_ceil(per)
 }
 
-/// The Published value for the key: day/month/year in the UI language, a
-/// month and year, a year, or the text as it is when it is no date.
+/// The Published value for the key: a day with its month in words, in the UI
+/// language, a month and year, a year, or the text as it is when it is no
+/// date.
 fn date_label(cx: &Ctx, raw: &str) -> String {
-    let month = |m: u32| {
-        let all = cx.t("cal-months");
+    // `cal-months-day` holds the form a month takes beside a day (the genitive
+    // in Czech, Polish, Russian and Ukrainian).
+    let month = |id: &str, m: u32| {
+        let all = cx.t(id);
         all.split(' ').nth(m as usize - 1).unwrap_or("").to_string()
     };
     match dates::parse(raw) {
@@ -10479,7 +10501,7 @@ fn date_label(cx: &Ctx, raw: &str) -> String {
                 ("dd", Arg::S(&format!("{d:02}"))),
                 ("m", Arg::S(&m.to_string())),
                 ("mm", Arg::S(&format!("{m:02}"))),
-                ("month", Arg::S(&month(m))),
+                ("month", Arg::S(&month("cal-months-day", m))),
                 ("y", Arg::S(&format!("{y:04}"))),
             ],
         ),
@@ -10487,7 +10509,7 @@ fn date_label(cx: &Ctx, raw: &str) -> String {
             "date-month",
             &[
                 ("m", Arg::S(&m.to_string())),
-                ("month", Arg::S(&month(m))),
+                ("month", Arg::S(&month("cal-months", m))),
                 ("y", Arg::S(&format!("{y:04}"))),
             ],
         ),

@@ -125,11 +125,13 @@ blang-use = Использовать «{ $tag }»
 f-published = Издано
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь
+cal-months-day = января февраля марта апреля мая июня июля августа сентября октября ноября декабря
 cal-weekdays = пн вт ср чт пт сб вс
-date-day = { $dd }.{ $mm }.{ $y }
+date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
 date-none = Не указана
 date-year = Только год
+date-month-only = Только месяц
 date-clear = Очистить
 f-publisher = Издательство
 f-series = Серия

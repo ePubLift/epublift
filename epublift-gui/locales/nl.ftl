@@ -121,11 +121,13 @@ blang-use = „{ $tag }” gebruiken
 f-published = Verschenen
 # Published date: month names and weekdays (Monday first), space-separated.
 cal-months = januari februari maart april mei juni juli augustus september oktober november december
+cal-months-day = { cal-months }
 cal-weekdays = ma di wo do vr za zo
-date-day = { $dd }-{ $mm }-{ $y }
+date-day = { $d } { $month } { $y }
 date-month = { $month } { $y }
 date-none = Niet opgegeven
 date-year = Alleen jaar
+date-month-only = Alleen maand
 date-clear = Wissen
 f-publisher = Uitgever
 f-series = Reeks
