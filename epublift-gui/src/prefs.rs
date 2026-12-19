@@ -40,6 +40,9 @@ pub struct Prefs {
     pub images: usize,
     /// Optimize's image quality, when images are converted.
     pub quality: u8,
+    /// Optimize's image compression, when images are converted: 0 balanced,
+    /// 1 smallest (imagoverto's `smaller`: slow, no time limit, Stop ends it).
+    pub compression: usize,
     /// Optimize's fonts: 0 as they are, 1 cut to the book's characters.
     pub fonts: usize,
     /// Optimize writes: 0 a copy (the original kept), 1 over the original.
@@ -83,6 +86,7 @@ impl Default for Prefs {
             target: 0,
             images: 0,
             quality: 80,
+            compression: 0,
             fonts: 0,
             optimize_save: 0,
             kobo_images: 0,
@@ -150,6 +154,9 @@ impl Prefs {
         }
         if self.images > 4 {
             self.images = d.images;
+        }
+        if self.compression > 1 {
+            self.compression = d.compression;
         }
         if !(1..=100).contains(&self.quality) {
             self.quality = d.quality;

@@ -168,6 +168,9 @@ struct OptState {
     /// Where Save put it, or why it could not.
     saved: Option<Result<PathBuf, String>>,
     job: Option<std::sync::mpsc::Receiver<OptJob>>,
+    /// While the optimizer runs: its Stop, and how far its images are.
+    stop: Option<epublift::Cancel>,
+    progress: Option<std::sync::Arc<epublift::ImageProgress>>,
 }
 
 /// Optimize and eReader share a screen; this says which one is drawing.
@@ -6439,6 +6442,7 @@ impl App {
             v34: self.s.target == 1,
             images: self.s.images,
             quality: self.s.quality,
+            smallest: self.s.compression == 1,
             subset_fonts: self.s.fonts == 1,
         }
     }
@@ -6476,6 +6480,10 @@ impl App {
             Lane::EReader => optimize::kobo_options(self.s.kobo_images, self.s.kobo_styles),
         };
         opts.image_workers = Some(self.s.cores.max(1));
+        let stop = epublift::Cancel::new();
+        let progress = std::sync::Arc::new(epublift::ImageProgress::default());
+        opts.cancel = Some(stop.clone());
+        opts.image_progress = Some(progress.clone());
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let o = opts.clone();
@@ -6490,6 +6498,11 @@ impl App {
             ctx.request_repaint();
         });
         self.opt.job = Some(rx);
+        self.opt.stop = Some(stop);
+        self.opt.progress = Some(progress);
+        // The token and the counter stay out of the options kept for Save.
+        opts.cancel = None;
+        opts.image_progress = None;
         self.opt.opts = Some(opts);
         self.opt.done = None;
         self.opt.temp = None;
@@ -6561,6 +6574,8 @@ impl App {
             }
         };
         self.opt.job = None;
+        self.opt.stop = None;
+        self.opt.progress = None;
         match job {
             OptJob::Checked(b, fixable) => {
                 if std::mem::take(&mut self.opt_auto) && (b.errors == 0 || fixable == Some(0)) {
@@ -7472,13 +7487,35 @@ impl App {
 
         // Bottom row.
         let mut right = main.right();
+        // While images are encoded: how many of how many.
+        let images_done = self.opt.progress.as_ref().and_then(|g| {
+            let total = g.total.load(std::sync::atomic::Ordering::Relaxed);
+            (total > 0).then(|| {
+                let done = g.done.load(std::sync::atomic::Ordering::Relaxed);
+                (done.min(total), total)
+            })
+        });
+        if busy && self.opt.progress.is_some() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+        }
         let (line, lamp_col) = if busy {
+            let working = cx.t(if check.is_none() {
+                "opt-checking"
+            } else {
+                if ere { "ere-working" } else { "opt-working" }
+            });
             (
-                cx.t(if check.is_none() {
-                    "opt-checking"
-                } else {
-                    if ere { "ere-working" } else { "opt-working" }
-                }),
+                match images_done {
+                    Some((n, total)) if check.is_some() => format!(
+                        "{working} · {}",
+                        cx.ta(
+                            "opt-images-progress",
+                            &[("n", Arg::N(n as i64)), ("total", Arg::N(total as i64))]
+                        )
+                    ),
+                    _ => working,
+                },
                 Some(p.warn),
             )
         } else {
@@ -7537,13 +7574,41 @@ impl App {
                     cx.ta(&lk("opt-rose"), &[("kinds", Arg::S(&kinds.join(", ")))]),
                     Some(p.err),
                 ),
+                (Some(Err(optimize::Fail::Stopped)), _) => (cx.t("opt-stopped"), Some(p.warn)),
                 (None, _) => (String::new(), None),
             }
         };
+        // Stop: the optimizer ends within moments and writes nothing.
+        if busy
+            && check.is_some()
+            && let Some(stop) = self.opt.stop.clone()
+        {
+            let l = cx.t("opt-stop");
+            let w = key_w(ui, cx, &l, 14.0, false);
+            let r = Rect::from_min_size(pos2(right - w, by), vec2(w, 36.0));
+            if key(
+                ui,
+                cx,
+                r,
+                "opt-stop",
+                &l,
+                KeyKind::Plain,
+                stop.is_cancelled(),
+                Lead::None,
+                false,
+            )
+            .clicked()
+            {
+                stop.cancel();
+            }
+            right = r.left() - 12.0;
+        }
         if !busy {
             let valid = check.as_ref().is_some_and(|b| b.errors == 0);
             let stays = check.as_ref().is_some_and(&errors_stay);
-            if (valid || stays) && done.is_none() {
+            // After a Stop the book can be optimized again.
+            let stopped = matches!(done, Some(Err(optimize::Fail::Stopped)));
+            if (valid || stays) && (done.is_none() || stopped) {
                 let l = cx.t(match (ere, stays) {
                     (false, false) => "mode-optimize",
                     (false, true) => "opt-run-anyway",
@@ -9745,10 +9810,22 @@ impl App {
         let fdy = (seg_lines(ui, cx, ix, rseg, &font_opts) - 1) as f32 * SEG_LINE;
         let note_fonts =
             (self.s.fonts == 1).then(|| note(cx.t("fonts-cut-note"), rx + colw - 16.0 - ix));
-        let opt_rows = if converting { 5 } else { 4 };
+        // Compression, for a conversion to a new format (JPEG has none).
+        let compressing = converting && self.s.images != 4;
+        let comp_opts = [cx.t("comp-balanced"), cx.t("comp-smallest")];
+        let cdy = if compressing {
+            (seg_lines(ui, cx, ix, rseg, &comp_opts) - 1) as f32 * SEG_LINE
+        } else {
+            0.0
+        };
+        let note_comp = (compressing && self.s.compression == 1)
+            .then(|| note(cx.t("comp-smallest-note"), rx + colw - 16.0 - ix));
+        let opt_rows = 4 + usize::from(converting) + usize::from(compressing);
         let opt_extra = mdy
             + idy
             + fdy
+            + cdy
+            + note_comp.as_ref().map_or(0.0, |g| g.size().y + 8.0)
             + note_34.as_ref().map_or(0.0, |g| g.size().y + 8.0)
             + note_jpeg.as_ref().map_or(0.0, |g| g.size().y + 8.0)
             + note_fonts.as_ref().map_or(0.0, |g| g.size().y + 8.0);
@@ -9815,6 +9892,31 @@ impl App {
             seg(ui, cx, ix, oy, rseg, "quality", &q_opts, &mut qi);
             self.s.quality = qualities[qi];
             oy += row + 12.0;
+        }
+        if compressing {
+            caps(
+                ui,
+                cx,
+                pos2(rx + 16.0, oy + 15.0),
+                &cx.t("s-compression"),
+                Align2::LEFT_CENTER,
+            );
+            seg(
+                ui,
+                cx,
+                ix,
+                oy,
+                rseg,
+                "compression",
+                &comp_opts,
+                &mut self.s.compression,
+            );
+            if let Some(g) = note_comp {
+                let h = g.size().y;
+                painter.galley(pos2(ix, oy + row + cdy + 6.0), g, c(p.muted));
+                oy += h + 8.0;
+            }
+            oy += row + 12.0 + cdy;
         }
         caps(
             ui,

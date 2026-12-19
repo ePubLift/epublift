@@ -70,6 +70,13 @@ struct Args {
     #[arg(long, default_value_t = 80, value_parser = clap::value_parser!(u8).range(1..=100))]
     quality: u8,
 
+    /// How much encoding time is spent on a smaller image file when images are
+    /// re-encoded: "smaller" takes longer (AVIF about seven times as long),
+    /// "faster" gives larger files. Never changes the image quality or its
+    /// width and height. JPEG and PNG have no such setting.
+    #[arg(long, value_enum, value_name = "smaller|balanced|faster", default_value_t = CompressionArg::Balanced)]
+    image_compression: CompressionArg,
+
     /// Path to write the summary size report [default: <input>_report.txt beside the output]
     #[arg(long)]
     report: Option<PathBuf>,
@@ -626,6 +633,24 @@ struct RestoreArgs {
     /// smallest of WebP, JPEG XL and AVIF per image).
     #[arg(long, value_name = IMAGE_FORMAT_NAME, value_parser = IMAGE_FORMATS)]
     image_format: Option<String>,
+}
+
+/// `--image-compression`'s values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+enum CompressionArg {
+    Smaller,
+    Balanced,
+    Faster,
+}
+
+impl From<CompressionArg> for epublift::ImageCompression {
+    fn from(c: CompressionArg) -> Self {
+        match c {
+            CompressionArg::Smaller => epublift::ImageCompression::Smaller,
+            CompressionArg::Balanced => epublift::ImageCompression::Balanced,
+            CompressionArg::Faster => epublift::ImageCompression::Faster,
+        }
+    }
 }
 
 /// `--image-format`'s values: the 3.4 ones only with the `epub34` feature.
@@ -1884,6 +1909,9 @@ fn run_convert(args: Args) -> Result<()> {
         },
         image_policy,
         image_deadline: None,
+        image_compression: args.image_compression.into(),
+        cancel: None,
+        image_progress: None,
         image_workers: None,
         kepub: args.kepub,
         kepub_webp: args.kepub_webp || (args.kepub && args.webp),
@@ -1928,7 +1956,17 @@ fn run_convert(args: Args) -> Result<()> {
     // (CLI.md §5).
     eprintln!("[*] Starting optimization for: {}", input_name);
     eprintln!("[*] Target output path: {}", output_path.display());
-    if convert_images {
+    if convert_images && args.image_compression != CompressionArg::Balanced {
+        eprintln!(
+            "[*] Image quality: {}%, compression: {}",
+            options.quality,
+            if args.image_compression == CompressionArg::Smaller {
+                "smaller (slower)"
+            } else {
+                "faster (larger files)"
+            }
+        );
+    } else if convert_images {
         eprintln!("[*] Image quality: {}%", options.quality);
     } else {
         eprintln!("[*] Images: kept as they are (--webp re-encodes them)");
@@ -2092,6 +2130,9 @@ fn run_restore(args: &RestoreArgs) -> Result<()> {
             },
             image_policy,
             image_deadline: None,
+            image_compression: epublift::ImageCompression::Balanced,
+            cancel: None,
+            image_progress: None,
             image_workers: None,
             kepub: args.kepub,
             kepub_webp: args.kepub_webp || (args.kepub && args.webp),

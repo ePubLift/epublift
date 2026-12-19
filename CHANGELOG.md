@@ -10,7 +10,59 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (CLI)
+- `--image-compression smaller|balanced|faster` on the default command: how
+  much encoding time is spent on a smaller image file when images are
+  re-encoded. `smaller` takes longer (AVIF about seven times as long as
+  `balanced`, the default); quality and dimensions never change. Measured on
+  421 book covers: AVIF 73% smaller than the originals against 70% at
+  `balanced`, median 5.5 s per cover against 1.1 s.
+
+### Added (desktop)
+- Settings › Optimize › **Compression**: *Balanced* or *Smallest* (slow, no
+  time limit), when images are converted to WebP, AVIF or JPEG XL.
+- While Optimize or eReader runs, the status line counts the images done, and
+  **Stop** ends the run at once without writing anything.
+
+### Fixed (CLI, web service, desktop)
+- The upgrade no longer breaks a page whose `<html>` declares its namespace in
+  single quotes or with spaces around `=` (`xmlns='…'`, `xmlns = "…"`): it
+  added a second `xmlns`, which made the page unreadable XML (#81).
+- A UTF-16 page or package document is now written as UTF-8 with every
+  character kept, its declaration and `<meta>` charset updated; before, its
+  text came out garbled, or the upgrade stopped on a UTF-16 package document.
+  A page in another encoding (ISO-8859-1 and the like, which EPUB does not
+  allow) is now left exactly as it is, with a warning, instead of having its
+  accented letters turned into U+FFFD (#81). The upgrade no longer rewrites a
+  page it did not change.
+- Converting images no longer breaks links whose address only contains an
+  image's name: when `a.jpg` became `a.webp`, a link to a page named
+  `a.jpg.wrap.xhtml`, or to another image `ba.jpg`, was renamed too while
+  the file kept its name, so a valid book came out with "not in the
+  publication" errors (seen in Project Gutenberg books). Only whole
+  references are rewritten now.
+- A link whose address has `&lang=` (or another entity name) without a
+  semicolon keeps its address: the upgrade's repair pass now writes
+  `&amp;lang=` instead of turning it into `〈` (epubsana 0.53.0; #81, second
+  part). In the web service's and the desktop's Repair as well.
+
+### Changed (CLI, web service, desktop)
+- Validation by epubveri 0.59.0: a character reference to a surrogate or above
+  U+10FFFF, and a processing instruction named `xml` in any case, are now
+  fatal (epubcheck 5.4.0 agrees), so a book known as valid may be reported
+  invalid for one of them.
+- Images by imagoverto 0.2.1: AVIF is encoded by zenravif, and an image's
+  colour profile is kept instead of being converted to sRGB.
+- kepubverto 0.9.1: in a KEPUB's navigation document, a link that holds only an
+  image no longer gets a `koboSpan`, which made a valid book invalid.
+- paginaverto 0.3.9 (dependencies only; PDF import output unchanged).
+
 ### Changed (web service)
+- The browser's Validate and Repair run epubveri 0.59.0 and epubsana 0.53.0,
+  the same as the CLI.
+- The 90-second AVIF deadline now stops an AVIF encode still running then
+  (within milliseconds) and encodes that image as WebP; before, it guessed
+  each encode's time from the image's size and could guess wrong both ways.
 - The page's header shows the ePubLift icon (the grey and orange ribbons over
   the page) instead of the old document mark, as the favicon already did.
 

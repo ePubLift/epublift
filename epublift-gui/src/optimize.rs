@@ -25,6 +25,8 @@ pub struct Choice {
     pub images: usize,
     /// Image quality, 1–100, when images are converted.
     pub quality: u8,
+    /// The smallest files (imagoverto's `smaller`), at a longer encode.
+    pub smallest: bool,
     /// Cut each embedded font to the characters the book uses.
     pub subset_fonts: bool,
 }
@@ -57,6 +59,11 @@ impl Choice {
                 epublift::ImageStrategy::WebP
             },
             image_policy,
+            image_compression: if self.smallest {
+                epublift::ImageCompression::Smaller
+            } else {
+                epublift::ImageCompression::Balanced
+            },
             subset_fonts: self.subset_fonts,
             ..Default::default()
         }
@@ -272,6 +279,8 @@ pub enum Fail {
     Worse(usize),
     /// [`Gate::NotWorse`]: these kinds of error (id) would have grown.
     Rose(Vec<String>),
+    /// The user pressed Stop: nothing written.
+    Stopped,
     Other(String),
 }
 
@@ -335,8 +344,13 @@ pub fn preview_with(
     let tmp = TempBook::new();
     let mut opts = opts.clone();
     opts.output = Some(tmp.path().to_path_buf());
-    let report =
-        epublift::convert(input, &opts, |_| {}).map_err(|e| Fail::Other(format!("{e:#}")))?;
+    let report = epublift::convert(input, &opts, |_| {}).map_err(|e| {
+        if e.downcast_ref::<epublift::Stopped>().is_some() {
+            Fail::Stopped
+        } else {
+            Fail::Other(format!("{e:#}"))
+        }
+    })?;
     let after = epubveri::validate_path(tmp.path()).map_err(|e| Fail::Other(e.to_string()))?;
     let (errors, warnings) = (after.errors() + after.fatals(), after.warnings());
     let mut alt_revealed = 0;
@@ -442,6 +456,7 @@ mod tests {
             v34: false,
             images: 0,
             quality: 80,
+            smallest: false,
             subset_fonts: false,
         };
         let (pv, tmp) = preview_with(&book, &c.options(), Gate::Valid).unwrap();
@@ -577,6 +592,7 @@ mod tests {
             v34: false,
             images: 0,
             quality: 80,
+            smallest: false,
             subset_fonts: false,
         }
         .options();
@@ -598,11 +614,13 @@ mod tests {
             v34: false,
             images: 2,
             quality: 0,
+            smallest: true,
             subset_fonts: true,
         }
         .options();
         assert_eq!(o.quality, 1);
         assert!(o.subset_fonts);
+        assert_eq!(o.image_compression, epublift::ImageCompression::Smaller);
         assert!(matches!(
             o.image_policy,
             Some(epublift::FormatPolicy::Fixed(epublift::ImageFormat::WebP))
@@ -611,6 +629,7 @@ mod tests {
             v34: true,
             images: 2,
             quality: 80,
+            smallest: false,
             subset_fonts: false,
         }
         .options();
@@ -622,6 +641,7 @@ mod tests {
             v34: true,
             images: 3,
             quality: 80,
+            smallest: false,
             subset_fonts: false,
         }
         .options();
@@ -633,6 +653,7 @@ mod tests {
             v34: false,
             images: 3,
             quality: 80,
+            smallest: false,
             subset_fonts: false,
         }
         .options();
@@ -644,6 +665,7 @@ mod tests {
             v34: true,
             images: 0,
             quality: 80,
+            smallest: false,
             subset_fonts: false,
         }
         .options();
@@ -656,6 +678,7 @@ mod tests {
             v34: false,
             images: 4,
             quality: 80,
+            smallest: false,
             subset_fonts: false,
         }
         .options();

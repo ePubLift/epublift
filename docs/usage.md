@@ -100,6 +100,7 @@ epublift -i book.epub -o optimized_book.epub --quality 85 --report stats_report.
 | `-i` | `--input` | **[Required]** Path to the original EPUB file | *None* |
 | `-o` | `--output` | Path to save the modernized EPUB | `<input>_v3.3.epub` |
 | | `--quality`| Image quality (1-100) when images are re-encoded (`--webp`, `--target 3.4`) | `80` |
+| | `--image-compression` | Encoding time against file size when images are re-encoded: `smaller` takes longer for a smaller file (AVIF about seven times as long), `faster` gives larger files. Quality and dimensions never change; JPEG and PNG have no such setting | `balanced` |
 | | `--report` | Path to write the conversion audit report | `<input>_report.txt`, beside the output |
 | `-f` | `--force` | Permit replacing existing output files (never the input); without it an existing file is refused (exit 2) | *off* |
 | | `--format` | Report format: `human`, the only one this command has | `human` |
@@ -217,6 +218,11 @@ epublift -i book.epub --webp   # images re-encoded to WebP where smaller
 ```
 
 `--keep-images` (the old way to ask for the default) still works. `--target 3.4` re-encodes images to its new formats (AVIF for photos, WebP for line-art; `--image-format avif|jxl|best` chooses otherwise), because that is what asking for 3.4 is for; add `--keep-images` to upgrade to 3.4 without touching them. Images are converted on all cores but two at once, one image per core.
+`--image-compression smaller` spends more time for smaller files: measured on
+421 book covers (imagoverto 0.2.1, quality 80), AVIF covers came out 73% smaller
+than the originals against 70% at `balanced`, at a median of 5.5 s per cover
+against 1.1 s; WebP gains almost nothing from it. The format matters more than
+the level.
 
 `--image-format jpeg` goes the other way, for readers that show neither WebP
 nor the 3.4 formats: WebP, AVIF and JPEG XL images become JPEG, or PNG where

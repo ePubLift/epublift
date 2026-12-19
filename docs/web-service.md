@@ -10,9 +10,12 @@ choose a mode from the switcher at the top of the panel:
   off by default). A **Target
   version** selector also offers **EPUB 3.4** (experimental) — the draft spec's
   new **AVIF** and **JPEG XL** image formats; pick AVIF, JPEG XL, WebP, or
-  keep original. AVIF is slow to encode: an image whose AVIF would not be
-  done within 90 seconds of the upload is encoded as WebP instead, so the
-  request stays within the 120-second limit. The result then says how many
+  keep original. AVIF is slow to encode: an AVIF encode still running
+  90 seconds after the upload is stopped and that image, and every image
+  after it, is encoded as WebP instead, so the request stays within the
+  120-second limit. The web service encodes at imagoverto's `balanced` level;
+  the slower `smaller` level is in the CLI (`--image-compression`) and the
+  desktop app. The result then says how many
   images became WebP. A book's images are converted on several cores at
   once: all cores but two, shared among the conversions running.
   Under EPUB 3.3, *JPEG* turns a book's WebP, AVIF and JPEG XL images back

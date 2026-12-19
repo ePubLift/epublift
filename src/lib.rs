@@ -65,8 +65,9 @@ use opf::RewriteParams;
 
 pub use fonts::{FontMetric, FontOutcome};
 pub use images::{
-    EstimateInput, FormatEstimate, FormatPolicy, ImageFormat, ImageMetric, default_image_workers,
-    estimate_format, reencode,
+    Cancel, EstimateInput, FormatEstimate, FormatPolicy, ImageCompression, ImageFormat,
+    ImageMetric, ImageProgress, Stopped, default_image_workers, estimate_format, reencode,
+    reencode_with,
 };
 
 /// This library's version: the engine inside both the `epublift` CLI and
@@ -206,10 +207,18 @@ pub struct Options {
     /// content-adaptive [`FormatPolicy::Auto`] for 3.4). `Some(..)` overrides:
     /// `Fixed(f)` forces one format, `Best` keeps the smallest per image.
     pub image_policy: Option<FormatPolicy>,
-    /// When the image pass must be done. An image whose AVIF encode is
-    /// predicted to end later is encoded as WebP instead, since an AVIF encode
-    /// cannot be stopped once begun. `None` (the default): no limit.
+    /// When the image pass must be done. An AVIF encode still running then
+    /// is stopped and the image encoded as WebP instead; one that would start
+    /// later is WebP at once. `None` (the default): no limit.
     pub image_deadline: Option<std::time::Instant>,
+    /// Encoding time against file size when images are re-encoded
+    /// (`--image-compression`). Default [`ImageCompression::Balanced`].
+    pub image_compression: ImageCompression,
+    /// Stops the conversion from another thread: [`convert`] then fails with
+    /// [`Stopped`] and writes nothing. `None` (the default): not stoppable.
+    pub cancel: Option<Cancel>,
+    /// Images encoded so far, of how many, while the image pass runs.
+    pub image_progress: Option<std::sync::Arc<ImageProgress>>,
     /// How many images are encoded at once, one per thread. `None` (the
     /// default): every core but two, at least one.
     pub image_workers: Option<usize>,
@@ -230,6 +239,9 @@ impl Default for Options {
             image_strategy: ImageStrategy::default(),
             image_policy: None,
             image_deadline: None,
+            image_compression: ImageCompression::Balanced,
+            cancel: None,
+            image_progress: None,
             image_workers: None,
             kepub: false,
             kepub_webp: false,
@@ -635,8 +647,19 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
     ));
     let package_dir = opf_path.parent().unwrap_or(temp_path).to_path_buf();
 
-    let mut opf_xml =
-        fs::read_to_string(&opf_path).context("Failed to read OPF package document")?;
+    let opf_raw = fs::read(&opf_path).context("Failed to read OPF package document")?;
+    let mut opf_xml = match util::decode_markup(&opf_raw) {
+        util::Decoded::Utf8(text) => text,
+        // A UTF-16 package document (EPUB allows it): carried on as UTF-8.
+        util::Decoded::Utf16(text) => {
+            let text = util::declare_utf8(&text);
+            fs::write(&opf_path, &text)?;
+            text
+        }
+        util::Decoded::Other(why) => {
+            anyhow::bail!("Failed to read OPF package document: {why}; it must be UTF-8 or UTF-16")
+        }
+    };
     let opf_name = entry_names.archive_name(&relative_name(temp_path, &opf_path)?);
     let ncx_name = unique_id::ncx_entry_name(&opf_xml, &opf_name);
     if !fonts_obfuscated(source)? {
@@ -696,6 +719,9 @@ pub fn convert(input: &Path, options: &Options, progress: impl Fn(&str)) -> Resu
                     workers: options
                         .image_workers
                         .unwrap_or_else(images::default_image_workers),
+                    compression: options.image_compression,
+                    cancel: options.cancel.clone(),
+                    progress: options.image_progress.clone(),
                 },
                 &progress,
             )?;

@@ -34,18 +34,60 @@ pub enum ImageFormat {
     Png,
 }
 
-/// AVIF encode time per megapixel the deadline plans with: above the p99 of
-/// 2,756 shelf images of 0.25 MP or more (imagoverto 0.1.8, 2026-12-14;
-/// median 1.4 s, p99 2.5 s). An AVIF encode cannot be cancelled once begun.
-const AVIF_SECS_PER_MEGAPIXEL: f64 = 2.5;
+/// A way to stop the image pass from another thread (the desktop's Stop):
+/// imagoverto's token, whose WebP, AVIF and JPEG XL encoders stop within
+/// milliseconds. Clones share one flag.
+pub use imagoverto::Cancel;
 
-/// Whether an AVIF encode of `image` would end after `deadline`.
-fn avif_would_overrun(image: &[u8], deadline: std::time::Instant) -> bool {
-    let megapixels = imagoverto::inspect(image)
-        .map(|i| f64::from(i.width) * f64::from(i.height) / 1e6)
-        .unwrap_or(0.0);
-    let predicted = std::time::Duration::from_secs_f64(megapixels * AVIF_SECS_PER_MEGAPIXEL);
-    std::time::Instant::now() + predicted > deadline
+/// How much encoding time is spent on a smaller file
+/// (`--image-compression`). Never changes the quality or the dimensions;
+/// handed to imagoverto as it is. JPEG and PNG have no such setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ImageCompression {
+    /// A smaller file for a longer encode: AVIF about seven times as long as
+    /// `Balanced` (imagoverto 0.2.1). For the desktop, which has no deadline.
+    Smaller,
+    #[default]
+    Balanced,
+    Faster,
+}
+
+impl ImageCompression {
+    fn to_imagoverto(self) -> imagoverto::Compression {
+        match self {
+            ImageCompression::Smaller => imagoverto::Compression::Smaller,
+            ImageCompression::Balanced => imagoverto::Compression::Balanced,
+            ImageCompression::Faster => imagoverto::Compression::Faster,
+        }
+    }
+}
+
+/// How far the image pass is: images encoded, of how many. Read from another
+/// thread while the pass runs (the desktop's "image 3 of 12").
+#[derive(Debug, Default)]
+pub struct ImageProgress {
+    pub done: AtomicUsize,
+    pub total: AtomicUsize,
+}
+
+/// The image pass was stopped by its [`Cancel`] token; nothing was written.
+#[derive(Debug)]
+pub struct Stopped;
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("stopped before it finished")
+    }
+}
+
+impl std::error::Error for Stopped {}
+
+/// Whether an encode error is imagoverto stopping on its token.
+fn was_cancelled(e: &anyhow::Error) -> bool {
+    matches!(
+        e.downcast_ref::<imagoverto::Error>(),
+        Some(imagoverto::Error::Cancelled)
+    )
 }
 
 impl ImageFormat {
@@ -193,6 +235,8 @@ pub struct OptimizeResult {
 
 /// One image read and encoded, before the book is touched.
 enum Encoded {
+    /// The pass was stopped by the user's token.
+    Stopped,
     Missing {
         decoded_href: String,
     },
@@ -214,13 +258,18 @@ enum Encoded {
 
 /// Read one manifest image and encode it to memory by `policy`. Only reads:
 /// the book is changed by the caller, in manifest order.
-fn encode_one(
-    package_dir: &Path,
-    item: &ManifestItem,
-    quality: u8,
-    policy: FormatPolicy,
-    deadline: Option<std::time::Instant>,
-) -> Encoded {
+fn encode_one(package_dir: &Path, item: &ManifestItem, pass: &ImagePass) -> Encoded {
+    let ImagePass {
+        quality,
+        policy,
+        deadline,
+        compression,
+        ..
+    } = *pass;
+    let user = pass.cancel.as_ref();
+    if user.is_some_and(Cancel::is_cancelled) {
+        return Encoded::Stopped;
+    }
     // Hrefs are URL-encoded; decode to obtain the real on-disk path.
     let decoded_href = unquote(&item.href);
     let img_path = package_dir.join(&decoded_href);
@@ -235,25 +284,57 @@ fn encode_one(
     // quality scale is one across formats, so smallest bytes = smallest at
     // matched quality.
     let mut candidates = policy.candidates(&item.media_type);
-    let fell_back = candidates.contains(&ImageFormat::Avif)
-        && deadline.is_some_and(|d| avif_would_overrun(&orig_bytes, d));
-    if fell_back {
+    let mut fell_back = false;
+    // AVIF past the deadline becomes WebP: at once when the deadline has
+    // passed, or when its token stops the encode there.
+    let to_webp = |candidates: &mut Vec<ImageFormat>| {
         candidates.retain(|&f| f != ImageFormat::Avif);
         if !candidates.contains(&ImageFormat::WebP) {
             candidates.push(ImageFormat::WebP);
         }
+    };
+    if candidates.contains(&ImageFormat::Avif)
+        && deadline.is_some_and(|d| std::time::Instant::now() >= d)
+    {
+        fell_back = true;
+        to_webp(&mut candidates);
     }
     if let FormatPolicy::Classic(_) = policy {
-        return encode_classic(decoded_href, img_path, &orig_bytes, quality, candidates);
+        return encode_classic(
+            decoded_href,
+            img_path,
+            &orig_bytes,
+            quality,
+            candidates,
+            user,
+        );
     }
     let mut best: Option<(ImageFormat, Vec<u8>)> = None;
     let mut last_err = None;
-    for cand in candidates {
-        match reencode(&orig_bytes, quality, cand) {
+    let mut queue = candidates.clone();
+    while !queue.is_empty() {
+        let cand = queue.remove(0);
+        // An AVIF encode under a deadline holds a token that stops there; the
+        // others hold the user's (with both, the deadline governs AVIF and the
+        // user's is seen before the next encode).
+        let token = match (cand, deadline) {
+            (ImageFormat::Avif, Some(d)) => Some(Cancel::after(
+                d.saturating_duration_since(std::time::Instant::now()),
+            )),
+            _ => user.cloned(),
+        };
+        match reencode_with(&orig_bytes, quality, cand, compression, token) {
             Ok(bytes) if best.as_ref().is_none_or(|(_, b)| bytes.len() < b.len()) => {
                 best = Some((cand, bytes));
             }
             Ok(_) => {}
+            Err(_) if user.is_some_and(Cancel::is_cancelled) => return Encoded::Stopped,
+            Err(e) if cand == ImageFormat::Avif && deadline.is_some() && was_cancelled(&e) => {
+                fell_back = true;
+                if !candidates.contains(&ImageFormat::WebP) && !queue.contains(&ImageFormat::WebP) {
+                    queue.push(ImageFormat::WebP);
+                }
+            }
             Err(e) => last_err = Some(e),
         }
     }
@@ -275,6 +356,7 @@ fn encode_classic(
     orig_bytes: &[u8],
     quality: u8,
     mut candidates: Vec<ImageFormat>,
+    user: Option<&Cancel>,
 ) -> Encoded {
     let lossless = imagoverto::inspect(orig_bytes)
         .ok()
@@ -286,11 +368,18 @@ fn encode_classic(
     let mut best = None;
     let mut last_err = None;
     for cand in candidates {
-        match reencode(orig_bytes, quality, cand) {
+        match reencode_with(
+            orig_bytes,
+            quality,
+            cand,
+            ImageCompression::Balanced,
+            user.cloned(),
+        ) {
             Ok(bytes) => {
                 best = Some((cand, bytes));
                 break;
             }
+            Err(_) if user.is_some_and(Cancel::is_cancelled) => return Encoded::Stopped,
             Err(e) => last_err = Some(e),
         }
     }
@@ -333,23 +422,30 @@ pub fn default_image_workers() -> usize {
 }
 
 /// How [`optimize_images`] encodes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ImagePass {
     /// 1–100, on imagoverto's (WebP-anchored) scale.
     pub quality: u8,
     pub policy: FormatPolicy,
-    /// An image whose AVIF encode is predicted to end later is encoded as
-    /// WebP instead.
+    /// An AVIF encode still running at this moment is stopped and the image
+    /// encoded as WebP instead; one that would start later is WebP at once.
     pub deadline: Option<std::time::Instant>,
     /// Images encoded at once, one per thread.
     pub workers: usize,
+    /// Encoding time against file size, for every encode.
+    pub compression: ImageCompression,
+    /// Stops the pass ([`Stopped`]), from another thread.
+    pub cancel: Option<Cancel>,
+    /// Images done, of how many, as the pass goes.
+    pub progress: Option<std::sync::Arc<ImageProgress>>,
 }
 
 /// Convert all eligible manifest images by `pass.policy` at `pass.quality`,
 /// deleting originals and recording the manifest/reference changes.
 ///
-/// With a `pass.deadline`, an image whose AVIF encode is predicted to end after it
-/// is encoded as WebP instead (an AVIF encode cannot be stopped once begun).
+/// With a `pass.deadline`, an AVIF encode still running then is stopped and
+/// the image encoded as WebP instead. With a `pass.cancel` that is cancelled,
+/// the pass ends with [`Stopped`] (the caller drops the half-done book).
 /// Images are encoded on up to `pass.workers` threads, one image per thread.
 pub fn optimize_images(
     package_dir: &Path,
@@ -358,12 +454,8 @@ pub fn optimize_images(
     pass: &ImagePass,
     progress: &dyn Fn(&str),
 ) -> Result<OptimizeResult> {
-    let ImagePass {
-        quality,
-        policy,
-        deadline,
-        workers,
-    } = *pass;
+    let (policy, workers) = (pass.policy, pass.workers);
+    let mut stopped = false;
     let mut result = OptimizeResult {
         metrics: Vec::new(),
         manifest_changes: HashMap::new(),
@@ -380,6 +472,10 @@ pub fn optimize_images(
         .collect();
     let mut apply = |item: &ManifestItem, enc: Encoded| {
         let (decoded_href, img_path, orig_size, best, last_err) = match enc {
+            Encoded::Stopped => {
+                stopped = true;
+                return;
+            }
             Encoded::Missing { decoded_href } => {
                 progress(&format!(
                     "  [!] Warning: Image file not found: {}",
@@ -498,6 +594,10 @@ pub fn optimize_images(
         );
     };
 
+    if let Some(p) = &pass.progress {
+        p.total.store(jobs.len(), Ordering::Relaxed);
+        p.done.store(0, Ordering::Relaxed);
+    }
     let workers = workers.clamp(1, jobs.len().max(1));
     let next = AtomicUsize::new(0);
     let (tx, rx) = mpsc::channel::<(usize, Encoded)>();
@@ -508,7 +608,10 @@ pub fn optimize_images(
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(item) = jobs.get(i) else { break };
-                    let enc = encode_one(package_dir, item, quality, policy, deadline);
+                    let enc = encode_one(package_dir, item, pass);
+                    if let Some(p) = &pass.progress {
+                        p.done.fetch_add(1, Ordering::Relaxed);
+                    }
                     if tx.send((i, enc)).is_err() {
                         break;
                     }
@@ -528,6 +631,9 @@ pub fn optimize_images(
         }
     });
 
+    if stopped {
+        return Err(Stopped.into());
+    }
     if result.avif_fallbacks > 0 {
         progress(&format!(
             "  [!] Time limit: {} image(s) encoded as WebP instead of AVIF",
@@ -545,11 +651,9 @@ pub(crate) fn source_jpeg_quality(data: &[u8]) -> Option<u8> {
 }
 
 /// The libjpeg quality imagoverto writes for a JPEG target at `quality` on its
-/// own (WebP) scale. A copy of imagoverto 0.1.8's `src/encode.rs` curve, which
-/// is not public API: imagoverto announces a refit in its release notes.
+/// own (WebP) scale: imagoverto's own mapping (public since 0.2.1).
 fn imagoverto_jpeg_quality(quality: u8) -> u8 {
-    let q = f32::from(quality).clamp(45.0, 95.0);
-    (0.004615 * q * q - 0.17453 * q + 65.691).round() as u8
+    imagoverto::jpeg_quality_for(quality)
 }
 
 /// The highest imagoverto quality whose JPEG output is not above `source` on
@@ -584,9 +688,25 @@ fn target_quality(original: &[u8], quality: u8, format: ImageFormat) -> Result<O
 /// without the keep-if-not-smaller decision: the bytes [`optimize_images`]
 /// would weigh against the original. The building block of size estimates.
 pub fn reencode(original: &[u8], quality: u8, format: ImageFormat) -> Result<Vec<u8>> {
-    let mut options = imagoverto::Options::new(format.to_imagoverto());
+    reencode_with(original, quality, format, ImageCompression::Balanced, None)
+}
+
+/// [`reencode`] at a compression level, stoppable by a token (an error
+/// imagoverto reports as `Cancelled` when it stops).
+pub fn reencode_with(
+    original: &[u8],
+    quality: u8,
+    format: ImageFormat,
+    compression: ImageCompression,
+    cancel: Option<Cancel>,
+) -> Result<Vec<u8>> {
+    let mut options = imagoverto::Options::new(format.to_imagoverto())
+        .with_compression(compression.to_imagoverto());
     if let Some(q) = target_quality(original, quality, format)? {
         options = options.with_quality(q);
+    }
+    if let Some(c) = cancel {
+        options = options.with_cancel(c);
     }
     Ok(imagoverto::convert(original, &options)?.bytes)
 }
@@ -759,6 +879,20 @@ pub fn update_document_references(
     if ref_pairs.is_empty() {
         return;
     }
+    // Each image by its href, its percent-encoded href and its bare name.
+    let mut owned: Vec<(String, String)> = Vec::new();
+    for (old_href, new_href) in ref_pairs {
+        owned.push((old_href.clone(), new_href.clone()));
+        owned.push((quote(old_href), quote(new_href)));
+        owned.push((
+            basename(old_href).to_string(),
+            basename(new_href).to_string(),
+        ));
+    }
+    let pairs: Vec<(&str, &str)> = owned
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
 
     for entry in WalkDir::new(root).into_iter().filter_map(|e| e.ok()) {
         if !entry.file_type().is_file() {
@@ -790,28 +924,32 @@ pub fn update_document_references(
                 continue;
             }
         };
-        let mut content = String::from_utf8_lossy(&raw).into_owned();
-        let mut updated = false;
-
-        for (old_href, new_href) in ref_pairs {
-            let old_name = basename(old_href);
-            let new_name = basename(new_href);
-            let old_encoded = quote(old_href);
-            let new_encoded = quote(new_href);
-
-            if content.contains(old_href.as_str()) {
-                content = content.replace(old_href.as_str(), new_href);
-                updated = true;
+        let mut content = match String::from_utf8(raw) {
+            Ok(text) => text,
+            Err(e) => {
+                // Not UTF-8: change it only byte for byte, never by decoding.
+                let raw = e.into_bytes();
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                match crate::util::replace_ascii_in_bytes(&raw, &pairs) {
+                    Some(out) if out != raw => {
+                        if let Err(e) = fs::write(path, out) {
+                            progress(&format!(
+                                "  [!] Warning: Failed to update references in {name}: {e}"
+                            ));
+                        }
+                    }
+                    Some(_) => {}
+                    None => progress(&format!(
+                        "  [!] Warning: references in {name} not updated: the file is not UTF-8"
+                    )),
+                }
+                continue;
             }
-            if content.contains(&old_encoded) {
-                content = content.replace(&old_encoded, &new_encoded);
-                updated = true;
-            }
-            if content.contains(old_name) {
-                content = content.replace(old_name, new_name);
-                updated = true;
-            }
-        }
+        };
+        let replaced = crate::util::replace_refs(content.as_bytes(), &pairs);
+        let updated = replaced != content.as_bytes();
+        // UTF-8 in, UTF-8 replacements at character boundaries: UTF-8 out.
+        content = String::from_utf8(replaced).expect("UTF-8 stays UTF-8");
 
         if updated && let Err(e) = fs::write(path, content) {
             progress(&format!(
@@ -1023,6 +1161,9 @@ mod tests {
                 policy: FormatPolicy::Fixed(ImageFormat::Avif),
                 deadline: Some(past),
                 workers: 2,
+                compression: ImageCompression::Balanced,
+                cancel: None,
+                progress: None,
             },
             &|l| lines.borrow_mut().push(l.to_string()),
         )
@@ -1041,11 +1182,100 @@ mod tests {
                 policy: FormatPolicy::Fixed(ImageFormat::Avif),
                 deadline: None,
                 workers: 2,
+                compression: ImageCompression::Balanced,
+                cancel: None,
+                progress: None,
             },
             &|_| {},
         )
         .unwrap();
         assert_eq!(out.metrics[0].format, Some(ImageFormat::Avif));
+    }
+
+    #[test]
+    fn an_avif_encode_running_at_the_deadline_becomes_webp() {
+        // The deadline falls while the AVIF encode runs (`smaller`, a large
+        // photo-like image): its token stops it and the image is WebP.
+        let dir = tempfile::tempdir().unwrap();
+        let img = RgbImage::from_fn(1000, 1000, |x, y| {
+            Rgb([
+                (x * 7 % 251) as u8,
+                (y * 13 % 241) as u8,
+                ((x ^ y) % 239) as u8,
+            ])
+        });
+        let mut jpeg = Vec::new();
+        img.write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        fs::write(dir.path().join("a.jpg"), &jpeg).unwrap();
+        let items = vec![ManifestItem {
+            id: "a".into(),
+            href: "a.jpg".into(),
+            media_type: "image/jpeg".into(),
+        }];
+        let started = std::time::Instant::now();
+        let out = optimize_images(
+            dir.path(),
+            &items,
+            None,
+            &ImagePass {
+                quality: 80,
+                policy: FormatPolicy::Fixed(ImageFormat::Avif),
+                deadline: Some(started + std::time::Duration::from_millis(100)),
+                workers: 1,
+                compression: ImageCompression::Smaller,
+                cancel: None,
+                progress: None,
+            },
+            &|_| {},
+        )
+        .unwrap();
+        assert_eq!(out.avif_fallbacks, 1);
+        assert_eq!(out.metrics[0].format, Some(ImageFormat::WebP));
+    }
+
+    #[test]
+    fn a_cancelled_pass_stops_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a.jpg"), jpeg_at(95)).unwrap();
+        let items = vec![ManifestItem {
+            id: "a".into(),
+            href: "a.jpg".into(),
+            media_type: "image/jpeg".into(),
+        }];
+        let cancel = Cancel::new();
+        cancel.cancel();
+        let progress = std::sync::Arc::new(ImageProgress::default());
+        let err = optimize_images(
+            dir.path(),
+            &items,
+            None,
+            &ImagePass {
+                quality: 80,
+                policy: FormatPolicy::Fixed(ImageFormat::WebP),
+                deadline: None,
+                workers: 1,
+                compression: ImageCompression::Balanced,
+                cancel: Some(cancel),
+                progress: Some(progress.clone()),
+            },
+            &|_| {},
+        )
+        .err()
+        .expect("stopped");
+        assert!(err.downcast_ref::<Stopped>().is_some(), "{err}");
+        assert_eq!(progress.total.load(Ordering::Relaxed), 1);
+        // The original is untouched.
+        assert_eq!(fs::read(dir.path().join("a.jpg")).unwrap(), jpeg_at(95));
+    }
+
+    #[test]
+    fn smaller_compression_is_handed_to_imagoverto() {
+        let src = jpeg_at(95);
+        let balanced = reencode(&src, 80, ImageFormat::Avif).unwrap();
+        let smaller =
+            reencode_with(&src, 80, ImageFormat::Avif, ImageCompression::Smaller, None).unwrap();
+        assert_ne!(balanced, smaller);
     }
 
     #[test]
@@ -1073,6 +1303,9 @@ mod tests {
                     policy: FormatPolicy::Best,
                     deadline: None,
                     workers,
+                    compression: ImageCompression::Balanced,
+                    cancel: None,
+                    progress: None,
                 },
                 &|l| lines.borrow_mut().push(l.to_string()),
             )
@@ -1126,6 +1359,9 @@ mod tests {
                 policy,
                 deadline: None,
                 workers: 2,
+                compression: ImageCompression::Balanced,
+                cancel: None,
+                progress: None,
             },
             &|_| {},
         )

@@ -97,7 +97,9 @@ output or flags is a CLI major.
 3. With `--webp`, `--target 3.4` or `--image-format`, re-encode images (all
    cores but two, one image each) and rewrite references in XHTML, CSS, SVG
    and the manifest; `--image-format jpeg|png` turns WebP, AVIF and JPEG XL
-   images back into JPEG/PNG.
+   images back into JPEG/PNG. `--image-compression` is handed to imagoverto
+   as it is (encoding time against size, never quality); a deadline (web) or
+   a Stop (desktop) reaches the encoders through imagoverto's `Cancel` token.
    With `--subset-fonts`, after step 7, cut each embedded TrueType/OpenType
    font to the book's characters with skera, checked against the original
    (`src/fonts.rs`, `docs/usage.md`).

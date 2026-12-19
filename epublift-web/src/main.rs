@@ -29,10 +29,10 @@ use tower_http::timeout::TimeoutLayer;
 const MAX_UPLOAD_BYTES: usize = 50 * 1024 * 1024; // 50 MiB
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long after a convert request arrives its images must be done. AVIF is
-/// slow (median 1.4 s per megapixel) and an AVIF encode cannot be stopped once
-/// begun, so an image predicted to end later is encoded as WebP instead. The
-/// rest of [`REQUEST_TIMEOUT`] is left for packaging, Kobo markup and the
-/// response.
+/// slow (imagoverto 0.2.1 `balanced`: median 2.2 s per megapixel, p90 3.9), so
+/// an AVIF encode still running then is stopped (within milliseconds) and the
+/// image encoded as WebP instead. The rest of [`REQUEST_TIMEOUT`] is left for
+/// packaging, Kobo markup and the response.
 const IMAGE_DEADLINE: Duration = Duration::from_secs(90);
 /// The most pages Import PDF reads by OCR, so a scan finishes inside
 /// [`REQUEST_TIMEOUT`]; a longer one is refused before OCR starts. The CLI has
@@ -708,6 +708,10 @@ async fn convert(
                 },
                 image_policy,
                 image_deadline: Some(image_deadline),
+                // The web stays on balanced: smaller would not fit the deadline.
+                image_compression: epublift::ImageCompression::Balanced,
+                cancel: None,
+                image_progress: None,
                 image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,
@@ -1372,6 +1376,9 @@ async fn restore(
                 },
                 image_policy: None,
                 image_deadline: None,
+                image_compression: epublift::ImageCompression::Balanced,
+                cancel: None,
+                image_progress: None,
                 image_workers: Some(image_workers),
                 kepub,
                 kepub_webp,

@@ -10,11 +10,11 @@ publish = false
 
 [dependencies]
 epublift = { path = "..", default-features = false, features = ["metadata", "epub34", "archival"] }
-epubveri = "0.58.0"
-epubsana = "0.52.0"
+epubveri = "0.59.0"
+epubsana = "0.53.0"
 # For their versions on the About screen (both come with epublift already).
-imagoverto = "0.1.6"
-kepubverto = "0.9.0"
+imagoverto = "0.2.1"
+kepubverto = "0.9.1"
 # Updates: the release a newer version is, and the signature on its download
 # (pure Rust; both already in the lock through rustls-rustcrypto and cargo deps).
 semver = "1"

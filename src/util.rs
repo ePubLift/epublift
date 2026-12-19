@@ -122,7 +122,13 @@ pub fn slugify_ascii(stem: &str) -> String {
 ///   An XHTML 1.x DOCTYPE declared the HTML named entities (`&nbsp;`, …); its
 ///   replacement declares none, so the references are written out as the
 ///   characters they denote (see [`resolve_dtd_entities`]).
-/// - Ensure the XHTML namespace is declared on the `<html>` element.
+/// - Ensure the XHTML namespace is declared on the `<html>` element, unless
+///   its start tag already declares a default namespace (in any quoting).
+/// - A UTF-16 document (with its byte order mark) is written back as UTF-8,
+///   its XML declaration saying so. A document in any other encoding that is
+///   not UTF-8 (ISO-8859-1 and the like, which EPUB does not allow) is left as
+///   it is, with a warning: decoding it by guess could change its text.
+/// - A file is written only when something in it changed.
 /// - Drop an SVG 1.1 DOCTYPE (`OPF-073`: EPUB 3 allows no external identifier
 ///   on SVG), unless it has an internal subset, whose entities the file needs.
 pub fn standardize_xhtml_files(root: &Path, progress: &dyn Fn(&str)) -> Result<()> {
@@ -163,7 +169,22 @@ pub fn standardize_xhtml_files(root: &Path, progress: &dyn Fn(&str)) -> Result<(
                 continue;
             }
         };
-        let mut content = String::from_utf8_lossy(&raw).into_owned();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let (original, transcoded) = match decode_markup(&raw) {
+            Decoded::Utf8(text) => (text, false),
+            Decoded::Utf16(text) => (text, true),
+            Decoded::Other(why) => {
+                progress(&format!(
+                    "  [!] Warning: {name} left as it is: {why}; EPUB content documents are UTF-8 or UTF-16"
+                ));
+                continue;
+            }
+        };
+        let mut content = if transcoded {
+            declare_utf8(&original)
+        } else {
+            original.clone()
+        };
 
         // Only a DOCTYPE with an external identifier (XHTML 1.0/1.1) declared
         // the entities; a book already on `<!DOCTYPE html>` gains nothing here.
@@ -177,11 +198,11 @@ pub fn standardize_xhtml_files(root: &Path, progress: &dyn Fn(&str)) -> Result<(
             content = resolve_dtd_entities(&content);
         }
 
-        if !content.contains("xmlns=\"http://www.w3.org/1999/xhtml\"") {
-            content = content.replace("<html", "<html xmlns=\"http://www.w3.org/1999/xhtml\"");
-        }
+        content = ensure_xhtml_namespace(&content);
 
-        if let Err(e) = fs::write(path, content) {
+        if (transcoded || content != original)
+            && let Err(e) = fs::write(path, content)
+        {
             progress(&format!(
                 "  [!] Warning: Could not modernize HTML tag in {}: {}",
                 path.file_name().unwrap_or_default().to_string_lossy(),
@@ -190,6 +211,157 @@ pub fn standardize_xhtml_files(root: &Path, progress: &dyn Fn(&str)) -> Result<(
         }
     }
     Ok(())
+}
+
+/// A content document's bytes, read as its encoding says.
+pub(crate) enum Decoded {
+    /// UTF-8, a byte order mark included if it had one.
+    Utf8(String),
+    /// UTF-16 with a byte order mark, decoded; the mark is dropped.
+    Utf16(String),
+    /// Neither: why, for the warning.
+    Other(String),
+}
+
+/// Read markup bytes without losing any: UTF-8, or UTF-16 by its byte order
+/// mark. Anything else (invalid UTF-8, or valid bytes whose XML declaration
+/// names another encoding while the text has non-ASCII characters) is
+/// [`Decoded::Other`], so that the caller leaves the file alone.
+pub(crate) fn decode_markup(raw: &[u8]) -> Decoded {
+    let utf16 = |be: bool| {
+        let body = &raw[2..];
+        let (pairs, rest) = body.as_chunks::<2>();
+        if !rest.is_empty() {
+            return Decoded::Other("UTF-16 with an odd number of bytes".into());
+        }
+        let units = pairs.iter().map(|&c| {
+            if be {
+                u16::from_be_bytes(c)
+            } else {
+                u16::from_le_bytes(c)
+            }
+        });
+        match char::decode_utf16(units).collect::<Result<String, _>>() {
+            Ok(text) => Decoded::Utf16(text),
+            Err(_) => Decoded::Other("broken UTF-16".into()),
+        }
+    };
+    match raw {
+        [0xFF, 0xFE, ..] => return utf16(false),
+        [0xFE, 0xFF, ..] => return utf16(true),
+        _ => {}
+    }
+    let Ok(text) = std::str::from_utf8(raw) else {
+        return Decoded::Other(match declared_encoding(raw) {
+            Some(enc) if !is_utf8_name(&enc) => format!("encoded as {enc}"),
+            Some(_) => "declared UTF-8 but not valid UTF-8".into(),
+            None => "not valid UTF-8".into(),
+        });
+    };
+    if let Some(enc) = declared_encoding(raw)
+        && !is_utf8_name(&enc)
+        && !text.is_ascii()
+    {
+        return Decoded::Other(format!("declared as {enc}"));
+    }
+    Decoded::Utf8(text.to_string())
+}
+
+fn is_utf8_name(enc: &str) -> bool {
+    enc.eq_ignore_ascii_case("utf-8") || enc.eq_ignore_ascii_case("utf8")
+}
+
+/// The `encoding` of an XML declaration at the very start, if any.
+fn declared_encoding(raw: &[u8]) -> Option<String> {
+    let head = &raw[..raw.len().min(200)];
+    let head = String::from_utf8_lossy(head);
+    let decl = head.strip_prefix('\u{feff}').unwrap_or(&head);
+    if !decl.starts_with("<?xml") {
+        return None;
+    }
+    let decl = &decl[..decl.find("?>")?];
+    let re = Regex::new(r#"encoding\s*=\s*["']([A-Za-z0-9._-]+)["']"#).unwrap();
+    re.captures(decl).map(|c| c[1].to_string())
+}
+
+/// After transcoding to UTF-8: an XML declaration's encoding, and a `<meta>`
+/// charset that said UTF-16, say UTF-8.
+pub(crate) fn declare_utf8(text: &str) -> String {
+    let decl = Regex::new(r#"\A(<\?xml[^>]*?encoding\s*=\s*)["'][^"']*["']"#).unwrap();
+    let meta = Regex::new(r#"(?i)(<meta\b[^>]*?charset\s*=\s*["']?)utf-?16(?:le|be)?"#).unwrap();
+    let text = decl.replace(text, "${1}\"UTF-8\"");
+    meta.replace_all(&text, "${1}utf-8").into_owned()
+}
+
+/// Declare the XHTML namespace on the root `<html>` start tag when it declares
+/// no default namespace. Only that one tag is looked at and changed; an
+/// existing `xmlns` in any quoting or spacing counts.
+pub(crate) fn ensure_xhtml_namespace(content: &str) -> String {
+    let tag_re = Regex::new(r"<html(\s[^>]*)?>|<html/>").unwrap();
+    let ns_re = Regex::new(r"\sxmlns\s*=").unwrap();
+    let Some(tag) = tag_re.find(content) else {
+        return content.to_string();
+    };
+    if ns_re.is_match(tag.as_str()) {
+        return content.to_string();
+    }
+    let at = tag.start() + "<html".len();
+    format!(
+        "{} xmlns=\"http://www.w3.org/1999/xhtml\"{}",
+        &content[..at],
+        &content[at..]
+    )
+}
+
+/// Replace each reference `old` with `new` in markup without decoding it, for
+/// a file that is not UTF-8: possible only when every string is ASCII, which
+/// then means the same bytes in any ASCII-compatible encoding. `None` when it
+/// is not possible. Whole references only, as [`replace_refs`].
+pub(crate) fn replace_ascii_in_bytes(raw: &[u8], pairs: &[(&str, &str)]) -> Option<Vec<u8>> {
+    if raw.contains(&0) || pairs.iter().any(|(a, b)| !a.is_ascii() || !b.is_ascii()) {
+        return None;
+    }
+    Some(replace_refs(raw, pairs))
+}
+
+/// Replace each reference `old` with `new` in markup (UTF-8, or any
+/// ASCII-compatible bytes): only where it stands as a whole reference, after a
+/// quote, `(`, `/`, `=`, `,`, `>` or white space (or at the start) and before a
+/// quote, `)`, `#`, `?`, `,`, `;`, `<`, `&` or white space (or at the end). So
+/// renaming `a.jpg` leaves `ba.jpg` and a page named `a.jpg.wrap.xhtml` alone.
+pub(crate) fn replace_refs(raw: &[u8], pairs: &[(&str, &str)]) -> Vec<u8> {
+    let starts = |b: u8| {
+        matches!(b, b'"' | b'\'' | b'(' | b'/' | b'=' | b',' | b'>') || b.is_ascii_whitespace()
+    };
+    let ends = |b: u8| {
+        matches!(
+            b,
+            b'"' | b'\'' | b')' | b'#' | b'?' | b',' | b';' | b'<' | b'&'
+        ) || b.is_ascii_whitespace()
+    };
+    let mut out = raw.to_vec();
+    for (old, new) in pairs {
+        if old.is_empty() {
+            continue;
+        }
+        let (old, new) = (old.as_bytes(), new.as_bytes());
+        let mut next = Vec::with_capacity(out.len());
+        let mut i = 0;
+        while i < out.len() {
+            if out[i..].starts_with(old)
+                && (i == 0 || starts(out[i - 1]))
+                && out.get(i + old.len()).is_none_or(|&b| ends(b))
+            {
+                next.extend_from_slice(new);
+                i += old.len();
+            } else {
+                next.push(out[i]);
+                i += 1;
+            }
+        }
+        out = next;
+    }
+    out
 }
 
 /// Replace each named reference the XHTML 1.x DTDs declared (`&nbsp;`,
@@ -273,6 +445,118 @@ pub fn detect_html_syntax(root: &Path) -> Vec<String> {
 mod tests {
     use super::{detect_html_syntax, slugify_ascii, standardize_xhtml_files};
     use std::fs;
+
+    const NS: &str = "http://www.w3.org/1999/xhtml";
+
+    fn standardize_one(name: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join(name);
+        fs::write(&f, bytes).unwrap();
+        let warnings = std::cell::RefCell::new(Vec::new());
+        standardize_xhtml_files(dir.path(), &|m| warnings.borrow_mut().push(m.to_string()))
+            .unwrap();
+        (fs::read(&f).unwrap(), warnings.into_inner())
+    }
+
+    #[test]
+    fn an_xmlns_in_any_quoting_is_not_added_again() {
+        // #81: a single-quoted xmlns, or one with spaces around `=`, got a
+        // second, double-quoted one: a repeated attribute, not well-formed.
+        for root in [
+            format!("<html xmlns='{NS}' xml:lang=\"en\">"),
+            format!("<html xmlns = \"{NS}\" xml:lang=\"en\">"),
+            format!("<html\n  xmlns=\"{NS}\">"),
+        ] {
+            let text = format!(
+                "<?xml version=\"1.0\"?>\n<!DOCTYPE html>\n{root}<body><p>x</p></body></html>"
+            );
+            let (out, _) = standardize_one("c.xhtml", text.as_bytes());
+            assert_eq!(String::from_utf8(out).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn a_missing_xmlns_is_added_to_the_root_only() {
+        let text = "<!DOCTYPE html>\n<html xml:lang=\"en\"><body><p>&lt;html&gt; and <code>&lt;htmlfoo</code></p></body></html>";
+        let (out, _) = standardize_one("c.xhtml", text.as_bytes());
+        let out = String::from_utf8(out).unwrap();
+        assert!(
+            out.starts_with(&format!(
+                "<!DOCTYPE html>\n<html xmlns=\"{NS}\" xml:lang=\"en\">"
+            )),
+            "{out}"
+        );
+        assert_eq!(out.matches("xmlns=").count(), 1, "{out}");
+    }
+
+    #[test]
+    fn utf16_becomes_utf8_without_losing_a_character() {
+        // #81: the byte order mark became two U+FFFD and the zero bytes stayed.
+        let text = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<!DOCTYPE html>\n<html xmlns=\"{NS}\"><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-16\"/></head><body><p>café — 日本</p></body></html>"
+        );
+        for be in [false, true] {
+            let mut bytes = if be {
+                vec![0xFE, 0xFF]
+            } else {
+                vec![0xFF, 0xFE]
+            };
+            for u in text.encode_utf16() {
+                bytes.extend(if be { u.to_be_bytes() } else { u.to_le_bytes() });
+            }
+            let (out, warnings) = standardize_one("c.xhtml", &bytes);
+            let out = String::from_utf8(out).expect("UTF-8 now");
+            // The declaration and the meta charset both say UTF-8 now.
+            assert_eq!(
+                out,
+                text.replace("encoding=\"UTF-16\"", "encoding=\"UTF-8\"")
+                    .replace("charset=UTF-16", "charset=utf-8")
+            );
+            assert!(warnings.is_empty(), "{warnings:?}");
+        }
+    }
+
+    #[test]
+    fn a_latin1_document_is_left_alone_with_a_warning() {
+        // #81: é stored as 0xE9 became U+FFFD under a declaration that still
+        // said ISO-8859-1. Now the file keeps its bytes and the user is told.
+        let mut bytes = b"<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"x.dtd\">\n<html><body><p>caf".to_vec();
+        bytes.extend([0xE9]);
+        bytes.extend(b"</p></body></html>");
+        let (out, warnings) = standardize_one("c.xhtml", &bytes);
+        assert_eq!(out, bytes);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("iso-8859-1"), "{warnings:?}");
+    }
+
+    #[test]
+    fn ascii_replacement_keeps_every_other_byte() {
+        let raw = b"<img src=\"a.png\"/> caf\xE9 a.png";
+        let out = super::replace_ascii_in_bytes(raw, &[("a.png", "a.webp")]).unwrap();
+        assert_eq!(out, b"<img src=\"a.webp\"/> caf\xE9 a.webp");
+        assert!(super::replace_ascii_in_bytes(raw, &[("a.png", "é.webp")]).is_none());
+    }
+
+    #[test]
+    fn only_whole_references_are_replaced() {
+        let pairs = [("img/a.jpg", "img/a.avif"), ("a.jpg", "a.avif")];
+        let doc = concat!(
+            r#"<img src="img/a.jpg"/><img src='../img/a.jpg#x'/>"#,
+            r#"<img srcset="a.jpg 2x, a.jpg?v=1"/><div style="background:url(a.jpg)"/>"#,
+            r#"<a href="a.jpg.id-1.wrap-0.html.xhtml">a</a><img src="ba.jpg"/>"#,
+            r#"<img src="a.jpgx"/><p>a.jpg</p>"#,
+        );
+        let out = String::from_utf8(super::replace_refs(doc.as_bytes(), &pairs)).unwrap();
+        assert_eq!(
+            out,
+            concat!(
+                r#"<img src="img/a.avif"/><img src='../img/a.avif#x'/>"#,
+                r#"<img srcset="a.avif 2x, a.avif?v=1"/><div style="background:url(a.avif)"/>"#,
+                r#"<a href="a.jpg.id-1.wrap-0.html.xhtml">a</a><img src="ba.jpg"/>"#,
+                r#"<img src="a.jpgx"/><p>a.avif</p>"#,
+            )
+        );
+    }
 
     #[test]
     fn xhtml11_doctype_swap_writes_out_its_entities() {
