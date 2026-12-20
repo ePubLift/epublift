@@ -2196,9 +2196,9 @@ impl eframe::App for App {
                     let ctx2 = ctx.clone();
                     ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
                         egui::ScreenshotCallback::new(move |img: Arc<egui::ColorImage>| {
-                            let [w, h] = img.size;
+                            let [w, h] = img.resolution();
                             let raw: Vec<u8> =
-                                img.pixels.iter().flat_map(|c| c.to_array()).collect();
+                                img.pixels().iter().flat_map(|c| c.to_array()).collect();
                             match engine::save_png(&path, w as u32, h as u32, raw) {
                                 Ok(()) => eprintln!("screenshot {w}x{h} → {}", path.display()),
                                 Err(e) => eprintln!("screenshot failed: {e}"),
@@ -5054,7 +5054,7 @@ impl App {
         let inner = cr.shrink(10.0);
         well(&painter, p, inner, 3.0, c(p.well));
         if let Some(t) = &cover {
-            let sz = t.size_vec2();
+            let sz = t.resolution_vec2();
             let k = (inner.width() / sz.x).min(inner.height() / sz.y);
             let r = Rect::from_center_size(inner.center(), sz * k);
             painter.image(

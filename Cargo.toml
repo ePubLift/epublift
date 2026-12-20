@@ -7,7 +7,7 @@ resolver = "2"
 
 [package]
 name = "epublift"
-version = "7.6.0"
+version = "7.7.0"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "EPUB toolbox: upgrade to EPUB 3.3, optionally shrink images to WebP, validate, repair, edit metadata, archive"
@@ -80,7 +80,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 # Image conversion, one image in, one image out: the family's imagoverto
 # (WebP, JPEG XL, JPEG, PNG out; all five read; the quality scale, limits and
 # codec defects are its own). epublift keeps the book's rules on top of it.
-imagoverto = { version = "0.2.1", default-features = false }
+imagoverto = { version = "0.2.2", default-features = false }
 quick-xml = "0.42"
 roxmltree = "0.21"
 regex = "1"
@@ -89,7 +89,7 @@ regex = "1"
 # (text layer, or OCR with its `ocr` feature); we build the EPUB. Pinned
 # exactly, as paginaverto pins its own engines; never its `cli` feature.
 # Optional so the default build doesn't carry it. See src/pdf/.
-paginaverto = { version = "=0.3.9", optional = true }
+paginaverto = { version = "=0.3.10", optional = true }
 # [EXPERIMENTAL] Markdown import (`epublift import file.md`): turn a Markdown
 # file (e.g. an AI-OCR'd PDF) into a reflowable EPUB. pulldown-cmark is the
 # CommonMark standard, pure Rust, zero C. default-features off drops its bundled
@@ -109,22 +109,22 @@ base64 = { version = "0.23", optional = true }
 # hostile document is declined instead of aborting the process. The validator
 # itself (`epublift check`) stays behind the opt-in `validate` feature; see
 # docs/validate.md.
-epubveri = "0.59.0"
+epubveri = "0.61.0"
 # epubsana, the family's confirm-each-step repairer: `epublift repair` runs its
 # core `repair()` — the same function `epubsana` and its browser build run — so
 # a book repaired here and there comes back identical. Pure Rust, on the same
 # epubveri, zip 9 and roxmltree 0.21 as we are. See docs/repair.md.
-epubsana = "0.53.0"
+epubsana = "0.54.0"
 # kepubverto, the family's KEPUB converter: `--kepub` and the web's .kepub run
 # its `convert()` on the packaged book, so the Kobo markup is exactly what
 # `kepubverto` writes. Pure Rust, on the same epubveri, zip 9 and
 # roxmltree 0.21.
-kepubverto = "0.9.1"
+kepubverto = "0.9.2"
 # styloria, the family's CSS parser: the upgrade asks its cascade whether the
 # book's CSS already sets a property before writing a presentational attribute
 # as CSS (src/presentational.rs). Its 0.x minors don't mix types, so this floor
 # moves with epubveri's (epubveri 0.56 is on styloria 0.24).
-styloria = "0.25.0"
+styloria = "0.26.0"
 # `--format json` on `check` and `repair`: the shared veripublica envelope.
 # epubsana already links it, so it costs the default build nothing.
 serde_json = "1"
@@ -133,7 +133,7 @@ serde_json = "1"
 # with jiff's bundled database only on Windows.
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 tempfile = "3"
-walkdir = "2"
+walkdir = "3"
 anyhow = "1"
 percent-encoding = "2"
 any_ascii = "0.3"
@@ -150,7 +150,7 @@ sha1 = "0.11"
 # docs/design/zstd-ocf-experimental.md. Pure Rust, no FFI. Opt-in at compile
 # time so the default shipped artifact is byte-identical to today (no new deps).
 # Also the compression backend for the archival mode (`archival` feature).
-structured-zstd = { version = "0.2.3", optional = true, features = ["dict-builder"] }
+structured-zstd = { version = "0.5.0", optional = true, features = ["dict-builder"] }
 crc32fast = { version = "1", optional = true }
 # Archival mode (`.eparc`) — see docs/design/eparc-format.md. Pure Rust. SHA-256
 # for whole-file provenance/fixity; serde(_json) for the human-readable manifest.

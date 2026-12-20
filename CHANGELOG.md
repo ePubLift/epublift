@@ -10,6 +10,53 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [cli-v7.7.0] - 2026-12-20
+
+epubveri 0.61, epubsana 0.54 (six new fixes), every dependency at its newest release.
+
+### Changed (CLI)
+- Validation by epubveri 0.61.0. Media Overlays: a `body` or `seq` with no
+  `par` or `seq`, and a `par` with no `text`, are now errors, as EPUB 3.3
+  requires. No longer errors: a second `dcterms:modified` with `refines`, a
+  `media` list ending in a comma, and a rootfile `full-path` starting with `/`
+  (now RSC-026, and the rest of the book is checked). EPUB 2 gains SPEC-010
+  and SPEC-011. A character reference to a code point XML forbids now says
+  which one and why.
+- `repair` on epubsana 0.54.0. These fixes are applied without asking: an
+  EPUB 2 NCX with no `dtb:uid` gets the package identifier; a rootfile path
+  loses its leading `/`; an empty EPUB 2 `<guide>` is removed. These ask
+  first: `panose-1` is deleted from an EPUB 2 `@font-face`; a CSS
+  declaration whose value no CSS level has (`font-style: bold`) is deleted;
+  a package with no `dc:identifier` gets the NCX's `dtb:uid`. A name inside
+  a comment, PI or CDATA is no longer "fixed" as a missing `;`. The first
+  three also run in the upgrade's final pass.
+- kepubverto 0.9.2, imagoverto 0.2.2, paginaverto 0.3.10, styloria 0.26.0
+  and zip 9.10.0: dependencies only, output unchanged. On the 452-book shelf
+  the upgrade grades the same as cli-v7.6.0 on every book. All other
+  dependencies are at their newest release (walkdir 3, structured-zstd 0.5;
+  `.eparc` archives read and write as before, in both directions).
+
+## [web-v1.49.0] - 2026-12-20
+
+epubveri 0.61 and epubsana 0.54 in the browser; Optimize on cli-v7.7.0's engine.
+
+### Changed (web service)
+- The browser's Validate and Repair run epubveri 0.61.0 and epubsana 0.54.0,
+  the same versions as the CLI.
+- Optimize, Metadata, Archive and Import on cli-v7.7.0's engine: validation
+  by epubveri 0.61.0, Kobo output by kepubverto 0.9.2, images by imagoverto
+  0.2.2.
+
+## [gui-v0.12.0] - 2026-12-20
+
+egui 0.38; cli-v7.7.0's validation and repair.
+
+### Changed (desktop)
+- egui and eframe 0.38, rfd 0.18. On Linux the file dialogs reach the desktop
+  portal through the system's `libdbus-1` (loaded at run time, as every
+  desktop has it), and fall back to zenity without it. Validation, Repair and
+  Kobo output as in the CLI above.
+
 ## [cli-v7.6.0] - 2026-12-19
 
 `--image-compression`; image links rewritten only where whole; UTF-16 and other encodings handled (#81); epubveri 0.59, epubsana 0.53, imagoverto 0.2.1.

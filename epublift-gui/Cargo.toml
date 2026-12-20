@@ -1,6 +1,6 @@
 [package]
 name = "epublift-gui"
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.97"
 description = "ePubLift desktop app (egui) over the epublift engine"
@@ -10,20 +10,20 @@ publish = false
 
 [dependencies]
 epublift = { path = "..", default-features = false, features = ["metadata", "epub34", "archival"] }
-epubveri = "0.59.0"
-epubsana = "0.53.0"
+epubveri = "0.61.0"
+epubsana = "0.54.0"
 # For their versions on the About screen (both come with epublift already).
-imagoverto = "0.2.1"
-kepubverto = "0.9.1"
+imagoverto = "0.2.2"
+kepubverto = "0.9.2"
 # Updates: the release a newer version is, and the signature on its download
 # (pure Rust; both already in the lock through rustls-rustcrypto and cargo deps).
 semver = "1"
 ed25519-dalek = "3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-egui = "0.37"
-eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence", "clipboard"] }
-rfd = "0.15"
-egui_system_font_provider = "0.37"
+egui = "0.38"
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence", "clipboard"] }
+rfd = "0.18"
+egui_system_font_provider = "0.38"
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 sys-locale = "0.3"
@@ -57,4 +57,4 @@ trash = "5.4"
 # tar: the Linux update is a .tar.gz (pure Rust; xattr left out).
 [target.'cfg(target_os = "linux")'.dependencies]
 tar = { version = "0.4", default-features = false }
-eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence", "clipboard", "x11", "wayland"] }
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "persistence", "clipboard", "x11", "wayland"] }
