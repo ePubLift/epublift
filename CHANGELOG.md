@@ -10,6 +10,31 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+## [cli-v7.7.1] - 2026-12-26
+
+Security: PDF import refuses more PDFs made to fill the memory.
+
+### Security (CLI)
+- PDF import refuses more PDFs made to fill the memory (paginaverto 0.3.12).
+  A 7 KB file that took 688 MB is now refused at once.
+
+### Changed (CLI)
+- PDF import on paginaverto 0.3.12: newer OCR engine (ocrs 0.14, rten 0.28)
+  and image decoders. On a 292-page scan the text is the same as before.
+
+## [web-v1.49.1] - 2026-12-26
+
+Security: PDF import refuses more PDFs made to fill the memory.
+
+### Security (web)
+- PDF import refuses more PDFs made to fill the memory (paginaverto 0.3.12).
+  A 7 KB file that took 688 MB is now refused at once.
+
+### Changed (web)
+- PDF import on paginaverto 0.3.12: newer OCR engine (ocrs 0.14, rten 0.28)
+  and image decoders. On a 292-page scan the text is the same as before.
+- The engine is cli-v7.7.1's.
+
 ## [cli-v7.7.0] - 2026-12-20
 
 epubveri 0.61, epubsana 0.54 (six new fixes), every dependency at its newest release.

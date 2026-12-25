@@ -11,7 +11,7 @@ epubveri and epubsana (both AGPL-3.0-only, listed below); the crates
 those builds link are listed in their repositories,
 github.com/veripublica/epubveri and github.com/veripublica/epubsana.
 
-Components (331):
+Components (329):
 
 adler2 2.0.1  —  0BSD OR MIT OR Apache-2.0
 aead 0.6.1  —  MIT OR Apache-2.0
@@ -44,7 +44,6 @@ axum-core 0.5.6  —  MIT
 base16ct 1.0.0  —  Apache-2.0 OR MIT
 base64 0.23.1  —  MIT OR Apache-2.0
 base64ct 1.8.3  —  Apache-2.0 OR MIT
-bitflags 1.3.2  —  MIT/Apache-2.0
 bitflags 2.13.2  —  MIT OR Apache-2.0
 bitreader 0.3.11  —  MIT OR Apache-2.0
 bitstream-io 4.10.0  —  MIT/Apache-2.0
@@ -107,7 +106,6 @@ fax 0.2.7  —  MIT
 fdeflate 0.3.7  —  MIT OR Apache-2.0
 fearless_simd 1.3.0  —  Apache-2.0 OR MIT
 ff 0.14.0  —  MIT/Apache-2.0
-flatbuffers 24.12.23  —  Apache-2.0
 flate2 1.1.11  —  MIT OR Apache-2.0
 foldhash 0.2.0  —  Zlib
 font-types 0.12.7  —  MIT OR Apache-2.0
@@ -121,9 +119,9 @@ ghash 0.6.0  —  Apache-2.0 OR MIT
 group 0.14.0  —  MIT/Apache-2.0
 half 2.7.1  —  MIT OR Apache-2.0
 hashbrown 0.17.2  —  MIT OR Apache-2.0
-hayro-ccitt 0.5.0  —  Apache-2.0 OR MIT
-hayro-jbig2 0.4.0  —  Apache-2.0 OR MIT
-hayro-jpeg2000 0.5.0  —  Apache-2.0 OR MIT
+hayro-ccitt 0.6.0  —  Apache-2.0 OR MIT
+hayro-jbig2 0.5.0  —  Apache-2.0 OR MIT
+hayro-jpeg2000 0.6.0  —  Apache-2.0 OR MIT
 heck 0.5.0  —  MIT OR Apache-2.0
 hkdf 0.13.0  —  MIT OR Apache-2.0
 hmac 0.13.0  —  MIT OR Apache-2.0
@@ -182,12 +180,12 @@ nu-ansi-term 0.50.3  —  MIT
 num-conv 0.2.2  —  MIT OR Apache-2.0
 num-traits 0.2.19  —  MIT OR Apache-2.0
 num_cpus 1.17.0  —  MIT OR Apache-2.0
-ocrs 0.13.1  —  MIT OR Apache-2.0
+ocrs 0.14.0  —  MIT OR Apache-2.0
 once_cell 1.21.4  —  MIT OR Apache-2.0
 p256 0.14.0  —  Apache-2.0 OR MIT
 p384 0.14.0  —  Apache-2.0 OR MIT
-paginaverto 0.3.10  —  AGPL-3.0-only
-paginaverto-ocr 0.3.10  —  AGPL-3.0-only
+paginaverto 0.3.12  —  AGPL-3.0-only
+paginaverto-ocr 0.3.12  —  AGPL-3.0-only
 parking_lot 0.12.5  —  MIT OR Apache-2.0
 parking_lot_core 0.9.12  —  MIT OR Apache-2.0
 pem-rfc7468 1.0.0  —  Apache-2.0 OR MIT
@@ -223,17 +221,17 @@ rfc6979 0.6.0  —  Apache-2.0 OR MIT
 rgb 0.8.53  —  MIT
 roxmltree 0.21.3  —  MIT OR Apache-2.0
 rsa 0.10.0  —  MIT OR Apache-2.0
-rten 0.26.0  —  MIT OR Apache-2.0
-rten-base 0.26.0  —  MIT OR Apache-2.0
-rten-gemm 0.26.0  —  MIT OR Apache-2.0
-rten-imageproc 0.26.0  —  MIT OR Apache-2.0
-rten-model-file 0.26.0  —  MIT OR Apache-2.0
-rten-onnx 0.26.0  —  MIT OR Apache-2.0
-rten-parallel 0.26.0  —  MIT OR Apache-2.0
-rten-shape-inference 0.26.0  —  MIT OR Apache-2.0
-rten-simd 0.26.0  —  MIT OR Apache-2.0
-rten-tensor 0.26.0  —  MIT OR Apache-2.0
-rten-vecmath 0.26.0  —  MIT OR Apache-2.0
+rten 0.28.0  —  MIT OR Apache-2.0
+rten-base 0.28.0  —  MIT OR Apache-2.0
+rten-gemm 0.28.0  —  MIT OR Apache-2.0
+rten-imageproc 0.28.0  —  MIT OR Apache-2.0
+rten-onnx 0.28.0  —  MIT OR Apache-2.0
+rten-parallel 0.28.0  —  MIT OR Apache-2.0
+rten-sequence 0.28.0  —  MIT OR Apache-2.0
+rten-shape-inference 0.28.0  —  MIT OR Apache-2.0
+rten-simd 0.28.0  —  MIT OR Apache-2.0
+rten-tensor 0.28.0  —  MIT OR Apache-2.0
+rten-vecmath 0.28.0  —  MIT OR Apache-2.0
 rustc-hash 2.1.5  —  Apache-2.0 OR MIT
 rustix 1.1.6  —  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 rustls 0.23.49  —  Apache-2.0 OR ISC OR MIT
@@ -958,7 +956,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 For more information, please refer to <http://unlicense.org/>
 
 ----------------------------------------------------------------------------
-Applies to: aligned 0.4.3 (LICENSE-APACHE), arrayvec 0.7.9 (LICENSE-APACHE), as-slice 0.2.1 (LICENSE-APACHE), assert_matches 1.5.0 (LICENSE-APACHE), atomic-waker 1.1.2 (LICENSE-APACHE), base64 0.23.1 (LICENSE-APACHE), bitflags 1.3.2 (LICENSE-APACHE), bitflags 2.13.2 (LICENSE-APACHE), bitstream-io 4.10.0 (LICENSE-APACHE), bumpalo 3.20.4 (LICENSE-APACHE), cfg-if 1.0.5 (LICENSE-APACHE), core_detect 1.0.0 (LICENSE-APACHE), crossbeam-channel 0.5.17 (LICENSE-APACHE), crossbeam-deque 0.8.8 (LICENSE-APACHE), crossbeam-epoch 0.9.21 (LICENSE-APACHE), crossbeam-utils 0.8.23 (LICENSE-APACHE), either 1.19.0 (LICENSE-APACHE), equivalent 1.0.3 (LICENSE-APACHE), errno 0.3.15 (LICENSE-APACHE), fallible_collections 0.5.2 (LICENSE-APACHE), fastrand 2.5.0 (LICENSE-APACHE), ff 0.14.0 (LICENSE-APACHE), flatbuffers 24.12.23 (standard text of its declared license), flate2 1.1.11 (LICENSE-APACHE), form_urlencoded 1.2.3 (LICENSE-APACHE), group 0.14.0 (LICENSE-APACHE), hashbrown 0.17.2 (LICENSE-APACHE), heck 0.5.0 (LICENSE-APACHE), httparse 1.10.1 (LICENSE-APACHE), indexmap 2.15.0 (LICENSE-APACHE), itertools 0.14.0 (LICENSE-APACHE), lazy_static 1.5.1 (LICENSE-APACHE), leb128 0.2.7 (LICENSE-APACHE), linux-raw-sys 0.12.1 (LICENSE-APACHE), lock_api 0.4.14 (LICENSE-APACHE), log 0.4.35 (LICENSE-APACHE), mime 0.3.18 (LICENSE-APACHE), num-traits 0.2.19 (LICENSE-APACHE), num_cpus 1.17.0 (LICENSE-APACHE), once_cell 1.21.4 (LICENSE-APACHE), parking_lot 0.12.5 (LICENSE-APACHE), parking_lot_core 0.9.12 (LICENSE-APACHE), percent-encoding 2.3.2 (LICENSE-APACHE), png 0.18.1 (LICENSE-APACHE), rayon 1.12.0 (LICENSE-APACHE), rayon-core 1.13.0 (LICENSE-APACHE), regex 1.13.2 (LICENSE-APACHE), regex-automata 0.4.19 (LICENSE-APACHE), regex-syntax 0.8.12 (LICENSE-APACHE), roxmltree 0.21.3 (LICENSE-APACHE), rsa 0.10.0 (LICENSE-APACHE), rustix 1.1.6 (LICENSE-APACHE), rustls 0.23.49 (LICENSE-APACHE), scopeguard 1.2.0 (LICENSE-APACHE), signal-hook-registry 1.4.9 (LICENSE-APACHE), smallvec 1.16.7 (LICENSE-APACHE), socket2 0.6.7 (LICENSE-APACHE), stable_deref_trait 1.2.1 (LICENSE-APACHE), symlink 0.1.0 (LICENSE-APACHE), tempfile 3.27.0 (LICENSE-APACHE), thread_local 1.1.10 (LICENSE-APACHE), unicase 2.10.0 (LICENSE-APACHE), unicode-bidi 0.3.18 (LICENSE-APACHE), unicode-normalization 0.1.26 (LICENSE-APACHE), unicode-properties 0.1.5 (LICENSE-APACHE), uuid 1.29.3 (LICENSE-APACHE), weezl 0.1.12 (LICENSE-APACHE), weezl 0.2.1 (LICENSE-APACHE)
+Applies to: aligned 0.4.3 (LICENSE-APACHE), arrayvec 0.7.9 (LICENSE-APACHE), as-slice 0.2.1 (LICENSE-APACHE), assert_matches 1.5.0 (LICENSE-APACHE), atomic-waker 1.1.2 (LICENSE-APACHE), base64 0.23.1 (LICENSE-APACHE), bitflags 2.13.2 (LICENSE-APACHE), bitstream-io 4.10.0 (LICENSE-APACHE), bumpalo 3.20.4 (LICENSE-APACHE), cfg-if 1.0.5 (LICENSE-APACHE), core_detect 1.0.0 (LICENSE-APACHE), crossbeam-channel 0.5.17 (LICENSE-APACHE), crossbeam-deque 0.8.8 (LICENSE-APACHE), crossbeam-epoch 0.9.21 (LICENSE-APACHE), crossbeam-utils 0.8.23 (LICENSE-APACHE), either 1.19.0 (LICENSE-APACHE), equivalent 1.0.3 (LICENSE-APACHE), errno 0.3.15 (LICENSE-APACHE), fallible_collections 0.5.2 (LICENSE-APACHE), fastrand 2.5.0 (LICENSE-APACHE), ff 0.14.0 (LICENSE-APACHE), flate2 1.1.11 (LICENSE-APACHE), form_urlencoded 1.2.3 (LICENSE-APACHE), group 0.14.0 (LICENSE-APACHE), hashbrown 0.17.2 (LICENSE-APACHE), heck 0.5.0 (LICENSE-APACHE), httparse 1.10.1 (LICENSE-APACHE), indexmap 2.15.0 (LICENSE-APACHE), itertools 0.14.0 (LICENSE-APACHE), lazy_static 1.5.1 (LICENSE-APACHE), leb128 0.2.7 (LICENSE-APACHE), linux-raw-sys 0.12.1 (LICENSE-APACHE), lock_api 0.4.14 (LICENSE-APACHE), log 0.4.35 (LICENSE-APACHE), mime 0.3.18 (LICENSE-APACHE), num-traits 0.2.19 (LICENSE-APACHE), num_cpus 1.17.0 (LICENSE-APACHE), once_cell 1.21.4 (LICENSE-APACHE), parking_lot 0.12.5 (LICENSE-APACHE), parking_lot_core 0.9.12 (LICENSE-APACHE), percent-encoding 2.3.2 (LICENSE-APACHE), png 0.18.1 (LICENSE-APACHE), rayon 1.12.0 (LICENSE-APACHE), rayon-core 1.13.0 (LICENSE-APACHE), regex 1.13.2 (LICENSE-APACHE), regex-automata 0.4.19 (LICENSE-APACHE), regex-syntax 0.8.12 (LICENSE-APACHE), roxmltree 0.21.3 (LICENSE-APACHE), rsa 0.10.0 (LICENSE-APACHE), rustix 1.1.6 (LICENSE-APACHE), rustls 0.23.49 (LICENSE-APACHE), scopeguard 1.2.0 (LICENSE-APACHE), signal-hook-registry 1.4.9 (LICENSE-APACHE), smallvec 1.16.7 (LICENSE-APACHE), socket2 0.6.7 (LICENSE-APACHE), stable_deref_trait 1.2.1 (LICENSE-APACHE), symlink 0.1.0 (LICENSE-APACHE), tempfile 3.27.0 (LICENSE-APACHE), thread_local 1.1.10 (LICENSE-APACHE), unicase 2.10.0 (LICENSE-APACHE), unicode-bidi 0.3.18 (LICENSE-APACHE), unicode-normalization 0.1.26 (LICENSE-APACHE), unicode-properties 0.1.5 (LICENSE-APACHE), uuid 1.29.3 (LICENSE-APACHE), weezl 0.1.12 (LICENSE-APACHE), weezl 0.2.1 (LICENSE-APACHE)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -2940,7 +2938,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: bitflags 1.3.2 (LICENSE-MIT), bitflags 2.13.2 (LICENSE-MIT), log 0.4.35 (LICENSE-MIT), num-traits 0.2.19 (LICENSE-MIT), regex 1.13.2 (LICENSE-MIT), regex-automata 0.4.19 (LICENSE-MIT), regex-syntax 0.8.12 (LICENSE-MIT)
+Applies to: bitflags 2.13.2 (LICENSE-MIT), log 0.4.35 (LICENSE-MIT), num-traits 0.2.19 (LICENSE-MIT), regex 1.13.2 (LICENSE-MIT), regex-automata 0.4.19 (LICENSE-MIT), regex-syntax 0.8.12 (LICENSE-MIT)
 ----------------------------------------------------------------------------
 
 Copyright (c) 2014 The Rust Project Developers
@@ -5362,7 +5360,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: epubsana 0.54.0 (LICENSE), epubveri 0.61.0 (LICENSE), imagoverto 0.2.2 (LICENSE), kepubverto 0.9.2 (LICENSE), paginaverto 0.3.10 (LICENSE), paginaverto-ocr 0.3.10 (LICENSE), styloria 0.26.0 (LICENSE), zenjpeg 0.9.1 (standard text of its declared license)
+Applies to: epubsana 0.54.0 (LICENSE), epubveri 0.61.0 (LICENSE), imagoverto 0.2.2 (LICENSE), kepubverto 0.9.2 (LICENSE), paginaverto 0.3.12 (LICENSE), paginaverto-ocr 0.3.12 (LICENSE), styloria 0.26.0 (LICENSE), zenjpeg 0.9.1 (standard text of its declared license)
 ----------------------------------------------------------------------------
 
 GNU AFFERO GENERAL PUBLIC LICENSE
@@ -7360,7 +7358,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: fdeflate 0.3.7 (LICENSE-APACHE), fearless_simd 1.3.0 (LICENSE-APACHE), half 2.7.1 (LICENSE-APACHE), hayro-ccitt 0.5.0 (LICENSE-APACHE), hayro-jbig2 0.4.0 (LICENSE-APACHE), hayro-jpeg2000 0.5.0 (LICENSE-APACHE), image 0.25.10 (LICENSE-APACHE), miniz_oxide 0.8.9 (LICENSE-APACHE.md), miniz_oxide 0.9.1 (LICENSE-APACHE.md), num-conv 0.2.2 (LICENSE-Apache), pin-project-lite 0.2.19 (LICENSE-APACHE), simdutf8 0.1.5 (LICENSE-Apache), sync_wrapper 1.0.3 (LICENSE), time 0.3.55 (LICENSE-Apache), time-core 0.1.9 (LICENSE-Apache)
+Applies to: fdeflate 0.3.7 (LICENSE-APACHE), fearless_simd 1.3.0 (LICENSE-APACHE), half 2.7.1 (LICENSE-APACHE), hayro-ccitt 0.6.0 (LICENSE-APACHE), hayro-jbig2 0.5.0 (LICENSE-APACHE), hayro-jpeg2000 0.6.0 (LICENSE-APACHE), image 0.25.10 (LICENSE-APACHE), miniz_oxide 0.8.9 (LICENSE-APACHE.md), miniz_oxide 0.9.1 (LICENSE-APACHE.md), num-conv 0.2.2 (LICENSE-Apache), pin-project-lite 0.2.19 (LICENSE-APACHE), simdutf8 0.1.5 (LICENSE-Apache), sync_wrapper 1.0.3 (LICENSE), time 0.3.55 (LICENSE-Apache), time-core 0.1.9 (LICENSE-Apache)
 ----------------------------------------------------------------------------
 
 Apache License
@@ -8592,7 +8590,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: hayro-ccitt 0.5.0 (LICENSE-MIT), hayro-jbig2 0.4.0 (LICENSE-MIT), hayro-jpeg2000 0.5.0 (LICENSE-MIT)
+Applies to: hayro-ccitt 0.6.0 (LICENSE-MIT), hayro-jbig2 0.5.0 (LICENSE-MIT), hayro-jpeg2000 0.6.0 (LICENSE-MIT)
 ----------------------------------------------------------------------------
 
 Copyright (c) The Hayro Authors
@@ -11864,7 +11862,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------------
-Applies to: ocrs 0.13.1 (standard text of its declared license), rten 0.26.0 (standard text of its declared license), rten-base 0.26.0 (standard text of its declared license), rten-gemm 0.26.0 (standard text of its declared license), rten-imageproc 0.26.0 (standard text of its declared license), rten-model-file 0.26.0 (standard text of its declared license), rten-onnx 0.26.0 (standard text of its declared license), rten-parallel 0.26.0 (standard text of its declared license), rten-shape-inference 0.26.0 (standard text of its declared license), rten-simd 0.26.0 (standard text of its declared license), rten-tensor 0.26.0 (standard text of its declared license), rten-vecmath 0.26.0 (standard text of its declared license)
+Applies to: ocrs 0.14.0 (standard text of its declared license), rten 0.28.0 (standard text of its declared license), rten-base 0.28.0 (standard text of its declared license), rten-gemm 0.28.0 (standard text of its declared license), rten-imageproc 0.28.0 (standard text of its declared license), rten-onnx 0.28.0 (standard text of its declared license), rten-parallel 0.28.0 (standard text of its declared license), rten-sequence 0.28.0 (standard text of its declared license), rten-shape-inference 0.28.0 (standard text of its declared license), rten-simd 0.28.0 (standard text of its declared license), rten-tensor 0.28.0 (standard text of its declared license), rten-vecmath 0.28.0 (standard text of its declared license)
 ----------------------------------------------------------------------------
 
 MIT License

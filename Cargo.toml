@@ -7,7 +7,7 @@ resolver = "2"
 
 [package]
 name = "epublift"
-version = "7.7.0"
+version = "7.7.1"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "EPUB toolbox: upgrade to EPUB 3.3, optionally shrink images to WebP, validate, repair, edit metadata, archive"
@@ -89,7 +89,7 @@ regex = "1"
 # (text layer, or OCR with its `ocr` feature); we build the EPUB. Pinned
 # exactly, as paginaverto pins its own engines; never its `cli` feature.
 # Optional so the default build doesn't carry it. See src/pdf/.
-paginaverto = { version = "=0.3.10", optional = true }
+paginaverto = { version = "=0.3.12", optional = true }
 # [EXPERIMENTAL] Markdown import (`epublift import file.md`): turn a Markdown
 # file (e.g. an AI-OCR'd PDF) into a reflowable EPUB. pulldown-cmark is the
 # CommonMark standard, pure Rust, zero C. default-features off drops its bundled

@@ -122,7 +122,7 @@ command-line order.
 ```json
 {
   "tool": "epublift",
-  "tool_version": "7.7.0",
+  "tool_version": "7.7.1",
   "convention": "0.7",
   "status": "problems",
   "inputs": [

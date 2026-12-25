@@ -7605,7 +7605,7 @@ impl App {
         }
         if !busy {
             let valid = check.as_ref().is_some_and(|b| b.errors == 0);
-            let stays = check.as_ref().is_some_and(&errors_stay);
+            let stays = check.as_ref().is_some_and(errors_stay);
             // After a Stop the book can be optimized again.
             let stopped = matches!(done, Some(Err(optimize::Fail::Stopped)));
             if (valid || stays) && (done.is_none() || stopped) {

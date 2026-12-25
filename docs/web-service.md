@@ -86,15 +86,15 @@ docker run -d --name epublift-web \
 ```
 
 Then open <http://127.0.0.1:8080>. Pin a specific version with a tag instead of
-`latest`, e.g. `ghcr.io/epublift/epublift-web:1.49.0`. The image is a static musl
+`latest`, e.g. `ghcr.io/epublift/epublift-web:1.49.1`. The image is a static musl
 binary on Alpine, runs as a non-root user, and is about 23 MB.
 
 To see what a running instance is, ask it — the page footer shows the same
-(`web 1.49.0 · cli 7.7.0 · @…`):
+(`web 1.49.1 · cli 7.7.1 · @…`):
 
 ```bash
 curl -s http://127.0.0.1:8080/version
-# {"version":"1.49.0","engine":"7.7.0","epubveri":"0.61.0","commit":"…"}
+# {"version":"1.49.1","engine":"7.7.1","epubveri":"0.61.0","commit":"…"}
 ```
 
 `version` is the web release; `engine` is the epublift library it runs — the
