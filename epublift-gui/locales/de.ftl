@@ -411,8 +411,8 @@ about-third-party = Lizenzen von Drittanbietern
 about-third-party-n = Lizenzen von Drittanbietern ({ $n })
 about-source = Quellcode
 about-privacy-h = Datenschutz
-about-privacy = ePubLift arbeitet auf diesem Computer; Ihre Bücher werden nie hochgeladen. Nur zwei Dinge gehen ins Netz: die Updateprüfung fragt github.com nach einer neueren Version; Lücken füllen sendet auf Wunsch die ISBN eines Buches an Open Library oder Google Books. Keines davon sendet Ihre Bücher.
-about-privacy-store = ePubLift arbeitet auf diesem Computer; Ihre Bücher werden nie hochgeladen. Nur eines geht ins Netz: Lücken füllen sendet auf Wunsch die ISBN eines Buches an Open Library oder Google Books. Ihre Bücher sendet es nicht. Die App aktualisiert der Microsoft Store.
+about-privacy = ePubLift arbeitet auf diesem Computer; Ihre Bücher werden nie hochgeladen. Nur zwei Dinge gehen ins Netz: die Updateprüfung fragt github.com nach einer neueren Version; Lücken füllen sendet auf Wunsch die ISBN eines Buches an Open Library. Keines davon sendet Ihre Bücher.
+about-privacy-store = ePubLift arbeitet auf diesem Computer; Ihre Bücher werden nie hochgeladen. Nur eines geht ins Netz: Lücken füllen sendet auf Wunsch die ISBN eines Buches an Open Library. Ihre Bücher sendet es nicht. Die App aktualisiert der Microsoft Store.
 about-support-h = ePubLift unterstützen
 about-support = ePubLift ist kostenlos und bleibt es, ohne Werbung und ohne Tracking. Wenn es Ihnen hilft, können Sie die Entwicklung unterstützen.
 

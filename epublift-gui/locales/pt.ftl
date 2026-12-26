@@ -411,8 +411,8 @@ about-third-party = Licenças de terceiros
 about-third-party-n = Licenças de terceiros ({ $n })
 about-source = Código-fonte
 about-privacy-h = Privacidade
-about-privacy = O ePubLift funciona neste computador; os seus livros nunca são enviados. Só duas coisas usam a Internet: a verificação de atualizações pergunta ao github.com se há uma versão nova; Preencher envia, quando pede, o ISBN de um livro ao Open Library ou ao Google Books. Nenhuma envia os seus livros.
-about-privacy-store = O ePubLift funciona neste computador; os seus livros nunca são enviados. Só uma coisa usa a Internet: Preencher envia, quando pede, o ISBN de um livro ao Open Library ou ao Google Books. Não envia os seus livros. A Microsoft Store atualiza a app.
+about-privacy = O ePubLift funciona neste computador; os seus livros nunca são enviados. Só duas coisas usam a Internet: a verificação de atualizações pergunta ao github.com se há uma versão nova; Preencher envia, quando pede, o ISBN de um livro ao Open Library. Nenhuma envia os seus livros.
+about-privacy-store = O ePubLift funciona neste computador; os seus livros nunca são enviados. Só uma coisa usa a Internet: Preencher envia, quando pede, o ISBN de um livro ao Open Library. Não envia os seus livros. A Microsoft Store atualiza a app.
 about-support-h = Apoie o ePubLift
 about-support = O ePubLift é gratuito e continuará a sê-lo, sem anúncios nem rastreio. Se lhe for útil, pode apoiar o seu desenvolvimento.
 

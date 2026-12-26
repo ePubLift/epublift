@@ -10869,15 +10869,21 @@ const THIRD_PARTY_COUNT: usize = {
 // The header is read: a count that went missing stops the build.
 const _: () = assert!(THIRD_PARTY_COUNT > 100);
 
+/// Windows' own opener for web addresses. Not `cmd /C start`: cmd ends the
+/// address at its first `&`, so a report reached GitHub without its text.
+fn windows_open(url: &str) -> std::process::Command {
+    let mut c = std::process::Command::new("rundll32");
+    c.arg("url.dll,FileProtocolHandler").arg(url);
+    c
+}
+
 /// Open a web page in the system's browser.
 fn open_url(url: &str) {
     use std::process::Command;
     let r = if cfg!(target_os = "macos") {
         Command::new("open").arg(url).spawn()
     } else if cfg!(windows) {
-        temp::no_window(&mut Command::new("cmd"))
-            .args(["/C", "start", "", url])
-            .spawn()
+        windows_open(url).spawn()
     } else {
         Command::new("xdg-open").arg(url).spawn()
     };
@@ -11064,6 +11070,18 @@ fn main() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::middle_cut;
+
+    /// A report's address holds `&`: it must reach the browser whole, as one
+    /// argument, and never through a shell that ends it there.
+    #[test]
+    fn windows_opens_a_whole_address_without_a_shell() {
+        let url = crate::diag::issue_url("Problem: Optimize", "a & b\n100%", "cut");
+        assert!(url.contains("&title=") && url.contains("&body="));
+        let c = super::windows_open(&url);
+        assert_eq!(c.get_program(), "rundll32");
+        let args: Vec<_> = c.get_args().collect();
+        assert_eq!(args, ["url.dll,FileProtocolHandler", url.as_str()]);
+    }
 
     #[test]
     fn long_names_are_cut_in_the_middle() {

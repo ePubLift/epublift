@@ -396,8 +396,8 @@ about-third-party = Licențe terțe
 about-third-party-n = Licențe terțe ({ $n })
 about-source = Cod sursă
 about-privacy-h = Confidențialitate
-about-privacy = ePubLift lucrează pe acest calculator; cărțile tale nu sunt încărcate niciodată. Doar două lucruri ies pe internet: verificarea actualizărilor întreabă github.com dacă există o versiune mai nouă; Completează trimite ISBN-ul unei cărți la Open Library sau Google Books când ceri. Niciunul nu trimite cărțile tale.
-about-privacy-store = ePubLift lucrează pe acest calculator; cărțile tale nu sunt încărcate niciodată. Un singur lucru iese pe internet: Completează trimite ISBN-ul unei cărți la Open Library sau Google Books când ceri. Nu trimite cărțile tale. Aplicația este actualizată de Microsoft Store.
+about-privacy = ePubLift lucrează pe acest calculator; cărțile tale nu sunt încărcate niciodată. Doar două lucruri ies pe internet: verificarea actualizărilor întreabă github.com dacă există o versiune mai nouă; Completează trimite ISBN-ul unei cărți la Open Library când ceri. Niciunul nu trimite cărțile tale.
+about-privacy-store = ePubLift lucrează pe acest calculator; cărțile tale nu sunt încărcate niciodată. Un singur lucru iese pe internet: Completează trimite ISBN-ul unei cărți la Open Library când ceri. Nu trimite cărțile tale. Aplicația este actualizată de Microsoft Store.
 about-support-h = Susține ePubLift
 about-support = ePubLift este gratuit și rămâne gratuit, fără reclame sau urmărire. Dacă te ajută, îi poți susține dezvoltarea.
 

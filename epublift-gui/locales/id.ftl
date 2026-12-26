@@ -392,8 +392,8 @@ about-third-party = Lisensi pihak ketiga
 about-third-party-n = Lisensi pihak ketiga ({ $n })
 about-source = Kode sumber
 about-privacy-h = Privasi
-about-privacy = ePubLift bekerja di komputer ini; buku Anda tidak pernah diunggah. Hanya dua hal yang online: pemeriksaan pembaruan bertanya ke github.com apakah ada versi baru; Isi mengirim ISBN buku ke Open Library atau Google Books saat Anda memintanya. Keduanya tidak mengirim buku Anda.
-about-privacy-store = ePubLift bekerja di komputer ini; buku Anda tidak pernah diunggah. Hanya satu hal yang online: Isi mengirim ISBN buku ke Open Library atau Google Books saat Anda memintanya. Buku Anda tidak dikirim. Microsoft Store memperbarui aplikasi ini.
+about-privacy = ePubLift bekerja di komputer ini; buku Anda tidak pernah diunggah. Hanya dua hal yang online: pemeriksaan pembaruan bertanya ke github.com apakah ada versi baru; Isi mengirim ISBN buku ke Open Library saat Anda memintanya. Keduanya tidak mengirim buku Anda.
+about-privacy-store = ePubLift bekerja di komputer ini; buku Anda tidak pernah diunggah. Hanya satu hal yang online: Isi mengirim ISBN buku ke Open Library saat Anda memintanya. Buku Anda tidak dikirim. Microsoft Store memperbarui aplikasi ini.
 about-support-h = Dukung ePubLift
 about-support = ePubLift gratis dan tetap gratis, tanpa iklan atau pelacakan. Jika bermanfaat bagi Anda, Anda bisa mendukung pengembangannya.
 

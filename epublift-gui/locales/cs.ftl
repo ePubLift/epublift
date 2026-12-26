@@ -396,8 +396,8 @@ about-third-party = Licence třetích stran
 about-third-party-n = Licence třetích stran ({ $n })
 about-source = Zdrojový kód
 about-privacy-h = Soukromí
-about-privacy = ePubLift pracuje na tomto počítači; vaše knihy se nikdy nenahrávají. Online jdou jen dvě věci: kontrola aktualizací se ptá github.com, zda existuje novější verze; Doplnit pošle ISBN knihy do Open Library nebo Google Books, když o to požádáte. Ani jedno neposílá vaše knihy.
-about-privacy-store = ePubLift pracuje na tomto počítači; vaše knihy se nikdy nenahrávají. Online jde jen jedna věc: Doplnit pošle ISBN knihy do Open Library nebo Google Books, když o to požádáte. Vaše knihy neposílá. Aplikaci aktualizuje Microsoft Store.
+about-privacy = ePubLift pracuje na tomto počítači; vaše knihy se nikdy nenahrávají. Online jdou jen dvě věci: kontrola aktualizací se ptá github.com, zda existuje novější verze; Doplnit pošle ISBN knihy do Open Library, když o to požádáte. Ani jedno neposílá vaše knihy.
+about-privacy-store = ePubLift pracuje na tomto počítači; vaše knihy se nikdy nenahrávají. Online jde jen jedna věc: Doplnit pošle ISBN knihy do Open Library, když o to požádáte. Vaše knihy neposílá. Aplikaci aktualizuje Microsoft Store.
 about-support-h = Podpořte ePubLift
 about-support = ePubLift je zdarma a zdarma zůstane, bez reklam a sledování. Pokud vám pomáhá, můžete podpořit jeho vývoj.
 

@@ -419,8 +419,8 @@ about-third-party = Third-party licenses
 about-third-party-n = Third-party licenses ({ $n })
 about-source = Source code
 about-privacy-h = Privacy
-about-privacy = ePubLift works on this computer; your books are never uploaded. Only two things go online: the update check asks github.com whether a newer version exists; Fill gaps sends a book’s ISBN to Open Library or Google Books when you ask. Neither sends your books.
-about-privacy-store = ePubLift works on this computer; your books are never uploaded. Only one thing goes online: Fill gaps sends a book’s ISBN to Open Library or Google Books when you ask. It does not send your books. The Microsoft Store updates the app.
+about-privacy = ePubLift works on this computer; your books are never uploaded. Only two things go online: the update check asks github.com whether a newer version exists; Fill gaps sends a book’s ISBN to Open Library when you ask. Neither sends your books.
+about-privacy-store = ePubLift works on this computer; your books are never uploaded. Only one thing goes online: Fill gaps sends a book’s ISBN to Open Library when you ask. It does not send your books. The Microsoft Store updates the app.
 about-support-h = Support ePubLift
 about-support = ePubLift is free and stays free, without ads or tracking. If it helps you, you can support its development.
 

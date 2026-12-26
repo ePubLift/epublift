@@ -392,8 +392,8 @@ about-third-party = Harmadik felek licencei
 about-third-party-n = Harmadik felek licencei ({ $n })
 about-source = Forráskód
 about-privacy-h = Adatvédelem
-about-privacy = Az ePubLift ezen a számítógépen dolgozik; a könyveit sosem tölti fel. Csak két dolog megy ki a hálózatra: a frissítésellenőrzés megkérdezi a github.com-ot, van-e újabb verzió; a Kitöltés kérésére elküldi a könyv ISBN-jét az Open Librarynek vagy a Google Booksnak. Egyik sem küldi el a könyveit.
-about-privacy-store = Az ePubLift ezen a számítógépen dolgozik; a könyveit sosem tölti fel. Csak egy dolog megy ki a hálózatra: a Kitöltés kérésére elküldi a könyv ISBN-jét az Open Librarynek vagy a Google Booksnak. A könyveit nem küldi el. Az alkalmazást a Microsoft Store frissíti.
+about-privacy = Az ePubLift ezen a számítógépen dolgozik; a könyveit sosem tölti fel. Csak két dolog megy ki a hálózatra: a frissítésellenőrzés megkérdezi a github.com-ot, van-e újabb verzió; a Kitöltés kérésére elküldi a könyv ISBN-jét az Open Librarynek. Egyik sem küldi el a könyveit.
+about-privacy-store = Az ePubLift ezen a számítógépen dolgozik; a könyveit sosem tölti fel. Csak egy dolog megy ki a hálózatra: a Kitöltés kérésére elküldi a könyv ISBN-jét az Open Librarynek. A könyveit nem küldi el. Az alkalmazást a Microsoft Store frissíti.
 about-support-h = Támogassa az ePubLiftet
 about-support = Az ePubLift ingyenes és az is marad, reklám és követés nélkül. Ha segít Önnek, támogathatja a fejlesztését.
 

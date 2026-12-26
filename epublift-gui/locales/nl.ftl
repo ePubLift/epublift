@@ -412,8 +412,8 @@ about-third-party = Licenties van derden
 about-third-party-n = Licenties van derden ({ $n })
 about-source = Broncode
 about-privacy-h = Privacy
-about-privacy = ePubLift werkt op deze computer; je boeken worden nooit geüpload. Slechts twee dingen gaan online: de updatecontrole vraagt github.com of er een nieuwere versie is; Lege velden vullen stuurt op verzoek het ISBN van een boek naar Open Library of Google Books. Geen van beide verstuurt je boeken.
-about-privacy-store = ePubLift werkt op deze computer; je boeken worden nooit geüpload. Slechts één ding gaat online: Lege velden vullen stuurt op verzoek het ISBN van een boek naar Open Library of Google Books. Je boeken worden niet verstuurd. De Microsoft Store werkt de app bij.
+about-privacy = ePubLift werkt op deze computer; je boeken worden nooit geüpload. Slechts twee dingen gaan online: de updatecontrole vraagt github.com of er een nieuwere versie is; Lege velden vullen stuurt op verzoek het ISBN van een boek naar Open Library. Geen van beide verstuurt je boeken.
+about-privacy-store = ePubLift werkt op deze computer; je boeken worden nooit geüpload. Slechts één ding gaat online: Lege velden vullen stuurt op verzoek het ISBN van een boek naar Open Library. Je boeken worden niet verstuurd. De Microsoft Store werkt de app bij.
 about-support-h = Steun ePubLift
 about-support = ePubLift is gratis en blijft dat, zonder advertenties of tracking. Heb je er iets aan, dan kun je de ontwikkeling steunen.
 

@@ -119,6 +119,8 @@ shows the release notes, **Later** hides the notice until the next check,
 
 ## Privacy
 
+The full text is in [Privacy](privacy.md); in short:
+
 ePubLift works on this computer. Only two things go online:
 
 - the update check reads the release list on github.com (GitHub sees the

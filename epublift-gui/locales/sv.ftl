@@ -413,8 +413,8 @@ about-third-party = Tredjepartslicenser
 about-third-party-n = Tredjepartslicenser ({ $n })
 about-source = Källkod
 about-privacy-h = Integritet
-about-privacy = ePubLift arbetar på den här datorn; dina böcker laddas aldrig upp. Bara två saker går ut på nätet: uppdateringskontrollen frågar github.com om det finns en nyare version; Fyll i skickar en boks ISBN till Open Library eller Google Books när du ber om det. Ingen av dem skickar dina böcker.
-about-privacy-store = ePubLift arbetar på den här datorn; dina böcker laddas aldrig upp. Bara en sak går ut på nätet: Fyll i skickar en boks ISBN till Open Library eller Google Books när du ber om det. Dina böcker skickas inte. Microsoft Store uppdaterar appen.
+about-privacy = ePubLift arbetar på den här datorn; dina böcker laddas aldrig upp. Bara två saker går ut på nätet: uppdateringskontrollen frågar github.com om det finns en nyare version; Fyll i skickar en boks ISBN till Open Library när du ber om det. Ingen av dem skickar dina böcker.
+about-privacy-store = ePubLift arbetar på den här datorn; dina böcker laddas aldrig upp. Bara en sak går ut på nätet: Fyll i skickar en boks ISBN till Open Library när du ber om det. Dina böcker skickas inte. Microsoft Store uppdaterar appen.
 about-support-h = Stöd ePubLift
 about-support = ePubLift är gratis och förblir gratis, utan reklam eller spårning. Om den hjälper dig kan du stödja utvecklingen.
 

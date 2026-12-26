@@ -394,8 +394,8 @@ about-third-party = サードパーティのライセンス
 about-third-party-n = サードパーティのライセンス（{ $n }）
 about-source = ソースコード
 about-privacy-h = プライバシー
-about-privacy = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは次の二つだけです。更新の確認は github.com に新しいバージョンがあるか問い合わせます。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。どちらも本そのものは送りません。
-about-privacy-store = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは一つだけです。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。本そのものは送りません。アプリの更新は Microsoft Store が行います。
+about-privacy = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは次の二つだけです。更新の確認は github.com に新しいバージョンがあるか問い合わせます。空欄を埋めるは、求めたときに本の ISBN を Open Library に送ります。どちらも本そのものは送りません。
+about-privacy-store = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは一つだけです。空欄を埋めるは、求めたときに本の ISBN を Open Library に送ります。本そのものは送りません。アプリの更新は Microsoft Store が行います。
 about-support-h = ePubLift を支援
 about-support = ePubLift は無料で、これからも無料です。広告やトラッキングはありません。役に立ったら開発を支援していただけます。
 

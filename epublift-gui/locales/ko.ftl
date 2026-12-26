@@ -394,8 +394,8 @@ about-third-party = 타사 라이선스
 about-third-party-n = 타사 라이선스 ({ $n })
 about-source = 소스 코드
 about-privacy-h = 개인정보
-about-privacy = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 두 가지뿐입니다: 업데이트 확인은 github.com에 새 버전이 있는지 묻고, 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library나 Google Books로 보냅니다. 어느 것도 책을 보내지 않습니다.
-about-privacy-store = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 한 가지뿐입니다: 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library나 Google Books로 보냅니다. 책은 보내지 않습니다. 앱은 Microsoft Store가 업데이트합니다.
+about-privacy = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 두 가지뿐입니다: 업데이트 확인은 github.com에 새 버전이 있는지 묻고, 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library로 보냅니다. 어느 것도 책을 보내지 않습니다.
+about-privacy-store = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 한 가지뿐입니다: 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library로 보냅니다. 책은 보내지 않습니다. 앱은 Microsoft Store가 업데이트합니다.
 about-support-h = ePubLift 후원
 about-support = ePubLift는 무료이며 앞으로도 무료입니다. 광고나 추적이 없습니다. 도움이 되었다면 개발을 후원할 수 있습니다.
 

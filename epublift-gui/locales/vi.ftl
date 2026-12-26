@@ -392,8 +392,8 @@ about-third-party = Giấy phép bên thứ ba
 about-third-party-n = Giấy phép bên thứ ba ({ $n })
 about-source = Mã nguồn
 about-privacy-h = Quyền riêng tư
-about-privacy = ePubLift chạy trên máy tính này; sách của bạn không bao giờ được tải lên. Chỉ hai thứ lên mạng: việc kiểm tra cập nhật hỏi github.com xem có bản mới không; Điền gửi ISBN của sách tới Open Library hoặc Google Books khi bạn yêu cầu. Không thứ nào gửi sách của bạn.
-about-privacy-store = ePubLift chạy trên máy tính này; sách của bạn không bao giờ được tải lên. Chỉ một thứ lên mạng: Điền gửi ISBN của sách tới Open Library hoặc Google Books khi bạn yêu cầu. Sách của bạn không được gửi đi. Microsoft Store cập nhật ứng dụng.
+about-privacy = ePubLift chạy trên máy tính này; sách của bạn không bao giờ được tải lên. Chỉ hai thứ lên mạng: việc kiểm tra cập nhật hỏi github.com xem có bản mới không; Điền gửi ISBN của sách tới Open Library khi bạn yêu cầu. Không thứ nào gửi sách của bạn.
+about-privacy-store = ePubLift chạy trên máy tính này; sách của bạn không bao giờ được tải lên. Chỉ một thứ lên mạng: Điền gửi ISBN của sách tới Open Library khi bạn yêu cầu. Sách của bạn không được gửi đi. Microsoft Store cập nhật ứng dụng.
 about-support-h = Ủng hộ ePubLift
 about-support = ePubLift miễn phí và sẽ luôn miễn phí, không quảng cáo hay theo dõi. Nếu nó hữu ích, bạn có thể ủng hộ việc phát triển.
 

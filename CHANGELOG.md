@@ -21,6 +21,16 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 - An error message names the file you sent, no longer the server's temporary
   folder.
 
+### Fixed (desktop)
+- Windows: **Report a problem › Open on GitHub** opens the issue with the
+  report in it. Windows cut the address, so the page came up without it.
+- About no longer names Google Books: the app looks books up on Open Library
+  only.
+
+### Documentation
+- [Privacy](docs/privacy.md): what the desktop app sends, keeps and leaves to
+  you.
+
 ## [gui-v0.13.0] - 2026-12-26
 
 A test release: the Windows app gets ready for the Microsoft Store.

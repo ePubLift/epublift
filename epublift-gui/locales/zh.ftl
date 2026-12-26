@@ -394,8 +394,8 @@ about-third-party = 第三方许可证
 about-third-party-n = 第三方许可证（{ $n }）
 about-source = 源代码
 about-privacy-h = 隐私
-about-privacy = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有两件事会联网：检查更新会向 github.com 询问是否有新版本；补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books。它们都不会发送你的书。
-about-privacy-store = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有一件事会联网：补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books。它不会发送你的书。本应用由 Microsoft Store 更新。
+about-privacy = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有两件事会联网：检查更新会向 github.com 询问是否有新版本；补填空缺会在你要求时把书的 ISBN 发送给 Open Library。它们都不会发送你的书。
+about-privacy-store = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有一件事会联网：补填空缺会在你要求时把书的 ISBN 发送给 Open Library。它不会发送你的书。本应用由 Microsoft Store 更新。
 about-support-h = 支持 ePubLift
 about-support = ePubLift 免费，并将一直免费，没有广告和跟踪。如果它对你有帮助，欢迎支持它的开发。
 

@@ -398,8 +398,8 @@ about-third-party = Üçüncü taraf lisansları
 about-third-party-n = Üçüncü taraf lisansları ({ $n })
 about-source = Kaynak kodu
 about-privacy-h = Gizlilik
-about-privacy = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca iki şey internete çıkar: güncelleme denetimi github.com’a yeni bir sürüm olup olmadığını sorar; Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir. İkisi de kitaplarınızı göndermez.
-about-privacy-store = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca bir şey internete çıkar: Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir. Kitaplarınızı göndermez. Uygulamayı Microsoft Store günceller.
+about-privacy = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca iki şey internete çıkar: güncelleme denetimi github.com’a yeni bir sürüm olup olmadığını sorar; Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye gönderir. İkisi de kitaplarınızı göndermez.
+about-privacy-store = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca bir şey internete çıkar: Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye gönderir. Kitaplarınızı göndermez. Uygulamayı Microsoft Store günceller.
 about-support-h = ePubLift’i destekleyin
 about-support = ePubLift ücretsizdir ve öyle kalacak; reklam ya da izleme yoktur. İşinize yarıyorsa geliştirilmesine destek olabilirsiniz.
 
