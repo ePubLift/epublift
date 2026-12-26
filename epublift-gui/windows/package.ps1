@@ -71,8 +71,15 @@ try {
     # The index of the icon sizes (resources.pri).
     $config = Join-Path $work "priconfig.xml"
     Run (Tool "makepri.exe") @("createconfig", "/cf", $config, "/dq", "en-US", "/o")
+    # All sizes in the one index: by default the 200% and 400% ones go to
+    # indexes for separate resource packages, which nothing would read here.
+    [xml]$c = Get-Content $config -Raw
+    foreach ($n in @($c.SelectNodes("//packaging"))) { [void]$n.ParentNode.RemoveChild($n) }
+    $c.Save($config)
     Run (Tool "makepri.exe") @("new", "/pr", $root, "/cf", $config, "/mn", $manifest,
         "/of", (Join-Path $root "resources.pri"), "/o")
+
+    if (Get-ChildItem $root -Filter "resources.*.pri") { throw "the icon index was split" }
 
     $suffix = if ($Store) { "store" } else { "test" }
     $msix = Join-Path $Out "ePubLift-$Version-windows-x64-$suffix.msix"
