@@ -161,6 +161,7 @@ upd-daily = 매일
 upd-weekly = 매주
 upd-never = 안 함
 upd-note = github.com의 릴리스 목록을 읽습니다. 사용자나 책에 관한 정보는 보내지 않습니다. 새 버전은 요청할 때만, 서명이 맞을 때만 설치합니다. 업데이트 후 다시 시작이 앱을 바꿉니다. 앱 폴더에 쓸 수 없으면 다운로드가 다운로드 폴더에 저장합니다. 이 버전에 따름: 테스트 빌드는 베타, 정식 릴리스는 안정 채널을 따릅니다.
+upd-store = 이 앱은 Microsoft Store에서 설치되었으며, 업데이트는 Store가 설치합니다. ePubLift가 직접 확인하지 않습니다.
 s-channel = 채널
 upd-ch-build = 이 버전에 따름
 upd-ch-stable = 안정
@@ -394,6 +395,7 @@ about-third-party-n = 타사 라이선스 ({ $n })
 about-source = 소스 코드
 about-privacy-h = 개인정보
 about-privacy = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 두 가지뿐입니다: 업데이트 확인은 github.com에 새 버전이 있는지 묻고, 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library나 Google Books로 보냅니다. 어느 것도 책을 보내지 않습니다.
+about-privacy-store = ePubLift는 이 컴퓨터에서 작동하며 책은 절대 업로드되지 않습니다. 인터넷에 연결되는 것은 한 가지뿐입니다: 빈칸 채우기는 요청할 때 책의 ISBN을 Open Library나 Google Books로 보냅니다. 책은 보내지 않습니다. 앱은 Microsoft Store가 업데이트합니다.
 about-support-h = ePubLift 후원
 about-support = ePubLift는 무료이며 앞으로도 무료입니다. 광고나 추적이 없습니다. 도움이 되었다면 개발을 후원할 수 있습니다.
 

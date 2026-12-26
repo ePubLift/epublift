@@ -171,6 +171,7 @@ upd-daily = Dagligen
 upd-weekly = Varje vecka
 upd-never = Aldrig
 upd-note = Läser versionslistan på github.com; skickar inget om dig eller dina böcker. En nyare version installeras bara när du ber om det, och bara om dess signatur håller: Uppdatera och starta om sätter den i appens ställe; där appens mapp inte går att skriva i sparar Ladda ner den i Hämtade filer. Enligt den här versionen: en testversion följer Beta, en utgåva följer Stable.
+upd-store = Den här appen kommer från Microsoft Store, som installerar dess uppdateringar. ePubLift söker inte efter dem själv.
 s-channel = Kanal
 upd-ch-build = Enligt den här versionen
 upd-ch-stable = Stable
@@ -413,6 +414,7 @@ about-third-party-n = Tredjepartslicenser ({ $n })
 about-source = Källkod
 about-privacy-h = Integritet
 about-privacy = ePubLift arbetar på den här datorn; dina böcker laddas aldrig upp. Bara två saker går ut på nätet: uppdateringskontrollen frågar github.com om det finns en nyare version; Fyll i skickar en boks ISBN till Open Library eller Google Books när du ber om det. Ingen av dem skickar dina böcker.
+about-privacy-store = ePubLift arbetar på den här datorn; dina böcker laddas aldrig upp. Bara en sak går ut på nätet: Fyll i skickar en boks ISBN till Open Library eller Google Books när du ber om det. Dina böcker skickas inte. Microsoft Store uppdaterar appen.
 about-support-h = Stöd ePubLift
 about-support = ePubLift är gratis och förblir gratis, utan reklam eller spårning. Om den hjälper dig kan du stödja utvecklingen.
 

@@ -163,6 +163,7 @@ upd-daily = Zilnic
 upd-weekly = Săptămânal
 upd-never = Niciodată
 upd-note = Citește lista de versiuni de pe github.com; nu trimite nimic despre tine sau cărțile tale. O versiune nouă se instalează doar când ceri, și doar dacă semnătura ei e validă: Actualizează și repornește o pune în locul aplicației; unde în dosarul aplicației nu se poate scrie, Descarcă o salvează în Descărcări. După această versiune: o versiune de test urmează Beta, o lansare urmează Stable.
+upd-store = Această aplicație vine din Microsoft Store, care îi instalează actualizările. ePubLift nu le caută singur.
 s-channel = Canal
 upd-ch-build = După această versiune
 upd-ch-stable = Stable
@@ -396,6 +397,7 @@ about-third-party-n = Licențe terțe ({ $n })
 about-source = Cod sursă
 about-privacy-h = Confidențialitate
 about-privacy = ePubLift lucrează pe acest calculator; cărțile tale nu sunt încărcate niciodată. Doar două lucruri ies pe internet: verificarea actualizărilor întreabă github.com dacă există o versiune mai nouă; Completează trimite ISBN-ul unei cărți la Open Library sau Google Books când ceri. Niciunul nu trimite cărțile tale.
+about-privacy-store = ePubLift lucrează pe acest calculator; cărțile tale nu sunt încărcate niciodată. Un singur lucru iese pe internet: Completează trimite ISBN-ul unei cărți la Open Library sau Google Books când ceri. Nu trimite cărțile tale. Aplicația este actualizată de Microsoft Store.
 about-support-h = Susține ePubLift
 about-support = ePubLift este gratuit și rămâne gratuit, fără reclame sau urmărire. Dacă te ajută, îi poți susține dezvoltarea.
 

@@ -187,6 +187,50 @@ jobs:
           "icons in the program: $icons"
           if ($icons -lt 1) { throw "no icon" }
 
+      # The Microsoft Store package (epublift-gui/windows/README.md): always an
+      # unsigned test one, and the Store's own from 1.0.0 on. Kept as an artifact
+      # whose name the sign job does not take, so neither is ever published.
+      - name: Microsoft Store package (Windows)
+        if: matrix.platform == 'windows-x64'
+        shell: pwsh
+        run: |
+          $v = "${{ steps.v.outputs.version }}"
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { "no Store package for $v"; exit 0 }
+          $exe = "${{ steps.v.outputs.name }}/ePubLift.exe"
+          ./epublift-gui/windows/package.ps1 -Exe $exe -Version $v -Out msix
+          if (-not $v.StartsWith("0.")) {
+            ./epublift-gui/windows/package.ps1 -Exe $exe -Version $v -Out msix -Store
+          }
+
+      # Install the test package and run Microsoft's certification kit on it.
+      # A report to read, not a gate: the kit is made for a desktop session.
+      - name: Certification kit (Windows)
+        if: matrix.platform == 'windows-x64'
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: powershell
+        run: |
+          $msix = Get-ChildItem msix/*-test.msix | Select-Object -First 1
+          if (-not $msix) { "no package"; exit 0 }
+          Add-AppxPackage -Path $msix.FullName -AllowUnsigned
+          $p = Get-AppxPackage ePubLift.Test
+          "installed: $($p.PackageFullName)"
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          & $kit reset
+          & $kit test -packagefullname $p.PackageFullName -reportoutputpath "$PWD\msix\certification.xml"
+          "appcert exit $LASTEXITCODE"
+          [xml]$r = Get-Content msix/certification.xml
+          "overall: $($r.REPORT.OVERALL_RESULT)"
+          $r.SelectNodes("//TEST[RESULT!='PASS']") | ForEach-Object { "$($_.RESULT.InnerText): $($_.NAME)" }
+
+      - name: Keep the Store package (Windows)
+        if: matrix.platform == 'windows-x64'
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-windows-x64
+          path: msix/*
+          if-no-files-found: ignore
+
       - name: Build and package (Linux)
         if: startsWith(matrix.platform, 'linux-')
         shell: bash

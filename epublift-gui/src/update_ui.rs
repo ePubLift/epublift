@@ -73,6 +73,11 @@ impl App {
     pub(crate) fn upd_tick(&mut self, ctx: &egui::Context) {
         if !self.upd.started {
             self.upd.started = true;
+            // The Store updates its own app: never check, never ask GitHub.
+            if install::from_store() {
+                self.upd.inst = Some(Err(Why::Unsupported));
+                return;
+            }
             // A measurement run replaces the app only with SPIKE_UPDATE_INSTALL.
             let test_install = std::env::var_os("SPIKE_UPDATE_INSTALL").is_some();
             self.upd.inst = Some(if self.measuring && !test_install {

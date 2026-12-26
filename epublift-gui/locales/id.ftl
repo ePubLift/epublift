@@ -159,6 +159,7 @@ upd-daily = Harian
 upd-weekly = Mingguan
 upd-never = Tidak pernah
 upd-note = Membaca daftar rilis di github.com; tidak mengirim apa pun tentang Anda atau buku Anda. Versi baru dipasang hanya saat Anda memintanya, dan hanya jika tanda tangannya sah: Perbarui dan mulai ulang menaruhnya menggantikan aplikasi; jika folder aplikasi tidak bisa ditulisi, Unduh menyimpannya ke Unduhan. Menurut versi ini: versi uji mengikuti Beta, rilis mengikuti Stable.
+upd-store = Aplikasi ini berasal dari Microsoft Store, dan Store memasang pembaruannya. ePubLift tidak mencarinya sendiri.
 s-channel = Kanal
 upd-ch-build = Menurut versi ini
 upd-ch-stable = Stable
@@ -392,6 +393,7 @@ about-third-party-n = Lisensi pihak ketiga ({ $n })
 about-source = Kode sumber
 about-privacy-h = Privasi
 about-privacy = ePubLift bekerja di komputer ini; buku Anda tidak pernah diunggah. Hanya dua hal yang online: pemeriksaan pembaruan bertanya ke github.com apakah ada versi baru; Isi mengirim ISBN buku ke Open Library atau Google Books saat Anda memintanya. Keduanya tidak mengirim buku Anda.
+about-privacy-store = ePubLift bekerja di komputer ini; buku Anda tidak pernah diunggah. Hanya satu hal yang online: Isi mengirim ISBN buku ke Open Library atau Google Books saat Anda memintanya. Buku Anda tidak dikirim. Microsoft Store memperbarui aplikasi ini.
 about-support-h = Dukung ePubLift
 about-support = ePubLift gratis dan tetap gratis, tanpa iklan atau pelacakan. Jika bermanfaat bagi Anda, Anda bisa mendukung pengembangannya.
 

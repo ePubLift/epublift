@@ -10,6 +10,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Added (desktop)
+- Preparation for the Microsoft Store: a Windows package (MSIX) made next to
+  the zip, not published yet. In it the app leaves updates to the Store.
+
 ### Fixed (CLI)
 - `repair --dry-run` no longer says that what remains needs a person to decide
   when every fix is a safe one. It says what the real run would do, and how

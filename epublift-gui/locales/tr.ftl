@@ -165,6 +165,7 @@ upd-daily = Günlük
 upd-weekly = Haftalık
 upd-never = Asla
 upd-note = github.com'daki sürüm listesini okur; sizin ya da kitaplarınız hakkında hiçbir şey göndermez. Yeni sürüm yalnızca siz isteyince ve imzası tutarsa kurulur: Güncelle ve yeniden başlat onu uygulamanın yerine koyar; uygulamanın klasörüne yazılamıyorsa İndir onu İndirilenler'e kaydeder. Bu sürüme göre: deneme sürümü Beta'yı, resmi sürüm Kararlı'yı izler.
+upd-store = Bu uygulama Microsoft Store'dan geldi; güncellemelerini Store kurar. ePubLift kendisi güncelleme aramaz.
 s-channel = Kanal
 upd-ch-build = Bu sürüme göre
 upd-ch-stable = Kararlı
@@ -398,6 +399,7 @@ about-third-party-n = Üçüncü taraf lisansları ({ $n })
 about-source = Kaynak kodu
 about-privacy-h = Gizlilik
 about-privacy = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca iki şey internete çıkar: güncelleme denetimi github.com’a yeni bir sürüm olup olmadığını sorar; Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir. İkisi de kitaplarınızı göndermez.
+about-privacy-store = ePubLift bu bilgisayarda çalışır; kitaplarınız hiçbir yere yüklenmez. Yalnızca bir şey internete çıkar: Boşlukları doldur, siz istediğinizde kitabın ISBN’ini Open Library’ye ya da Google Books’a gönderir. Kitaplarınızı göndermez. Uygulamayı Microsoft Store günceller.
 about-support-h = ePubLift’i destekleyin
 about-support = ePubLift ücretsizdir ve öyle kalacak; reklam ya da izleme yoktur. İşinize yarıyorsa geliştirilmesine destek olabilirsiniz.
 

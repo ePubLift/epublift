@@ -32,6 +32,10 @@
 //! downloaded runs from a read-only copy). Otherwise the update stays a
 //! download. A development build (in Cargo's `debug` or `release` folder)
 //! never replaces itself.
+//!
+//! From the Microsoft Store the app comes as an MSIX package: Windows keeps its
+//! folder read-only and the Store updates it, so there the app never looks for
+//! an update at all ([`from_store`]).
 
 use semver::Version;
 use std::path::{Path, PathBuf};
@@ -66,6 +70,23 @@ const EXE: &str = if cfg!(windows) {
 /// the old app has ended.
 #[cfg(windows)]
 const UPDATED_FROM: &str = "EPUBLIFT_UPDATED_FROM";
+
+/// Whether this is the Microsoft Store's app (an MSIX package), which the Store
+/// updates. SPIKE_STORE shows its screens elsewhere (measurement).
+pub fn from_store() -> bool {
+    static STORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *STORE.get_or_init(|| {
+        std::env::var_os("SPIKE_STORE").is_some()
+            || (cfg!(windows) && std::env::current_exe().is_ok_and(|exe| is_packaged(&exe)))
+    })
+}
+
+/// Whether `exe` is in the root of an MSIX package, where Windows always keeps
+/// the package's manifest. The released zip holds none.
+fn is_packaged(exe: &Path) -> bool {
+    exe.parent()
+        .is_some_and(|dir| dir.join("AppxManifest.xml").is_file())
+}
 
 /// Whether `dir` takes a new file from this user.
 fn writable(dir: &Path) -> bool {
@@ -635,5 +656,16 @@ mod tests {
             .collect();
         assert!(left.is_empty(), "{left:?}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_package_is_told_by_the_manifest_beside_the_program() {
+        let d = std::env::temp_dir().join(format!("epl-msix-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let exe = d.join("ePubLift.exe");
+        assert!(!is_packaged(&exe));
+        std::fs::write(d.join("AppxManifest.xml"), b"<Package/>").unwrap();
+        assert!(is_packaged(&exe));
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }

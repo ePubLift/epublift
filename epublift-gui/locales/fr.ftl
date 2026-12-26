@@ -175,6 +175,7 @@ upd-daily = Chaque jour
 upd-weekly = Chaque semaine
 upd-never = Jamais
 upd-note = Lit la liste des versions sur github.com ; n’envoie rien sur vous ni sur vos livres. Une nouvelle version n’est installée qu’à votre demande, et seulement si sa signature est valide : Mettre à jour et redémarrer la met à la place de l’app ; si le dossier de l’app n’est pas modifiable, Télécharger l’enregistre dans Téléchargements. Selon cette version : une version de test suit Bêta, une version officielle suit Stable.
+upd-store = Cette app vient du Microsoft Store, qui installe ses mises à jour. ePubLift ne les recherche pas lui-même.
 s-channel = Canal
 upd-ch-build = Selon cette version
 upd-ch-stable = Stable
@@ -411,6 +412,7 @@ about-third-party-n = Licences tierces ({ $n })
 about-source = Code source
 about-privacy-h = Confidentialité
 about-privacy = ePubLift fonctionne sur cet ordinateur ; vos livres ne sont jamais envoyés. Seules deux choses passent par Internet : la vérification des mises à jour demande à github.com s’il existe une version plus récente ; Compléter envoie, à votre demande, l’ISBN d’un livre à Open Library ou Google Books. Aucune n’envoie vos livres.
+about-privacy-store = ePubLift fonctionne sur cet ordinateur ; vos livres ne sont jamais envoyés. Une seule chose passe par Internet : Compléter envoie, à votre demande, l’ISBN d’un livre à Open Library ou Google Books. Vos livres ne sont pas envoyés. Le Microsoft Store met l’app à jour.
 about-support-h = Soutenir ePubLift
 about-support = ePubLift est gratuit et le restera, sans publicité ni pistage. S’il vous est utile, vous pouvez soutenir son développement.
 

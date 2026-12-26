@@ -163,6 +163,7 @@ upd-daily = Denně
 upd-weekly = Týdně
 upd-never = Nikdy
 upd-note = Čte seznam vydání na github.com; neposílá nic o vás ani o vašich knihách. Novější verze se instaluje, jen když o to požádáte, a jen pokud platí její podpis: Aktualizovat a restartovat ji dá na místo aplikace; když do složky aplikace nelze zapisovat, Stáhnout ji uloží do Stažených souborů. Podle této verze: testovací sestavení sleduje Beta, vydání sleduje Stable.
+upd-store = Tato aplikace je z Microsoft Store; aktualizace instaluje Store. ePubLift je sám nehledá.
 s-channel = Kanál
 upd-ch-build = Podle této verze
 upd-ch-stable = Stable
@@ -396,6 +397,7 @@ about-third-party-n = Licence třetích stran ({ $n })
 about-source = Zdrojový kód
 about-privacy-h = Soukromí
 about-privacy = ePubLift pracuje na tomto počítači; vaše knihy se nikdy nenahrávají. Online jdou jen dvě věci: kontrola aktualizací se ptá github.com, zda existuje novější verze; Doplnit pošle ISBN knihy do Open Library nebo Google Books, když o to požádáte. Ani jedno neposílá vaše knihy.
+about-privacy-store = ePubLift pracuje na tomto počítači; vaše knihy se nikdy nenahrávají. Online jde jen jedna věc: Doplnit pošle ISBN knihy do Open Library nebo Google Books, když o to požádáte. Vaše knihy neposílá. Aplikaci aktualizuje Microsoft Store.
 about-support-h = Podpořte ePubLift
 about-support = ePubLift je zdarma a zdarma zůstane, bez reklam a sledování. Pokud vám pomáhá, můžete podpořit jeho vývoj.
 

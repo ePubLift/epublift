@@ -159,6 +159,7 @@ upd-daily = Naponta
 upd-weekly = Hetente
 upd-never = Soha
 upd-note = A github.com kiadási listáját olvassa; semmit sem küld Önről vagy a könyveiről. Újabb verzió csak kérésre települ, és csak ha az aláírása érvényes: a Frissítés és újraindítás az alkalmazás helyére teszi; ahol az alkalmazás mappája nem írható, a Letöltés a Letöltések mappába menti. E verzió szerint: a tesztváltozat a Beta, a kiadás a Stable csatornát követi.
+upd-store = Ez az alkalmazás a Microsoft Store-ból származik, a frissítéseit a Store telepíti. Az ePubLift maga nem keresi őket.
 s-channel = Csatorna
 upd-ch-build = E verzió szerint
 upd-ch-stable = Stable
@@ -392,6 +393,7 @@ about-third-party-n = Harmadik felek licencei ({ $n })
 about-source = Forráskód
 about-privacy-h = Adatvédelem
 about-privacy = Az ePubLift ezen a számítógépen dolgozik; a könyveit sosem tölti fel. Csak két dolog megy ki a hálózatra: a frissítésellenőrzés megkérdezi a github.com-ot, van-e újabb verzió; a Kitöltés kérésére elküldi a könyv ISBN-jét az Open Librarynek vagy a Google Booksnak. Egyik sem küldi el a könyveit.
+about-privacy-store = Az ePubLift ezen a számítógépen dolgozik; a könyveit sosem tölti fel. Csak egy dolog megy ki a hálózatra: a Kitöltés kérésére elküldi a könyv ISBN-jét az Open Librarynek vagy a Google Booksnak. A könyveit nem küldi el. Az alkalmazást a Microsoft Store frissíti.
 about-support-h = Támogassa az ePubLiftet
 about-support = Az ePubLift ingyenes és az is marad, reklám és követés nélkül. Ha segít Önnek, támogathatja a fejlesztését.
 

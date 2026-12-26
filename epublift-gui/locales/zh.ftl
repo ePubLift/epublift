@@ -161,6 +161,7 @@ upd-daily = 每天
 upd-weekly = 每周
 upd-never = 从不
 upd-note = 读取 github.com 上的版本列表；不发送任何关于您或您的书的信息。新版本只在您要求且签名有效时安装：“更新并重启”会用它替换本应用；若无法写入应用所在的文件夹，“下载”将其保存到“下载”文件夹。按此版本：测试版跟随测试频道，正式版跟随稳定频道。
+upd-store = 本应用来自 Microsoft Store，更新由 Store 安装。ePubLift 不会自行检查更新。
 s-channel = 频道
 upd-ch-build = 按此版本
 upd-ch-stable = 稳定
@@ -394,6 +395,7 @@ about-third-party-n = 第三方许可证（{ $n }）
 about-source = 源代码
 about-privacy-h = 隐私
 about-privacy = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有两件事会联网：检查更新会向 github.com 询问是否有新版本；补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books。它们都不会发送你的书。
+about-privacy-store = ePubLift 在这台电脑上运行，你的书永远不会被上传。只有一件事会联网：补填空缺会在你要求时把书的 ISBN 发送给 Open Library 或 Google Books。它不会发送你的书。本应用由 Microsoft Store 更新。
 about-support-h = 支持 ePubLift
 about-support = ePubLift 免费，并将一直免费，没有广告和跟踪。如果它对你有帮助，欢迎支持它的开发。
 

@@ -12,6 +12,7 @@ orange `#E85E22`). Every other file is rendered from it with
 | `assets/logo.png` | 512 | README, GitHub organisation avatar |
 | `epublift-gui/assets/AppIcon.icns` | 16–1024 | macOS app bundle (`gui-release.yml`) |
 | `epublift-gui/assets/AppIcon.ico` | 16–256 | Windows program file (`epublift-gui/build.rs`) |
+| `epublift-gui/windows/Assets/` | 16–600 | Microsoft Store package (`epublift-gui/windows/README.md`) |
 | `assets/logo.svg` as `ePubLift.svg` | vector | Linux applications menu (`epublift-gui/linux/add-to-menu.sh`) |
 | `epublift-gui/assets/icon-256.png` | 256 | desktop app window and taskbar (`app_icon` in `main.rs`) |
 | `epublift-web/static/favicon.svg` | vector | web favicon |
@@ -32,6 +33,7 @@ for s in 16 20 24 32 40 48 64 256; do resvg -w $s -h $s assets/logo.svg "$d/$s.p
 python3 -I epublift-gui/tools/ico.py epublift-gui/assets/AppIcon.ico "$d"/{16,20,24,32,40,48,64,256}.png
 resvg -w 256 -h 256 assets/logo.svg epublift-gui/assets/icon-256.png
 resvg -w 512 -h 512 assets/logo.svg assets/logo.png
+epublift-gui/tools/msix_icons.sh
 cp assets/logo.svg epublift-web/static/favicon.svg
 resvg -w 32 -h 32 assets/logo.svg epublift-web/static/favicon-32.png
 resvg -w 180 -h 180 assets/logo.svg epublift-web/static/apple-touch-icon.png

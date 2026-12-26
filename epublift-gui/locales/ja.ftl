@@ -161,6 +161,7 @@ upd-daily = 毎日
 upd-weekly = 毎週
 upd-never = しない
 upd-note = github.com のリリース一覧を読みます。あなたや本についての情報は何も送りません。新しいバージョンは、あなたが求めたときに、署名が正しい場合にだけインストールします。「アップデートして再起動」がアプリを置き換えます。アプリのフォルダーに書き込めない場合は、「ダウンロード」が「ダウンロード」フォルダーへ保存します。「このバージョンに従う」: テスト版はベータ、正式版は安定版を追います。
+upd-store = このアプリは Microsoft Store から入手したもので、アップデートは Store がインストールします。ePubLift 自身は更新を確認しません。
 s-channel = チャンネル
 upd-ch-build = このバージョンに従う
 upd-ch-stable = 安定版
@@ -394,6 +395,7 @@ about-third-party-n = サードパーティのライセンス（{ $n }）
 about-source = ソースコード
 about-privacy-h = プライバシー
 about-privacy = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは次の二つだけです。更新の確認は github.com に新しいバージョンがあるか問い合わせます。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。どちらも本そのものは送りません。
+about-privacy-store = ePubLift はこのコンピューター上で動作し、本がアップロードされることはありません。ネットに接続するのは一つだけです。空欄を埋めるは、求めたときに本の ISBN を Open Library または Google Books に送ります。本そのものは送りません。アプリの更新は Microsoft Store が行います。
 about-support-h = ePubLift を支援
 about-support = ePubLift は無料で、これからも無料です。広告やトラッキングはありません。役に立ったら開発を支援していただけます。
 

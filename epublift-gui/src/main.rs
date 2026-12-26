@@ -6392,7 +6392,16 @@ impl App {
             c(p.ink),
         );
         y += 24.0;
-        y += para(cx.t("about-privacy"), y, c(p.muted), 12.0) + 24.0;
+        y += para(
+            cx.t(if install::from_store() {
+                "about-privacy-store"
+            } else {
+                "about-privacy"
+            }),
+            y,
+            c(p.muted),
+            12.0,
+        ) + 24.0;
         // Support.
         painter.text(
             pos2(x, y + 8.0),
@@ -9350,43 +9359,59 @@ impl App {
             c(p.muted),
         );
 
-        let upd = ["upd-launch", "upd-daily", "upd-weekly", "upd-never"].map(|k| cx.t(k));
-        let upd_lines = seg_lines(ui, cx, ix_l, lseg, &upd);
-        let chs = ["upd-ch-build", "upd-ch-stable", "upd-ch-beta"].map(|k| cx.t(k));
-        let ch_lines = seg_lines(ui, cx, ix_l, lseg, &chs);
-        let upd_note = note(cx.t("upd-note"), lmax - ix_l);
-        let wraps = (upd_lines - 1 + ch_lines - 1) as f32 * SEG_LINE;
-        let upd_extra = wraps + 8.0 + upd_note.size().y;
-        let u = section(ui, lx, a.bottom() + 16.0, 3, upd_extra, "sec-updates");
-        caps(
-            ui,
-            cx,
-            pos2(lx + 16.0, row_y(u, 0) + 15.0),
-            &cx.t("s-check"),
-            Align2::LEFT_CENTER,
-        );
-        seg(
-            ui,
-            cx,
-            ix_l,
-            row_y(u, 0),
-            lseg,
-            "upd",
-            &upd,
-            &mut self.s.updates,
-        );
-        let y1 = row_y(u, 1) + (upd_lines - 1) as f32 * SEG_LINE;
-        caps(
-            ui,
-            cx,
-            pos2(lx + 16.0, y1 + 15.0),
-            &cx.t("s-channel"),
-            Align2::LEFT_CENTER,
-        );
-        seg(ui, cx, ix_l, y1, lseg, "upd-ch", &chs, &mut self.s.channel);
-        let y2 = row_y(u, 2) + wraps;
-        self.upd_settings_row(ui, cx, ix_l, y2, lmax);
-        painter.galley(pos2(ix_l, y2 + row + 8.0), upd_note, c(p.muted));
+        let u = if install::from_store() {
+            // The Store updates the app: one line instead of the choices.
+            let store = note(cx.t("upd-store"), lmax - lx - 16.0);
+            let u = section(
+                ui,
+                lx,
+                a.bottom() + 16.0,
+                0,
+                g + store.size().y,
+                "sec-updates",
+            );
+            painter.galley(pos2(lx + 16.0, row_y(u, 0)), store, c(p.muted));
+            u
+        } else {
+            let upd = ["upd-launch", "upd-daily", "upd-weekly", "upd-never"].map(|k| cx.t(k));
+            let upd_lines = seg_lines(ui, cx, ix_l, lseg, &upd);
+            let chs = ["upd-ch-build", "upd-ch-stable", "upd-ch-beta"].map(|k| cx.t(k));
+            let ch_lines = seg_lines(ui, cx, ix_l, lseg, &chs);
+            let upd_note = note(cx.t("upd-note"), lmax - ix_l);
+            let wraps = (upd_lines - 1 + ch_lines - 1) as f32 * SEG_LINE;
+            let upd_extra = wraps + 8.0 + upd_note.size().y;
+            let u = section(ui, lx, a.bottom() + 16.0, 3, upd_extra, "sec-updates");
+            caps(
+                ui,
+                cx,
+                pos2(lx + 16.0, row_y(u, 0) + 15.0),
+                &cx.t("s-check"),
+                Align2::LEFT_CENTER,
+            );
+            seg(
+                ui,
+                cx,
+                ix_l,
+                row_y(u, 0),
+                lseg,
+                "upd",
+                &upd,
+                &mut self.s.updates,
+            );
+            let y1 = row_y(u, 1) + (upd_lines - 1) as f32 * SEG_LINE;
+            caps(
+                ui,
+                cx,
+                pos2(lx + 16.0, y1 + 15.0),
+                &cx.t("s-channel"),
+                Align2::LEFT_CENTER,
+            );
+            seg(ui, cx, ix_l, y1, lseg, "upd-ch", &chs, &mut self.s.channel);
+            let y2 = row_y(u, 2) + wraps;
+            self.upd_settings_row(ui, cx, ix_l, y2, lmax);
+            painter.galley(pos2(ix_l, y2 + row + 8.0), upd_note, c(p.muted));
+            u
+        };
 
         let cores_note = note(cx.t("cores-note"), lmax - ix_l);
         let pr = section(
