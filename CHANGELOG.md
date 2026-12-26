@@ -10,10 +10,6 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
-### Added (desktop)
-- Preparation for the Microsoft Store: a Windows package (MSIX) made next to
-  the zip, not published yet. In it the app leaves updates to the Store.
-
 ### Fixed (CLI)
 - `repair --dry-run` no longer says that what remains needs a person to decide
   when every fix is a safe one. It says what the real run would do, and how
@@ -24,6 +20,20 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 ### Fixed (web)
 - An error message names the file you sent, no longer the server's temporary
   folder.
+
+## [gui-v0.13.0] - 2026-12-26
+
+A test release: the Windows app gets ready for the Microsoft Store.
+
+### Added (desktop)
+- Windows: a package for the Microsoft Store (MSIX) is now built beside the
+  zip. It is not in the Store yet, and this release does not contain it. In
+  that package the app leaves updates to the Store and never asks GitHub;
+  Settings and About say so.
+
+### Changed (desktop)
+- Windows: the program file itself now states that the app is sharp on every
+  display and needs no administrator rights.
 
 ## [cli-v7.7.1] - 2026-12-26
 

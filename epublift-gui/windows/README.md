@@ -21,7 +21,7 @@ checks for updates, because the Store installs them.
 published. On Windows 11, in PowerShell as administrator:
 
 ```powershell
-Add-AppxPackage -Path .\ePubLift-0.12.0-windows-x64-test.msix -AllowUnsigned
+Add-AppxPackage -Path .\ePubLift-0.13.0-windows-x64-test.msix -AllowUnsigned
 Get-AppxPackage ePubLift.Test | Remove-AppxPackage   # to remove it
 ```
 

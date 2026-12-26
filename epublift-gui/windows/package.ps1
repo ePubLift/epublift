@@ -1,7 +1,7 @@
 # Make the Microsoft Store package (MSIX) from the released Windows program.
 # Run on Windows with the Windows SDK (GitHub's windows-latest has it):
 #
-#   ./epublift-gui/windows/package.ps1 -Exe ePubLift.exe -Version 0.12.0 -Out dist
+#   ./epublift-gui/windows/package.ps1 -Exe ePubLift.exe -Version 0.13.0 -Out dist
 #
 # It makes a TEST package, unsigned, which Windows 11 installs with
 # `Add-AppxPackage -AllowUnsigned` (README.md). With -Store it makes the one to
