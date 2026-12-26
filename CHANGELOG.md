@@ -10,6 +10,13 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Fixed (CLI)
+- `repair --dry-run` no longer says that what remains needs a person to decide
+  when every fix is a safe one. It says what the real run would do, and how
+  many fixes need a decision. It shows the book's counts once, as "Now",
+  instead of an "After" that was always the same as "Before". Exit codes and
+  JSON are unchanged.
+
 ### Fixed (web)
 - An error message names the file you sent, no longer the server's temporary
   folder.

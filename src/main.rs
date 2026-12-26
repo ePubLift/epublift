@@ -1677,19 +1677,24 @@ fn print_repair_report(
         }
     }
 
-    println!(
-        "\n  Before: {}\n  After:  {}",
-        severity_counts(
-            report.fatals_before,
-            report.errors_before,
-            report.warnings_before
-        ),
-        severity_counts(
-            report.fatals_after,
-            report.errors_after,
-            report.warnings_after
-        ),
+    let before = severity_counts(
+        report.fatals_before,
+        report.errors_before,
+        report.warnings_before,
     );
+    if args.dry_run {
+        // Nothing was changed, so there is no "after" to report.
+        println!("\n  Now: {before}");
+    } else {
+        println!(
+            "\n  Before: {before}\n  After:  {}",
+            severity_counts(
+                report.fatals_after,
+                report.errors_after,
+                report.warnings_after
+            )
+        );
+    }
 
     if report.revealed > 0 {
         println!(
@@ -1707,8 +1712,28 @@ fn print_repair_report(
     }
     if report.goal_met {
         println!("[+] Goal '{goal}' met.");
+    } else if args.dry_run {
+        // The verdict is on the book as it is: what the fixes would leave is
+        // known only once they are applied.
+        let fixes = report.fixes.len();
+        let decisions = report
+            .fixes
+            .iter()
+            .filter(|f| f.tier == epubsana::Tier::ConfirmNeeded)
+            .count();
+        if decisions == 0 {
+            println!(
+                "[=] Goal '{goal}' not met yet. The real run applies the {fixes} fix(es) above \
+                 without asking, then checks the book again."
+            );
+        } else {
+            println!(
+                "[=] Goal '{goal}' not met yet. {decisions} of the {fixes} fix(es) above need a \
+                 decision: the real run asks about each in a terminal, and --yes applies them all."
+            );
+        }
     } else {
-        let book = if written.is_some() && !args.dry_run {
+        let book = if written.is_some() {
             "the output"
         } else {
             "the book"

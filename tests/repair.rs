@@ -246,6 +246,23 @@ fn a_dry_run_proposes_and_writes_nothing() {
     assert!(!repaired(&dir).exists(), "a dry run wrote a file");
 }
 
+// The book is unchanged after a dry run, so its verdict must not read as what
+// the fixes would leave behind.
+#[test]
+fn a_dry_run_speaks_of_decisions_only_when_there_are_some() {
+    let dir = test_dir("dry-goal");
+    let safe = stdout(&repair(&entity_book(&dir), &["--dry-run"]));
+    assert!(safe.contains("not met yet"), "{safe}");
+    assert!(safe.contains("without asking"), "{safe}");
+    assert!(!safe.contains("decision"), "{safe}");
+    assert!(!safe.contains("to decide"), "{safe}");
+    assert!(!safe.contains("After:"), "{safe}");
+
+    let ask = stdout(&repair(&duplicate_spine_book(&dir), &["--dry-run"]));
+    assert!(ask.contains("need a decision"), "{ask}");
+    assert!(ask.contains("--yes"), "{ask}");
+}
+
 #[test]
 fn the_output_may_not_be_the_input() {
     let dir = test_dir("same");
