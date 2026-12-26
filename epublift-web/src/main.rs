@@ -580,13 +580,31 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         // Attach a stable `code` so the front-end can localize the common cases;
         // `error` keeps the English detail as a fallback / for unexpected errors.
-        let code = classify_error(&self.1, self.0);
+        let message = without_work_dir(&self.1, &std::env::temp_dir());
+        let code = classify_error(&message, self.0);
         (
             self.0,
-            Json(serde_json::json!({ "error": self.1, "code": code })),
+            Json(serde_json::json!({ "error": message, "code": code })),
         )
             .into_response()
     }
+}
+
+/// `msg` without the folder each request works in (`<temp>/epublift_…/`): the
+/// visitor sees the name of the file they sent, not where the server put it.
+fn without_work_dir(msg: &str, temp: &std::path::Path) -> String {
+    let start = temp.join("epublift_").to_string_lossy().into_owned();
+    let mut out = String::with_capacity(msg.len());
+    let mut rest = msg;
+    while let Some(at) = rest.find(&start) {
+        out.push_str(&rest[..at]);
+        // The random end of the folder's name, then the separator.
+        let tail = rest[at + start.len()..]
+            .trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_');
+        rest = tail.strip_prefix(std::path::MAIN_SEPARATOR).unwrap_or(tail);
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Classify an error message + status into a stable, translatable code.
@@ -1990,6 +2008,31 @@ mod tests {
             client_ip(&HeaderMap::new(), peer("::ffff:198.51.100.7")),
             ip("198.51.100.7")
         );
+    }
+
+    #[test]
+    fn an_error_names_the_file_but_not_the_servers_folder() {
+        let temp = std::path::Path::new("/tmp");
+        for (msg, shown) in [
+            (
+                "failed to open PDF /tmp/epublift_web_mXhcwi/My book.pdf",
+                "failed to open PDF My book.pdf",
+            ),
+            (
+                "'/tmp/epublift_arc_a1/a.epub' -> '/tmp/epublift_arc_a1/a.eparc'",
+                "'a.epub' -> 'a.eparc'",
+            ),
+            (
+                "cannot write /tmp/epublift_res_Zz9: full",
+                "cannot write : full",
+            ),
+            (
+                "OEBPS/tmp/x.xhtml: not found",
+                "OEBPS/tmp/x.xhtml: not found",
+            ),
+        ] {
+            assert_eq!(without_work_dir(msg, temp), shown);
+        }
     }
 
     #[test]

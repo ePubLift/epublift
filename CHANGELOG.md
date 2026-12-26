@@ -10,6 +10,10 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
 
 ## [Unreleased]
 
+### Fixed (web)
+- An error message names the file you sent, no longer the server's temporary
+  folder.
+
 ## [cli-v7.7.1] - 2026-12-26
 
 Security: PDF import refuses more PDFs made to fill the memory.
