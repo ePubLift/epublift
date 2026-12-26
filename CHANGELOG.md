@@ -26,6 +26,9 @@ The CLI, the web service and the desktop app version independently (`cli-v*` /
   report in it. Windows cut the address, so the page came up without it.
 - About no longer names Google Books: the app looks books up on Open Library
   only.
+- Optimize and eReader: the lines under "Why the size changed" are no longer
+  cut in languages with longer words.
+- Turkish: metadata is called "Üst veri" everywhere.
 
 ### Documentation
 - [Privacy](docs/privacy.md): what the desktop app sends, keeps and leaves to

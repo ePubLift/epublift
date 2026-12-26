@@ -2186,6 +2186,13 @@ impl eframe::App for App {
                 && self.pending_report.is_none()
                 && self.bulk_auto.is_none()
                 && !self.lib_busy()
+                // Nor while the Library is still checking its books, or asking
+                // which of them Repair can fix.
+                && (self.v.job.is_none() || self.v.shared.lock().unwrap().finished_at.is_some())
+                && !(self.v.library
+                    && self.v.shared.lock().unwrap().results.iter().flatten().any(|r| {
+                        next_step(r) == Some(Mode::Repair) && r.fixes_known().is_none()
+                    }))
                 && (!matches!(self.bat, Some(Bat::Done { .. }))
                     || self.v.shared.lock().unwrap().finished_at.is_some())
                 && (!matches!(self.bulk, Some(Bulk::Done(_) | Bulk::Undone(..)))
@@ -7351,6 +7358,7 @@ impl App {
                 } else {
                     1
                 };
+                let mut rows = vec![];
                 for (w, delta) in d.why.iter().filter(|(_, d)| d.abs() >= least) {
                     let names = |v: &Vec<String>| {
                         let mut s = v.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
@@ -7385,13 +7393,29 @@ impl App {
                         }),
                         optimize::Why::Packaging => cx.t("why-packaging"),
                     };
-                    let x0 = pr.center().x - 260.0;
+                    rows.push((*delta, label));
+                }
+                // As wide as the longest line asks, within the panel.
+                let widest = rows
+                    .iter()
+                    .map(|(_, l)| {
+                        painter
+                            .layout_no_wrap(l.clone(), cx.f(12.0, Weight::Regular), c(p.ink))
+                            .size()
+                            .x
+                    })
+                    .fold(0.0, f32::max);
+                let block = (106.0 + widest.ceil() + 1.0)
+                    .max(520.0)
+                    .min(pr.width() - 32.0);
+                let x0 = pr.center().x - block / 2.0;
+                for (delta, label) in rows {
                     painter.text(
                         pos2(x0 + 90.0, yy),
                         Align2::RIGHT_CENTER,
-                        kb(*delta),
+                        kb(delta),
                         egui::FontId::monospace(12.0 * cx.scale),
-                        if *delta > 0 { c(p.warn_text) } else { c(p.ok) },
+                        if delta > 0 { c(p.warn_text) } else { c(p.ok) },
                     );
                     draw::text_clip(
                         &painter,
@@ -7399,7 +7423,7 @@ impl App {
                         &label,
                         cx.f(12.0, Weight::Regular),
                         c(p.ink),
-                        520.0 - 106.0,
+                        block - 106.0,
                     );
                     yy += 26.0;
                 }

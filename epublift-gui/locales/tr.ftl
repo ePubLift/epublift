@@ -486,7 +486,7 @@ col-now-in = Şu an
 
 # Library: Rename files and Edit metadata of N books
 bulk-rename-key = Yeniden adlandır
-bulk-edit-key = Meta verileri düzenle
+bulk-edit-key = Üst veriyi düzenle
 bulk-scope-chosen = Seçili { $n } kitap
 bulk-scope-shown = Gösterilen { $n } kitap
 bulk-scope-all = Seçim yok: gösterilen { $n } kitabın hepsi
@@ -498,8 +498,8 @@ bulk-rename-menu = { $n ->
     [one] Yeniden adlandır…
    *[other] { $n } kitabı yeniden adlandır…
 }
-bulk-edit-menu = { $n } kitabın meta verilerini düzenle…
-bulk-reading = Meta veriler okunuyor: { $done } / { $total }
+bulk-edit-menu = { $n } kitabın üst verisini düzenle…
+bulk-reading = Üst veri okunuyor: { $done } / { $total }
 bulk-by-title = Başlık - Yazar
 bulk-by-author = Yazar - Başlık
 bulk-rename-plan = { $n } yeni ad
